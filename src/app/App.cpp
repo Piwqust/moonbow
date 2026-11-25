@@ -1543,17 +1543,20 @@ bool App::AutomationCommand(const std::wstring& command, std::string* reply) {
         }
         if (what == "state") {
             const auto res = VideoFeed::Get().Latest();
-            char t[400];
+            char t[600];
             snprintf(t, sizeof t,
                      "enabled=%d view=%s guides=%d picker=%d frames=%llu grab=%.1f analyze=%.1f rate=%.1f size=%dx%d "
-                     "ymin=%.4f yavg=%.4f ymax=%.4f r=%.4f g=%.4f b=%.4f cb=%.4f cr=%.4f clip=%.4f crush=%.4f",
+                     "ymin=%.4f yavg=%.4f ymax=%.4f r=%.4f g=%.4f b=%.4f cb=%.4f cr=%.4f clip=%.4f crush=%.4f wave=%dx%d parade=%dx%d "
+                     "vector=%d cie=%d deep=%d step=%d",
                      c.Enabled() ? 1 : 0, settings::ColoristView().empty() ? "none" : settings::ColoristView().c_str(),
                      c.Guides() ? 1 : 0, c.Picker() ? 1 : 0, static_cast<unsigned long long>(VideoFeed::Get().Frames()),
                      VideoFeed::Get().GrabMs(), VideoFeed::Get().AnalyzeMs(), VideoFeed::Get().Rate(), res ? res->frameW : 0,
                      res ? res->frameH : 0, res ? res->stats.yMin : 0, res ? res->stats.yAvg : 0, res ? res->stats.yMax : 0,
                      res ? res->stats.avgR : 0, res ? res->stats.avgG : 0, res ? res->stats.avgB : 0,
                      res ? res->stats.avgCb : 0, res ? res->stats.avgCr : 0, res ? res->stats.clipped : 0,
-                     res ? res->stats.crushed : 0);
+                     res ? res->stats.crushed : 0, res ? res->waveform.w : 0, res ? res->waveform.h : 0,
+                     res ? res->parade.w : 0, res ? res->parade.h : 0, res ? res->vector.w : 0, res ? res->cie.w : 0,
+                     res && res->deep ? 1 : 0, res ? res->stepX : 0);
             r = t;
             return true;
         }

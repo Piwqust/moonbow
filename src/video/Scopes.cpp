@@ -43,10 +43,16 @@ public:
     Glow(float k, float gain) : k_(k * kSteps) {
         for (int i = 0; i < kTable; ++i) table_[static_cast<size_t>(i)] = Curve(static_cast<float>(i) / kSteps, gain);
     }
-    float operator()(float count) const {
-        if (count <= 0) return 0;
-        const float i = count * k_;
-        return table_[static_cast<size_t>(std::min(i + 0.5f, static_cast<float>(kTable - 1)))];
+    float operator()(float count) const { return table_[Index(count)]; }
+    size_t Index(float count) const {
+        return count <= 0 ? 0 : static_cast<size_t>(std::min(count * k_ + 0.5f, static_cast<float>(kTable - 1)));
+    }
+    // The finished pixel for every brightness, so that a one-colour trace costs a lookup a pixel.
+    template <class F>
+    std::vector<uint32_t> Pixels(F pixel) const {
+        std::vector<uint32_t> out(table_.size());
+        for (size_t i = 0; i < out.size(); ++i) out[i] = table_[i] > 0 ? pixel(table_[i]) : 0;
+        return out;
     }
 
 private:
@@ -103,6 +109,55 @@ inline void SpreadSplat(float* plane, int w, int h, int c, float v, float half) 
         if (hi > lo) plane[static_cast<size_t>(r) * w + c] += (hi - lo) * inv;
     }
 }
+
+// The waveform and the parade count samples by level first (an increment a sample) and spread each
+// level over its rows once per image column, not once per sample. Levels: the bins and where each
+// lands in a column `h` rows tall, by the same Splat / SpreadSplat as a single sample. 8-bit R, G, B
+// get their 256 codes, exactly; luma and colour difference, and 16-bit values, get bins of half a row
+// or finer.
+class Levels {
+public:
+    Levels(int bins, int h, float half) : n_(bins), scale_(static_cast<float>(bins - 1)) {
+        std::vector<float> col(static_cast<size_t>(h), 0.0f);
+        first_.reserve(static_cast<size_t>(bins) + 1);
+        for (int b = 0; b < bins; ++b) {
+            first_.push_back(static_cast<int>(taps_.size()));
+            const float v = static_cast<float>(b) / scale_, fy = (1.0f - v) * static_cast<float>(h - 1);
+            SpreadSplat(col.data(), 1, h, 0, v, half);
+            const int lo = std::max(0, static_cast<int>(fy - half) - 2), hi = std::min(h - 1, static_cast<int>(fy + half) + 2);
+            for (int r = lo; r <= hi; ++r)
+                if (col[static_cast<size_t>(r)] != 0) {
+                    taps_.push_back({r, col[static_cast<size_t>(r)]});
+                    col[static_cast<size_t>(r)] = 0;
+                }
+        }
+        first_.push_back(static_cast<int>(taps_.size()));
+    }
+    // 8-bit R, G, B: their codes; values made from them and 16-bit ones: twice the rows (at least
+    // 1024 for 8-bit, so that the code intervals still meet), at most 4096.
+    static Levels For(bool deep, bool codes, int h) {
+        const float half = deep ? 0.0f : 0.5f * static_cast<float>(h - 1) / 255.0f;
+        const int bins = deep ? std::clamp(2 * h, 256, 4096) : codes ? 256 : std::clamp(2 * h, 1024, 4096);
+        return Levels(bins, h, half);
+    }
+    int Count() const { return n_; }
+    int Bin(float v) const { return std::clamp(static_cast<int>(v * scale_ + 0.5f), 0, n_ - 1); }
+    // fn(row, weight) for the rows bin b lands on.
+    template <class F>
+    void Rows(int b, F fn) const {
+        for (int t = first_[static_cast<size_t>(b)]; t < first_[static_cast<size_t>(b) + 1]; ++t) fn(taps_[static_cast<size_t>(t)].row, taps_[static_cast<size_t>(t)].w);
+    }
+
+private:
+    struct Tap {
+        int row;
+        float w;
+    };
+    int n_;
+    float scale_;
+    std::vector<int> first_;
+    std::vector<Tap> taps_;
+};
 
 // The image columns each sampled frame column covers ([first, last)), for an image `w` wide.
 struct Spans {
@@ -279,14 +334,14 @@ void Analyze(const Frame& frame, const Request& req, Result* out) {
     };
 
     // Reads rows [r0, r1) of the sample grid; `deep` picks the reader once per job. `body(i, px)` with
-    // i the sampled column's index.
+    // i the sampled column's index, or with `only` its place in that list.
     auto forRows = [&](size_t r0, size_t r1, const std::vector<size_t>* only, auto&& body) {
         auto run = [&](auto deepTag) {
             constexpr bool deep = decltype(deepTag)::value;
             for (size_t ri = r0; ri < r1; ++ri) {
                 const uint8_t* row = rowPtr(rows[ri]);
                 if (only)
-                    for (size_t i : *only) body(i, Fetch<deep>(row, cols[i]));
+                    for (size_t j = 0; j < only->size(); ++j) body(j, Fetch<deep>(row, cols[(*only)[j]]));
                 else
                     for (size_t i = 0; i < cols.size(); ++i) body(i, Fetch<deep>(row, cols[i]));
             }
@@ -345,125 +400,174 @@ void Analyze(const Frame& frame, const Request& req, Result* out) {
         st.crushed = static_cast<float>(all.crushed) / n;
     });
 
-    // The waveform: strips of columns, each its own job (no two write the same column).
+    // The waveform and the parade: strips of image columns, each its own job (no two write the same
+    // column). A job counts the samples of the frame columns under its strip by level, then draws each
+    // image column from the counts of the frame columns that cover it.
+    // fn(j) for the frame columns of `mine` that cover image column c; the spans grow with x, so `j0`
+    // only moves on along a strip.
+    auto covering = [](const Spans& s, const std::vector<size_t>& mine, size_t& j0, int c, auto&& fn) {
+        while (j0 < mine.size() && s.last[mine[j0]] <= c) ++j0;
+        for (size_t j = j0; j < mine.size() && s.first[mine[j]] <= c; ++j) fn(j);
+    };
+    // Counts are 16-bit: a frame column has at most as many samples as the frame has rows.
+
     Spans waveSpans;
-    std::vector<float> wave[4];  // Luma/Color: density, then (Color) R, G, B sums; Rgb: R, G, B
     const int ww = std::max(8, req.waveW), wh = std::max(16, req.waveH);
     const WaveMode wmode = req.waveMode;
     if (req.waveform) {
         waveSpans = MakeSpans(w, step, ww);
-        const int planes = wmode == WaveMode::Rgb ? 3 : wmode == WaveMode::Color ? 4 : 1;
-        for (int p = 0; p < planes; ++p) wave[p].assign(static_cast<size_t>(ww) * wh, 0.0f);
         out->waveform.w = ww, out->waveform.h = wh;
         out->waveform.px.assign(static_cast<size_t>(ww) * wh, 0);
+        const bool rgb = wmode == WaveMode::Rgb, color = wmode == WaveMode::Color;
+        const int planes = rgb ? 3 : 1;
+        auto levels = std::make_shared<const Levels>(Levels::For(frame.deep, rgb, wh));
         // A typical point: a column's samples spread over some 6 % of the height.
         const float perColumn = static_cast<float>(rows.size()) * static_cast<float>(cols.size()) / ww;
         const float kWave = 1.0f / std::max(1e-3f, perColumn / (wh * 0.06f));
-        const int waveStrips = strips * 2;
         auto glowWave = std::make_shared<const Glow>(kWave, gain);
-        const float half = frame.deep ? 0.0f : 0.5f * static_cast<float>(wh - 1) / 255.0f;
-        for (int s = 0; s < waveStrips; ++s) {
-            const int c0 = ww * s / waveStrips, c1 = ww * (s + 1) / waveStrips;
-            jobs.push_back([&, c0, c1, half, glowWave] {
-                // The frame columns whose span reaches into this strip.
+        auto white = std::make_shared<const std::vector<uint32_t>>(
+            glowWave->Pixels([](float v) { return Pack(kWhite.r * v, kWhite.g * v, kWhite.b * v, v); }));
+        for (int s = 0; s < strips; ++s) {
+            const int c0 = ww * s / strips, c1 = ww * (s + 1) / strips;
+            jobs.push_back([&, c0, c1, rgb, color, planes, levels, glowWave, white] {
+                const Levels& lv = *levels;
+                const size_t nb = static_cast<size_t>(lv.Count());
                 std::vector<size_t> mine;
                 for (size_t i = 0; i < cols.size(); ++i)
                     if (waveSpans.last[i] > c0 && waveSpans.first[i] < c1) mine.push_back(i);
-                forRows(0, rows.size(), &mine, [&](size_t i, const Px& p) {
-                    const int a = std::max(c0, waveSpans.first[i]), b = std::min(c1, waveSpans.last[i]);
-                    if (wmode == WaveMode::Rgb) {
-                        for (int c = a; c < b; ++c) {
-                            SpreadSplat(wave[0].data(), ww, wh, c, p.r, half);
-                            SpreadSplat(wave[1].data(), ww, wh, c, p.g, half);
-                            SpreadSplat(wave[2].data(), ww, wh, c, p.b, half);
-                        }
+                std::vector<uint16_t> counts(mine.size() * planes * nb, 0);
+                std::vector<float> hue(color ? mine.size() * nb * 3 : 0, 0.0f);  // Color: the samples' R, G, B by level
+                forRows(0, rows.size(), &mine, [&](size_t j, const Px& p) {
+                    uint16_t* n = &counts[j * planes * nb];
+                    if (rgb) {
+                        ++n[lv.Bin(p.r)], ++n[nb + lv.Bin(p.g)], ++n[2 * nb + lv.Bin(p.b)];
                         return;
                     }
-                    const float y = k.kr * p.r + k.kg * p.g + k.kb * p.b;
-                    for (int c = a; c < b; ++c) {
-                        SpreadSplat(wave[0].data(), ww, wh, c, y, half);
-                        if (wmode == WaveMode::Color) {
-                            const float fy = (1.0f - std::clamp(y, 0.0f, 1.0f)) * static_cast<float>(wh - 1);
-                            const size_t at = static_cast<size_t>(fy + 0.5f) * ww + c;
-                            wave[1][at] += p.r, wave[2][at] += p.g, wave[3][at] += p.b;
-                        }
+                    const int b = lv.Bin(k.kr * p.r + k.kg * p.g + k.kb * p.b);
+                    ++n[b];
+                    if (color) {
+                        float* h = &hue[(j * nb + b) * 3];
+                        h[0] += p.r, h[1] += p.g, h[2] += p.b;
                     }
                 });
-                // Draw this strip.
+                // Draw this strip, a column at a time.
                 const Glow& glow = *glowWave;
-                for (int r = 0; r < wh; ++r)
-                    for (int c = c0; c < c1; ++c) {
+                std::vector<float> acc(static_cast<size_t>(planes) * wh), tint(color ? 3 * static_cast<size_t>(wh) : 0);
+                size_t j0 = 0;
+                for (int c = c0; c < c1; ++c) {
+                    std::fill(acc.begin(), acc.end(), 0.0f);
+                    std::fill(tint.begin(), tint.end(), 0.0f);
+                    covering(waveSpans, mine, j0, c, [&](size_t j) {
+                        for (int pl = 0; pl < planes; ++pl) {
+                            const uint16_t* n = &counts[(j * planes + pl) * nb];
+                            float* a = &acc[static_cast<size_t>(pl) * wh];
+                            for (size_t b = 0; b < nb; ++b) {
+                                if (!n[b]) continue;
+                                const float cnt = n[b];
+                                const float* h = color ? &hue[(j * nb + b) * 3] : nullptr;
+                                lv.Rows(static_cast<int>(b), [&](int r, float wt) {
+                                    a[r] += cnt * wt;
+                                    if (h) {
+                                        float* t = &tint[static_cast<size_t>(r) * 3];
+                                        t[0] += h[0] * wt, t[1] += h[1] * wt, t[2] += h[2] * wt;
+                                    }
+                                });
+                            }
+                        }
+                    });
+                    const float cw = waveSpans.weight[static_cast<size_t>(c)];
+                    for (int r = 0; r < wh; ++r) {
                         const size_t at = static_cast<size_t>(r) * ww + c;
-                        const float cw = waveSpans.weight[static_cast<size_t>(c)];
+                        if (!rgb && !color) {
+                            out->waveform.px[at] = (*white)[glow.Index(acc[static_cast<size_t>(r)] * cw)];
+                            continue;
+                        }
                         float cr = 0, cg = 0, cb = 0;
-                        if (wmode == WaveMode::Rgb) {
-                            const float vr = glow(wave[0][at] * cw), vg = glow(wave[1][at] * cw), vb = glow(wave[2][at] * cw);
+                        if (rgb) {
+                            const float vr = glow(acc[static_cast<size_t>(r)] * cw), vg = glow(acc[static_cast<size_t>(wh + r)] * cw),
+                                        vb = glow(acc[static_cast<size_t>(2 * wh + r)] * cw);
                             cr = kRed.r * vr + kGreen.r * vg + kBlue.r * vb;
                             cg = kRed.g * vr + kGreen.g * vg + kBlue.g * vb;
                             cb = kRed.b * vr + kGreen.b * vg + kBlue.b * vb;
                         } else {
-                            const float v = glow(wave[0][at] * cw);
+                            const float v = glow(acc[static_cast<size_t>(r)] * cw);
                             if (v <= 0) continue;
+                            // The pixels' own colour, at full brightness, a little toward white.
                             Tint t = kWhite;
-                            if (wmode == WaveMode::Color) {
-                                // The pixels' own colour, at full brightness, a little toward white.
-                                const float sr = wave[1][at], sg = wave[2][at], sb = wave[3][at];
-                                const float m = std::max({sr, sg, sb});
-                                if (m > 0) t = {0.25f + 0.75f * sr / m, 0.25f + 0.75f * sg / m, 0.25f + 0.75f * sb / m};
-                            }
+                            const float* s = &tint[static_cast<size_t>(r) * 3];
+                            const float m = std::max({s[0], s[1], s[2]});
+                            if (m > 0) t = {0.25f + 0.75f * s[0] / m, 0.25f + 0.75f * s[1] / m, 0.25f + 0.75f * s[2] / m};
                             cr = t.r * v, cg = t.g * v, cb = t.b * v;
                         }
                         cr = std::min(cr, 1.0f), cg = std::min(cg, 1.0f), cb = std::min(cb, 1.0f);
                         const float a = std::max({cr, cg, cb});
                         if (a > 0) out->waveform.px[at] = Pack(cr, cg, cb, a);
                     }
+                }
             });
         }
     }
 
-    // The parade: each channel in its own third of the image, in strips of columns.
+    // The parade: each channel in its own third of the image; a job counts all three for its strip
+    // and draws the strip in each third.
     Spans paradeSpans;
-    std::vector<float> parade;
     const int pw = std::max(24, req.paradeW), ph = std::max(16, req.paradeH), band = pw / 3;
     if (req.parade) {
         paradeSpans = MakeSpans(w, step, band);
-        parade.assign(static_cast<size_t>(pw) * ph, 0.0f);
         out->parade.w = pw, out->parade.h = ph;
         out->parade.px.assign(static_cast<size_t>(pw) * ph, 0);
         const bool ycc = req.paradeMode == WaveMode::ParadeYcc;
+        auto levels = std::make_shared<const Levels>(Levels::For(frame.deep, !ycc, ph));
         const float perColumn = static_cast<float>(rows.size()) * static_cast<float>(cols.size()) / band;
         const float kPar = 1.0f / std::max(1e-3f, perColumn / (ph * 0.06f));
-        const float half = frame.deep ? 0.0f : 0.5f * static_cast<float>(ph - 1) / 255.0f;
         auto glowPar = std::make_shared<const Glow>(kPar, gain);
+        const Tint tints[3] = {ycc ? kWhite : kRed, ycc ? kBlue : kGreen, ycc ? kRed : kBlue};
+        auto pixels = std::make_shared<std::array<std::vector<uint32_t>, 3>>();
         for (int ch = 0; ch < 3; ++ch)
-            for (int s = 0; s < strips; ++s) {
-                const int c0 = band * s / strips, c1 = band * (s + 1) / strips;
-                jobs.push_back([&, ch, ycc, c0, c1, half, glowPar] {
-                    const int base = band * ch;
-                    std::vector<size_t> mine;
-                    for (size_t i = 0; i < cols.size(); ++i)
-                        if (paradeSpans.last[i] > c0 && paradeSpans.first[i] < c1) mine.push_back(i);
-                    forRows(0, rows.size(), &mine, [&](size_t i, const Px& p) {
-                        float v;
-                        if (!ycc) {
-                            v = ch == 0 ? p.r : ch == 1 ? p.g : p.b;
-                        } else {
-                            const float y = k.kr * p.r + k.kg * p.g + k.kb * p.b;
-                            v = ch == 0 ? y : ch == 1 ? (p.b - y) * cbScale + 0.5f : (p.r - y) * crScale + 0.5f;
-                        }
-                        const int a = std::max(c0, paradeSpans.first[i]), b = std::min(c1, paradeSpans.last[i]);
-                        for (int c = a; c < b; ++c) SpreadSplat(parade.data(), pw, ph, base + c, v, half);
-                    });
-                    const Tint tints[3] = {ycc ? kWhite : kRed, ycc ? kBlue : kGreen, ycc ? kRed : kBlue};
-                    const Glow& glow = *glowPar;
-                    for (int r = 0; r < ph; ++r)
-                        for (int c = c0; c < c1; ++c) {
-                            const size_t at = static_cast<size_t>(r) * pw + base + c;
-                            const float v = glow(parade[at] * paradeSpans.weight[static_cast<size_t>(c)]);
-                            if (v > 0) out->parade.px[at] = Pack(tints[ch].r * v, tints[ch].g * v, tints[ch].b * v, v);
-                        }
+            (*pixels)[static_cast<size_t>(ch)] = glowPar->Pixels([t = tints[ch]](float v) { return Pack(t.r * v, t.g * v, t.b * v, v); });
+        for (int s = 0; s < strips; ++s) {
+            const int c0 = band * s / strips, c1 = band * (s + 1) / strips;
+            jobs.push_back([&, c0, c1, ycc, levels, pixels, glowPar] {
+                const Levels& lv = *levels;
+                const size_t nb = static_cast<size_t>(lv.Count());
+                std::vector<size_t> mine;
+                for (size_t i = 0; i < cols.size(); ++i)
+                    if (paradeSpans.last[i] > c0 && paradeSpans.first[i] < c1) mine.push_back(i);
+                std::vector<uint16_t> counts(mine.size() * 3 * nb, 0);
+                forRows(0, rows.size(), &mine, [&](size_t j, const Px& p) {
+                    uint16_t* n = &counts[j * 3 * nb];
+                    if (!ycc) {
+                        ++n[lv.Bin(p.r)], ++n[nb + lv.Bin(p.g)], ++n[2 * nb + lv.Bin(p.b)];
+                        return;
+                    }
+                    const float y = k.kr * p.r + k.kg * p.g + k.kb * p.b;
+                    ++n[lv.Bin(y)], ++n[nb + lv.Bin((p.b - y) * cbScale + 0.5f)], ++n[2 * nb + lv.Bin((p.r - y) * crScale + 0.5f)];
                 });
-            }
+                const Glow& glow = *glowPar;
+                std::vector<float> acc(3 * static_cast<size_t>(ph));
+                size_t j0 = 0;
+                for (int c = c0; c < c1; ++c) {
+                    std::fill(acc.begin(), acc.end(), 0.0f);
+                    covering(paradeSpans, mine, j0, c, [&](size_t j) {
+                        for (size_t ch = 0; ch < 3; ++ch) {
+                            const uint16_t* n = &counts[(j * 3 + ch) * nb];
+                            float* a = &acc[ch * ph];
+                            for (size_t b = 0; b < nb; ++b)
+                                if (n[b]) {
+                                    const float cnt = n[b];
+                                    lv.Rows(static_cast<int>(b), [&](int r, float wt) { a[r] += cnt * wt; });
+                                }
+                        }
+                    });
+                    const float cw = paradeSpans.weight[static_cast<size_t>(c)];
+                    for (size_t ch = 0; ch < 3; ++ch) {
+                        const std::vector<uint32_t>& look = (*pixels)[ch];
+                        for (int r = 0; r < ph; ++r)
+                            out->parade.px[static_cast<size_t>(r) * pw + band * ch + c] = look[glow.Index(acc[ch * ph + r] * cw)];
+                    }
+                }
+            });
+        }
     }
 
     // The vectorscope: every sample split between the four nearest points (bands of rows, summed),

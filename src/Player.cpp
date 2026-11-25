@@ -932,7 +932,10 @@ bool Player::GrabFrame(GrabMode mode, bool deep, const FrameUse& use) {
     } opts[] = {{"screenshot-sw", {}, mode == GrabMode::Decoded ? "yes" : "no"},
                 {"screenshot-format", {}, "png"},
                 {"screenshot-tag-colorspace", {}, "yes"},
-                {"screenshot-high-bit-depth", {}, deep ? "yes" : "no"}};
+                {"screenshot-high-bit-depth", {}, deep ? "yes" : "no"},
+                // screenshot-raw converts every frame with a new zimg context, whose "auto" starts a thread
+                // per core each time: one thread converts a frame sooner (1080p 39 -> 24 ms) and cheaper.
+                {"zimg-threads", {}, "1"}};
     // MOONBOW_GRAB=srgb: the plain GPU screenshot (converted to sRGB), for comparing in tests.
     static const bool srgb = [] {
         wchar_t v[16] = {};

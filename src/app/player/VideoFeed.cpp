@@ -270,16 +270,18 @@ void VideoFeed::Notify() {
         live_ = true;
         serial_ = s.loadSerial;
     }
-    bool anyShown = false;
+    bool dropped = false;
     for (View& v : views_) {
         if (OnScreen(v.widget)) {
             v.widget->Invalidate();
-            anyShown = true;
         } else if (v.shown) {
             v.shown = false;  // minimized or hidden: no more readings until it paints again
+            dropped = true;
         }
     }
-    if (!anyShown) UpdateWork();
+    // Also when others still show: a hidden card's scope (the CIE diagram, off by default) must not be
+    // computed for them.
+    if (dropped) UpdateWork();
     updated.Emit();
 }
 
@@ -323,8 +325,7 @@ void VideoFeed::Run() {
         const bool deep = deepSmall_ || !playing_;
         // Paused: every pixel. Playing: about a million evenly spread (every 2nd of 1080p, every 3rd
         // of 4K), which keeps the analysis to a fraction of a core at 10 to 30 readings a second.
-        req.maxSamples = playing_ ? 1 << 20 : 1 << 22;
-        lock.unlock();
+        req.maxSamples = playing_ ? 1 << 20 : 1 << 22;        lock.unlock();
 
         const bool playingNow = playing_;
         if (playingNow) {
