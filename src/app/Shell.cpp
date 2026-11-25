@@ -310,8 +310,9 @@ void TitleBar::ShowAppMenu() {
     MenuItem addFolder{Tr(L"Add Folder to Library…"), L"", "new-folder"};
     addFolder.action = [] { lib::AddFolderToLibrary(); };
     items.push_back(std::move(addFolder));
-    items.push_back(item(L"Add subtitles", "subtitles", Action::OpenSubtitles));
-    items.push_back(item(L"Media information", "info", Action::ShowInfo));
+    // What acts on the open file shows only with one: two greyed rows in the library are noise.
+    if (Enabled(Action::OpenSubtitles)) items.push_back(item(L"Add subtitles", "subtitles", Action::OpenSubtitles));
+    if (Enabled(Action::ShowInfo)) items.push_back(item(L"Media information", "info", Action::ShowInfo));
     items.push_back(MenuItem::Separator());
     MenuItem windows{Tr(L"Separate windows"), L"", "window"};
     windows.submenu = PanelWindowItems();

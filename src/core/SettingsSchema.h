@@ -3,7 +3,7 @@
 //
 // Layout: group (App / Media / System) -> category (General, Interface, ...) -> section
 // ("Appearance", "Startup", ...) -> item. Items under the design's "Advanced Options" expander
-// have `advanced = true`; the UI lists them after the expander, in schema order.
+// have `advanced = true`; the Settings window shows them in their sections in the All mode.
 //
 // Every item carries English and Russian text, its default value, validation data (choices,
 // range) and, when the setting maps to libmpv, one or more `MpvMap`s that Config turns into mpv
@@ -13,6 +13,7 @@
 // lifetime of the process. Read-only after construction, so it is safe from any thread.
 
 #include "Json.h"
+#include "../video/Grade.h"
 
 #include <optional>
 #include <string>
@@ -109,7 +110,7 @@ struct Item {
     std::string action;                       // Button / Info: what to do / which widget
     std::wstring actionLabel, actionLabelRu;  // Button caption ("Browse", "Reset", ...)
 
-    bool advanced = false;  // under "Advanced Options"
+    bool advanced = false;  // for experts (the design's "Advanced Options")
     // Shown in the Settings window's "Basic" mode, with `icon` and the one-line `summary` under the label.
     bool basic = false;
     std::string icon;
@@ -173,9 +174,6 @@ std::vector<const Item*> AllItems();  // schema order
 // title. Hidden items are skipped.
 std::vector<const Item*> Search(std::wstring_view query);
 
-// Text of the "Advanced Options" expander.
-const std::wstring& AdvancedOptionsLabel(Lang lang);
-
 // --- Equalizer -----------------------------------------------------------------------------
 
 inline constexpr int kEqBands = 10;
@@ -192,6 +190,29 @@ int AutoDecodeThreads();
 // whatever preset is picked; the setting itself keeps the user's choice.
 void SetPowerSaving(bool on);
 bool PowerSaving();
+
+// The colorist's view over the picture (app/player/Colorist.h): one of kColoristViews, or empty for
+// the picture as it is. A view is a GPU shader (<data>\cache\shaders\moonbow-view-<id>.glsl, written
+// by Player) that BuildGlslShaders adds after every other shader. Not a setting: each start begins
+// without one, so the picture is never left in false colour by mistake. `outScale` dims the view's
+// own colours for HDR video (1 for SDR); `autoMatrix` is the playing video's matrix ("bt709",
+// "bt601", "bt2020") for colorist.matrix "auto".
+inline constexpr const char* kColoristViews[] = {"falsecolor", "zebra", "clip", "luma", "red", "green", "blue"};
+inline constexpr int kColoristViewCount = 7;
+void SetColoristView(const std::string& view, double outScale = 1.0, const std::string& autoMatrix = {});
+const std::string& ColoristView();
+// The luma weights of colorist.matrix.
+struct ColoristWeights {
+    double kr, kb;
+};
+ColoristWeights ColoristLuma(const Config& c);
+// The grade of Settings > Colorist (colorist.grade*: wheels, primaries, curves) with the scopes' luma
+// weights (app/player/GradeView edits it; res/shaders/moonbow-grade.glsl applies it).
+grade::Grade GradeOf(const Config& c);
+// Compare (before / after): the picture as it was on the left `share` of the width, 0 off. Not a
+// setting, like the view: BuildShaderOpts reads it.
+void SetGradeSplit(double share);
+double GradeSplit();
 
 // The track languages mpv matches for a language setting ("audio.language", "subtitles.language"),
 // e.g. "ru,rus"; empty for "original" (the file's own pick).

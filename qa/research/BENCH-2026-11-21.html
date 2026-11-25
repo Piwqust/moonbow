@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Moonbow, VLC, MPC-HC: замеры</title>
+<style>
+:root{
+  --bg:#f6f6f4; --panel:#ffffff; --ink:#151515; --dim:#5d5d5a; --line:#dcdcd7; --head:#ecece8;
+  --good:#dff1e2; --good-ink:#14532d; --bad:#f8dcdc; --bad-ink:#7a1a1a; --mid:#fbefcf; --mid-ink:#6b4a00;
+  --me:#151515; --bar:#151515; --bar2:#a9a9a4; --bar3:#d2d2cd;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#101010; --panel:#181818; --ink:#ededed; --dim:#a0a09c; --line:#2c2c2c; --head:#202020;
+    --good:#143421; --good-ink:#a9e5bb; --bad:#3c1717; --bad-ink:#f2b0b0; --mid:#3a2f10; --mid-ink:#f0d48a;
+    --me:#ededed; --bar:#ededed; --bar2:#6a6a66; --bar3:#3a3a37;
+  }
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif}
+main{max-width:1080px;margin:0 auto;padding:32px 16px 80px}
+h1{font-size:30px;line-height:1.2;margin:0 0 6px;letter-spacing:-.01em}
+h2{font-size:21px;margin:44px 0 10px;padding-top:14px;border-top:1px solid var(--line)}
+h3{font-size:16px;margin:22px 0 6px}
+p{margin:8px 0}
+.lead{color:var(--dim);max-width:820px}
+a{color:inherit;text-underline-offset:2px}
+code{font:13px Consolas,"Cascadia Mono",monospace;background:var(--head);padding:1px 5px;border-radius:4px}
+small{color:var(--dim);font-size:12px}
+ul,ol{margin:6px 0;padding-left:22px}
+li{margin:4px 0}
+nav{display:flex;flex-wrap:wrap;gap:6px 14px;margin:14px 0 0;font-size:13px}
+nav a{color:var(--dim)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin:14px 0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.card h3{margin:0 0 6px;font-size:15px}
+.card p{margin:4px 0;font-size:14px}
+.num{font-size:26px;font-weight:650;letter-spacing:-.02em;line-height:1.15}
+.note{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--me);border-radius:6px;padding:10px 14px;margin:12px 0;font-size:14px}
+.wrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--panel);margin:10px 0}
+table{border-collapse:separate;border-spacing:0;width:100%;font-size:14px}
+th,td{padding:7px 10px;border-bottom:1px solid var(--line);border-right:1px solid var(--line);vertical-align:top;text-align:left}
+tr:last-child td{border-bottom:0}
+th:last-child,td:last-child{border-right:0}
+thead th{background:var(--head);font-weight:600;white-space:nowrap}
+td.r,th.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td.g{background:var(--good);color:var(--good-ink)} td.b{background:var(--bad);color:var(--bad-ink)} td.m{background:var(--mid);color:var(--mid-ink)}
+td small{color:inherit;opacity:.85}
+.bars{display:grid;grid-template-columns:120px 1fr 150px;gap:6px 10px;align-items:center;font-size:13px;margin:10px 0 4px}
+.bars i{display:block;height:14px;border-radius:3px;background:var(--bar2);min-width:2px}
+.bars i.me{background:var(--bar)}
+.bars .v{text-align:right;font-variant-numeric:tabular-nums}
+.bars b{font-weight:650}
+.legend{font-size:12px;color:var(--dim);margin:0 0 10px}
+@media (max-width:640px){.bars{grid-template-columns:84px 1fr 110px}h1{font-size:24px}}
+</style>
+</head>
+<body>
+<main>
+
+<h1>Moonbow, VLC и MPC-HC в числах</h1>
+<p class="lead">Замеры 21 ноября 2026 года на одном ПК одним внешним инструментом: он запускает плеер, читает пиксели его окна и по меткам в кадре определяет, когда показан первый кадр, какой это кадр и куда попала перемотка. Версии: Moonbow 0.2.0 (установленный), VLC 3.0.24 и MPC-HC 2.8.5 (распакованы в отдельную папку со своими настройками; установленные у тебя VLC и MPC-HC не тронуты).</p>
+<nav>
+  <a href="#short">Итог</a><a href="#setup">Условия</a><a href="#start">Запуск</a><a href="#idle">Покой</a>
+  <a href="#load">Нагрузка</a><a href="#seek">Перемотка</a><a href="#quality">Качество</a>
+  <a href="#moonbow">Что оптимизировать</a><a href="#caveats">Оговорки</a><a href="#repeat">Как повторить</a>
+</nav>
+
+<h2 id="short">Итог</h2>
+<div class="cards">
+  <div class="card"><div class="num">0,42 с</div><p><b>Запуск: Moonbow первый с большим отрывом.</b> До первого кадра фильма 0,42 с против 1,58 с у VLC и 2,4 с у MPC-HC. Окно появляется через 70 мс против секунды и полутора.</p></div>
+  <div class="card"><div class="num">105 МБ</div><p><b>Покой: Moonbow самый тяжёлый.</b> Без файла он держит 105 МБ памяти и 86 потоков; VLC 15 МБ и 16 потоков, MPC-HC 11 МБ и 10 потоков.</p></div>
+  <div class="card"><div class="num">8 % ядра</div><p><b>1080p: Moonbow тратит в 2–4 раза больше процессора</b>, чем VLC (3,4 %) и MPC-HC (2,1 %). На 4K60 HEVC разницы нет: 7,6–7,9 % у всех.</p></div>
+  <div class="card"><div class="num">97 мс</div><p><b>Перемотка: точная и быстрее VLC</b> (151 мс). MPC-HC быстрее всех, 38 мс, но попадает мимо цели на величину до 0,6 с.</p></div>
+  <div class="card"><div class="num">≤ 1 из 255</div><p><b>Цвета и плавность: паритет.</b> Ошибка цвета у всех трёх не больше единицы, ни один не теряет кадры ни на 1080p, ни на 4K60.</p></div>
+</div>
+<div class="note"><b>Главная оговорка.</b> На этом ПК в каждый процесс внедряется Windhawk с тремя модами, включён HDR и Защитник Windows. Все три плеера были в одинаковых условиях, но абсолютные цифры VLC и MPC-HC на «чистой» машине, скорее всего, меньше. Публиковать эти числа как сравнение плееров вообще пока нельзя; как сравнение на твоём ПК они верны.</div>
+
+<h2 id="setup">Условия</h2>
+<div class="wrap"><table>
+<tbody>
+<tr><td>Компьютер</td><td>Intel Core i9-14900K, 64 ГБ, NVIDIA RTX 4080, Windows 11 Pro сборка 26300</td></tr>
+<tr><td>Мониторы</td><td>Основной 3840×2160, 240 Гц, <b>HDR включён</b> (белый SDR 248 нит), масштаб 125 %. Второй 1440×2560, 144 Гц, без HDR. Плееры открывались на основном.</td></tr>
+<tr><td>Фон</td><td>Защитник Windows в реальном времени. <b>Windhawk</b>: <code>windhawk.dll</code> и моды цвета заголовков, тёмных меню и шрифта диалогов загружены в процессы всех трёх плееров, включая Moonbow.</td></tr>
+<tr><td>Moonbow</td><td>0.2.0 из <code>%LOCALAPPDATA%\Programs\Moonbow</code>, обычный режим с <code>--new-instance --data-dir</code>; отдельно режим <code>--automation</code>, в котором снята цифра из README.</td></tr>
+<tr><td>VLC</td><td>3.0.24 win64, архив с сайта VideoLAN, SHA-256 сверен. Кэш плагинов построен <code>vlc-cache-gen</code>, как это делает установщик (в архиве его нет, без него VLC при каждом старте перебирает 360 плагинов). Настройки в папке <code>portable</code>.</td></tr>
+<tr><td>MPC-HC</td><td>2.8.5 x64, архив с GitHub, хэш сверен. Декодеры LAV и MPC Video Renderer из комплекта, всё по умолчанию. Настройки в <code>mpc-hc64.ini</code>; на вопрос первого запуска «проверять обновления?» заранее отвечено «нет».</td></tr>
+<tr><td>Ролики</td><td>1080p: H.264 High, 23,976 кадра/с, 7,9 Мбит/с. 4K: HEVC Main10, 60 кадров/с, 46 Мбит/с. Звук AAC, тон на −70 дБ (не слышен). В центре кадра цветной квадрат и номер кадра двоичным кодом.</td></tr>
+<tr><td>Метод</td><td><code>PrintWindow</code> окна плеера в цикле. Захват окна 1600–1900 пикселей шириной занимает около 20 мс, поэтому каждое время ниже — верхняя граница: событие произошло не раньше чем за один захват до него.</td></tr>
+<tr><td>Состояние</td><td>Тёплый запуск: файлы плееров и ролики уже в кэше диска. Холодного запуска после перезагрузки в замерах нет.</td></tr>
+</tbody></table></div>
+<p><b>Проверка метода.</b> Внутренняя трасса Moonbow в том же запуске показала «воспроизведение началось» на 349 мс, внешний инструмент увидел первый пиксель видео на 382 мс. Разница 33 мс — полтора периода захвата.</p>
+
+<h2 id="start">Запуск</h2>
+<h3>Файл 1080p, от старта процесса до первого кадра фильма</h3>
+<p class="legend">Медиана 15 запусков с сохранёнными настройками, в скобках минимум и максимум. Плееры запускались по кругу.</p>
+<div class="bars">
+<b>Moonbow</b><i class="me" style="width:17.5%"></i><b class="v">420 мс (393–473)</b>
+<span>VLC</span><i style="width:66%"></i><span class="v">1 583 мс (1 448–2 007)</span>
+<span>MPC-HC</span><i style="width:100%"></i><span class="v">2 398 мс (1 945–2 727)</span>
+</div>
+<h3>До появления окна</h3>
+<div class="bars">
+<b>Moonbow</b><i class="me" style="width:4.6%"></i><b class="v">70 мс (57–115)</b>
+<span>VLC</span><i style="width:72%"></i><span class="v">1 094 мс (1 003–1 297)</span>
+<span>MPC-HC</span><i style="width:100%"></i><span class="v">1 518 мс (1 045–1 700)</span>
+</div>
+
+<div class="wrap"><table>
+<thead><tr><th>Серия</th><th class="r">Moonbow</th><th class="r">Moonbow <small>--automation</small></th><th class="r">VLC</th><th class="r">MPC-HC</th></tr></thead>
+<tbody>
+<tr><td>1080p, первый кадр, настройки сохранены <small>(15 запусков)</small></td><td class="r g">420</td><td class="r">406</td><td class="r">1 583</td><td class="r">2 398</td></tr>
+<tr><td>То же, картинка на полной яркости</td><td class="r">517</td><td class="r">506</td><td class="r">1 583</td><td class="r">2 398</td></tr>
+<tr><td>То же, окно</td><td class="r g">70</td><td class="r">68</td><td class="r">1 094</td><td class="r">1 518</td></tr>
+<tr><td>1080p, первый кадр, чистый профиль каждый раз <small>(12 запусков)</small></td><td class="r g">432</td><td class="r">365</td><td class="r">1 652 <small>без кэша плагинов</small></td><td class="r">2 288</td></tr>
+<tr><td>1080p, вторая серия только VLC и MPC-HC <small>(6 запусков)</small></td><td class="r">—</td><td class="r">—</td><td class="r">1 470</td><td class="r">1 906</td></tr>
+<tr><td>4K60 HEVC, первый кадр <small>(8 запусков)</small></td><td class="r g">430</td><td class="r">—</td><td class="r">1 619</td><td class="r">2 353</td></tr>
+<tr><td>Без файла, окно <small>(5 запусков)</small></td><td class="r g">62</td><td class="r">62</td><td class="r">1 007</td><td class="r">1 108</td></tr>
+<tr><td>Закрытие: от команды до конца процесса</td><td class="r">239</td><td class="r">222</td><td class="r g">230</td><td class="r b">581</td></tr>
+</tbody></table></div>
+<p><small>Все значения в миллисекундах, медианы.</small></p>
+
+<h3>Что стоит за цифрами</h3>
+<ul>
+  <li><b>Moonbow показывает окно до того, как готов движок.</b> По его трассе: окно на 71 мс, mpv готов на 139 мс, видеокарта на 243 мс, файл открыт на 306 мс, воспроизведение на 349 мс. Создание устройства Direct3D 11 на этом ПК занимает около 155 мс (замер в отдельном процессе, три раза), так что запас для ускорения небольшой.</li>
+  <li><b>Картинка в Moonbow проявляется из чёрного 0,2 с</b>, поэтому «первый кадр» и «полная яркость» у него разные строки. У VLC и MPC-HC они совпадают.</li>
+  <li><b>VLC и MPC-HC тратят около секунды ещё до окна, даже без файла.</b> У MPC-HC за первые 400 мс уходит 360 мс процессорного времени сразу после загрузки <code>windhawk.dll</code> и модов, затем ещё полсекунды ожидания перед созданием окна. Какая часть этой секунды принадлежит Windhawk, а какая самим плеерам, без его отключения не разделить.</li>
+  <li><b>Цифра из README (328 мс) подтверждается с поправкой на метод.</b> Снаружи в режиме <code>--automation</code> получилось 406 мс сегодня и 365 мс в первой серии; внутренняя метка «воспроизведение началось» раньше внешнего «пиксель на экране» на 30–40 мс.</li>
+  <li><b>Разброс у MPC-HC большой:</b> медиана первого кадра от 1,9 до 2,4 с в разных сериях. У Moonbow разброс 80 мс.</li>
+  <li><b>Два провала у Moonbow.</b> В первой серии с чистым профилем 2 запуска из 12 дали 1,5 и 1,6 с вместо 0,4. В 16 повторных запусках с трассой провал не повторился; причина не найдена.</li>
+</ul>
+
+<h2 id="idle">Покой: плеер открыт без файла</h2>
+<div class="wrap"><table>
+<thead><tr><th>Показатель</th><th class="r">Moonbow</th><th class="r">VLC</th><th class="r">MPC-HC</th></tr></thead>
+<tbody>
+<tr><td>Собственная память (private), МБ</td><td class="r b">105</td><td class="r">15</td><td class="r g">11</td></tr>
+<tr><td>Рабочий набор, МБ</td><td class="r b">113</td><td class="r">44</td><td class="r g">34</td></tr>
+<tr><td>Память видеокарты, МБ</td><td class="r">31</td><td class="r">0</td><td class="r">0</td></tr>
+<tr><td>Потоков</td><td class="r b">86</td><td class="r">16</td><td class="r g">10</td></tr>
+<tr><td>Дескрипторов</td><td class="r">824</td><td class="r">331</td><td class="r">299</td></tr>
+<tr><td>Процессор за 10 с, % одного ядра</td><td class="r">0,2</td><td class="r">0,0</td><td class="r">0,0</td></tr>
+</tbody></table></div>
+<p>По трассе Moonbow поднимает libmpv сразу при старте, даже когда играть нечего: это даёт быстрый первый кадр, и, судя по всему, это же стоит памяти и потоков в покое (долю mpv в этих 105 МБ я отдельно не выделял). В режиме <code>--automation</code> то же самое (106 МБ, 80 потоков), значит дело не в значке в трее и не в интеграции с Windows.</p>
+
+<h2 id="load">Нагрузка при воспроизведении</h2>
+<p class="legend">20 секунд, окно у всех 1600×960 пикселей, аппаратное декодирование у всех трёх (видно по нагрузке на блок декодирования видеокарты).</p>
+<h3>1080p H.264, 23,976 кадра/с</h3>
+<div class="wrap"><table>
+<thead><tr><th>Показатель</th><th class="r">Moonbow</th><th class="r">VLC</th><th class="r">MPC-HC</th></tr></thead>
+<tbody>
+<tr><td>Процессор, % одного ядра</td><td class="r b">8,0</td><td class="r">3,4</td><td class="r g">2,1</td></tr>
+<tr><td>Собственная память, МБ</td><td class="r">243</td><td class="r g">164</td><td class="r">234</td></tr>
+<tr><td>Рабочий набор, МБ</td><td class="r">193</td><td class="r">175</td><td class="r g">148</td></tr>
+<tr><td>Память видеокарты, МБ</td><td class="r b">193</td><td class="r">125</td><td class="r g">114</td></tr>
+<tr><td>Видеокарта: декодирование, %</td><td class="r">3,5</td><td class="r">3,4</td><td class="r">3,4</td></tr>
+<tr><td>Видеокарта: 3D, %</td><td class="r">0,6</td><td class="r">0,1</td><td class="r">0,2</td></tr>
+<tr><td>Потоков</td><td class="r b">153</td><td class="r">86</td><td class="r">96</td></tr>
+<tr><td>Показано кадров из положенных за 8 с</td><td class="r">193 из 193</td><td class="r">193 из 193</td><td class="r">192 из 192</td></tr>
+<tr><td>На паузе: процессор, %</td><td class="r">0,5</td><td class="r">0,5</td><td class="r">0,4</td></tr>
+</tbody></table></div>
+<h3>4K HEVC 10 бит, 60 кадров/с</h3>
+<div class="wrap"><table>
+<thead><tr><th>Показатель</th><th class="r">Moonbow</th><th class="r">VLC</th><th class="r">MPC-HC</th></tr></thead>
+<tbody>
+<tr><td>Процессор, % одного ядра</td><td class="r">7,6</td><td class="r">7,9</td><td class="r">7,8</td></tr>
+<tr><td>Собственная память, МБ</td><td class="r b">499</td><td class="r">383</td><td class="r g">365</td></tr>
+<tr><td>Рабочий набор, МБ</td><td class="r">332</td><td class="r">370</td><td class="r g">229</td></tr>
+<tr><td>Память видеокарты, МБ</td><td class="r">860</td><td class="r">881</td><td class="r g">609</td></tr>
+<tr><td>Видеокарта: декодирование, %</td><td class="r">14,1</td><td class="r">13,7</td><td class="r">14,3</td></tr>
+<tr><td>Видеокарта: 3D, %</td><td class="r m">4,6</td><td class="r g">0,2</td><td class="r">1,5</td></tr>
+<tr><td>Показано кадров из положенных за 8 с</td><td class="r">481 из 481</td><td class="r">481 из 481</td><td class="r">475 из 481, повтор 479 из 480</td></tr>
+<tr><td>На паузе: процессор, %</td><td class="r">0,0</td><td class="r">0,9</td><td class="r">0,0</td></tr>
+</tbody></table></div>
+<p><small>Недостающие кадры у MPC-HC на 4K60 укладываются в погрешность: при 77 захватах в секунду кадр длиной 16,7 мс можно не застать. Повтор у Moonbow: 481 из 481.</small></p>
+
+<h3>Куда уходит процессор Moonbow на 1080p</h3>
+<p>Разбивка по потокам за 15 секунд воспроизведения (в этом прогоне всего 5,7 % ядра):</p>
+<div class="wrap"><table>
+<thead><tr><th>Чьи потоки</th><th class="r">% одного ядра</th><th>Что это</th></tr></thead>
+<tbody>
+<tr><td>libmpv (7 потоков)</td><td class="r">2,9</td><td>Демультиплексор, декодер, рендер gpu-next, звук</td></tr>
+<tr><td>Драйвер NVIDIA Direct3D 11 (3 потока)</td><td class="r">2,0</td><td>Работа рендера mpv на стороне драйвера</td></tr>
+<tr><td>Главный поток Moonbow</td><td class="r g">0,7</td><td>Интерфейс: полоса перемотки, время, события</td></tr>
+</tbody></table></div>
+<p>Вывод: лишний процессор тратит не интерфейс Moonbow, а рендер mpv. VLC и MPC-HC отдают кадр аппаратному видеопроцессору Direct3D 11, mpv рисует его собственными шейдерами и на этом мониторе ещё переводит SDR в HDR-поверхность. Отсюда же 4,6 % блока 3D на 4K против 0,2 % у VLC.</p>
+
+<h2 id="seek">Перемотка</h2>
+<div class="wrap"><table>
+<thead><tr><th>Показатель</th><th class="r">Moonbow</th><th class="r">VLC</th><th class="r">MPC-HC</th></tr></thead>
+<tbody>
+<tr><td>Во время воспроизведения, мс <small>(медиана 8, мин.–макс.)</small></td><td class="r">97 <small>(50–155)</small></td><td class="r b">151 <small>(121–225)</small></td><td class="r g">38 <small>(25–80)</small></td></tr>
+<tr><td>На паузе, мс</td><td class="r">101 <small>(50–159)</small></td><td class="r">кадр не обновился</td><td class="r">85 <small>(25–221)</small></td></tr>
+<tr><td>Куда попал</td><td class="g">Точно в цель: +240 кадров на каждые 10 с</td><td class="g">Точно: +239 кадров на 10 с</td><td class="m">Мимо на величину до 14 кадров (0,6 с): от +114 до +134 вместо +120</td></tr>
+<tr><td>Команда</td><td>Стрелка вправо, +10 с</td><td>Интерфейс RC, <code>seek</code></td><td>Команда «вперёд, средний шаг», +5 с</td></tr>
+</tbody></table></div>
+<ul>
+  <li>MPC-HC по умолчанию прыгает к ближайшему ключевому кадру, поэтому он вдвое быстрее и неточен. Moonbow и VLC доходят до нужного кадра.</li>
+  <li>VLC на паузе через RC-интерфейс не перерисовал кадр ни в одной из десяти попыток; с ползунком в окне я этого не проверял.</li>
+  <li>В каждое число входит период захвата, около 20 мс.</li>
+</ul>
+
+<h2 id="quality">Качество</h2>
+<h3>Точность цвета</h3>
+<p>Десять однотонных образцов (чёрный, три серых, белый, пять цветных) сравнены с тем, что даёт точное декодирование BT.709 ограниченного диапазона. Замер на втором мониторе, без HDR.</p>
+<div class="wrap"><table>
+<thead><tr><th>Показатель</th><th class="r">Moonbow</th><th class="r">VLC</th><th class="r">MPC-HC</th></tr></thead>
+<tbody>
+<tr><td>Наибольшая ошибка канала, из 255</td><td class="r g">0,5</td><td class="r g">1,0</td><td class="r g">1,0</td></tr>
+<tr><td>Серый 125/127/127</td><td class="r">125,0 / 127,5 / 126,9</td><td class="r">124 / 127 / 126</td><td class="r">125 / 127 / 127</td></tr>
+<tr><td>Красный 190/63/62</td><td class="r">189,9 / 62,6 / 62,1</td><td class="r">189 / 62 / 61</td><td class="r">190 / 63 / 62</td></tr>
+</tbody></table></div>
+<p>Дробные значения у Moonbow из-за дизеринга mpv: среднее по площадке ближе к истине, чем округление до целого у VLC и MPC-HC. Практической разницы нет.</p>
+<h3>HDR-монитор и SDR-видео</h3>
+<p>На основном мониторе с включённым HDR Moonbow выводит обычное SDR-видео через HDR-поверхность, VLC и MPC-HC — через обычную. Снимок окна Moonbow из-за этого получается пересвеченным (серый 127 читается как 210), но это свойство захвата: коэффициент пересвета 3,0–3,1 совпадает с отношением уровня белого SDR в Windows (248 нит) к базовым 80 нитам. То есть Moonbow показывает SDR-белый на том же уровне, что и остальной рабочий стол, и яркость на экране у всех трёх одинаковая.</p>
+<p><small>Следствие для самого проекта: снимки окна Moonbow с видео, сделанные на HDR-мониторе через <code>PrintWindow</code>, будут пересвечены. Для скриншотов сайта и README окно надо держать на мониторе без HDR.</small></p>
+<h3>Плавность</h3>
+<p>На 1080p все три показали каждый кадр, самая долгая задержка кадра 54–62 мс при длине кадра 41,7 мс и периоде захвата 10–18 мс. На 4K60 Moonbow и VLC показали все 481 кадр. Скорость воспроизведения у всех 1,000–1,006.</p>
+
+<h2 id="moonbow">Что из этого стоит оптимизировать в Moonbow</h2>
+<div class="wrap"><table>
+<thead><tr><th>№</th><th>Что показали числа</th><th>Что проверить</th></tr></thead>
+<tbody>
+<tr><td>1</td><td><b>105 МБ и 86 потоков в покое</b> против 11–15 МБ и 10–16 потоков</td><td>Сколько из этого libmpv, а сколько второй экземпляр для превью и запас потоков декодера. Вариант: поднимать mpv при первом наведении на файл или через секунду простоя, а не на старте медиатеки. Цена: первый кадр из медиатеки станет медленнее нынешних 100 мс.</td></tr>
+<tr><td>2</td><td><b>8 % ядра на 1080p</b> против 2–3 %; из них 2,9 % в потоках mpv и 2,0 % в драйвере</td><td>Повторить замер на мониторе без HDR и с <code>vo=gpu</code>: если нагрузка падает, дело в переводе SDR в HDR и в gpu-next. Проверить, что экземпляр превью действительно выгружен во время воспроизведения.</td></tr>
+<tr><td>3</td><td><b>153 потока при воспроизведении</b> против 86–96</td><td>Число потоков декодера при аппаратном декодировании (они не нужны), пулы libplacebo, потоки предзагрузки следующего файла.</td></tr>
+<tr><td>4</td><td><b>На 4K на 115–135 МБ больше собственной памяти</b>, чем у остальных</td><td>Размер кэша демультиплексора и очереди кадров mpv для локальных файлов.</td></tr>
+<tr><td>5</td><td><b>Перемотка 97 мс</b> против 38 мс у MPC-HC</td><td>Настройка «быстрая перемотка стрелками» по ключевым кадрам с точным доводом после отпускания клавиши. Точные щелчки по полосе оставить.</td></tr>
+<tr><td>6</td><td><b>Два старта по 1,5 с из 28</b> с чистым профилем</td><td>Не воспроизвелось. Оставить в трассе метку вокруг первой записи профиля и проверки обновлений, чтобы поймать при следующем случае.</td></tr>
+<tr><td>7</td><td><s>366 МБ на диске с двумя версиями для отката</s></td><td>Снято: ошибка замера. Одинаковая <code>libmpv-2.dll</code> между версиями уже лежит одной жёсткой ссылкой, папка занимает 128 МБ.</td></tr>
+</tbody></table></div>
+<p>Запуск трогать незачем: он уже в 3,8–5,7 раза быстрее конкурентов на этом ПК и упирается в создание графического устройства.</p>
+
+<h2 id="caveats">Оговорки</h2>
+<ul>
+  <li><b>Один компьютер.</b> Быстрый процессор, 240 Гц, HDR, 15 звуковых устройств, виртуальные дисплеи. На ноутбуке соотношения могут быть другими.</li>
+  <li><b>Windhawk.</b> Внедрён во все три плеера, но его моды касаются заголовков окон и системных меню, которые есть у VLC и MPC-HC и которых нет у Moonbow. Возможно, им он стоит дороже. Чистый замер: приостановить Windhawk и повторить серию запуска, это 3 минуты.</li>
+  <li><b>Тёплый запуск.</b> Первый запуск после перезагрузки не мерялся. Самый первый запуск после распаковки был медленнее: VLC 1,9 с до кадра, MPC-HC 2,7 с (вероятно, из-за проверки новых файлов Защитником).</li>
+  <li><b>Распакованные копии.</b> VLC и MPC-HC работали из <code>%TEMP%</code> с настройками по умолчанию, а не из Program Files с твоими настройками. Для VLC кэш плагинов построен вручную.</li>
+  <li><b>Захват влияет на плеер.</b> Во время замера запуска окно снимается 40–60 раз в секунду, это немного нагружает композитор для всех одинаково. Нагрузка процессора и памяти мерялась без захвата.</li>
+  <li><b>«Первый кадр»</b> — первый захват, где в центре окна виден цветной квадрат ярче 9 % от полной яркости.</li>
+  <li><b>Не мерялось:</b> энергопотребление, время от двойного щелчка в Проводнике (только от создания процесса), субтитры, масштабирование картинки, HDR-видео, сетевые потоки.</li>
+</ul>
+
+<h2 id="repeat">Как повторить</h2>
+<p>Скрипты лежат в <code>qa/perf/compare</code>, сырые результаты — в <code>qa/perf/compare/results-2026-11-21</code>. Плееры ожидаются в <code>%TEMP%\moonbow-qa\players</code> (<code>vlc\vlc-3.0.24</code> и <code>mpc</code>).</p>
+<div class="wrap"><table>
+<tbody>
+<tr><td><code>bash qa/perf/compare/make-media.sh "$TEMP/moonbow-qa/compare-media"</code></td><td>Три тестовых ролика и эталон цветов</td></tr>
+<tr><td><code>bench.ps1 -Mode probe</code></td><td>По одному запуску со снимком окна: видит ли инструмент метки</td></tr>
+<tr><td><code>bench.ps1 -Mode start -Keep -Runs 15</code></td><td>Запуск с файлом 1080p; <code>start4k</code> для 4K; без <code>-Keep</code> — чистый профиль каждый раз</td></tr>
+<tr><td><code>bench.ps1 -Mode empty -Keep -Runs 5</code></td><td>Запуск без файла и покой</td></tr>
+<tr><td><code>bench.ps1 -Mode load</code>, <code>load4k</code></td><td>Процессор, память, видеокарта, плавность, пауза</td></tr>
+<tr><td><code>bench.ps1 -Mode seekplay -Runs 8</code>, <code>seek</code></td><td>Перемотка при воспроизведении и на паузе</td></tr>
+<tr><td><code>bench.ps1 -Mode colors -MoveTo "3860,200,1300,820"</code></td><td>Точность цвета; <code>-MoveTo</code> переносит окно на монитор без HDR</td></tr>
+</tbody></table></div>
+<p><small>Окна плееров во время замера появляются на рабочем столе. Скрипт сам ничего не активирует и не трогает мышь.</small></p>
+
+</main>
+</body>
+</html>

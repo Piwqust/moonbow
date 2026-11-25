@@ -3,6 +3,66 @@
 What changes for the person using Moonbow, newest first. The release notes on GitHub are taken from here.
 The day-by-day development journal (in Russian) is in [`changelog/`](changelog/README.md).
 
+## Unreleased
+
+### Colorist tools
+- **Settings → Colorist** turns on tools for checking a picture the way a grading suite does. They are off until you
+  turn them on; then a **Colorist** submenu appears in the video's right-click menu, and the keys below work.
+- **Video scopes** (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>W</kbd>), a window of their own for a second screen: the
+  waveform (luma or R, G, B over each other), the parade (R, G, B or Y, Cb, Cr), the vectorscope with the 75 % or
+  100 % colour bar targets, the skin tone line and 2× or 4× zoom, the histogram (luma, RGB, or R, G, B apart; linear
+  or logarithmic) and the frame's numbers: lowest, average and highest luma, how much clips at either end, the
+  average colour. Scales in percent or in 8-bit or 10-bit video levels; BT.709, BT.601 or BT.2020, or the video's
+  own. Each scope also opens alone in a window (right-click it).
+- **Scopes in full detail**, as a grading suite draws them: each scope is computed at the window's own pixels and
+  drawn pixel for pixel (no stretched, blurry picture), every sample placed at its exact level, the traces glowing by
+  density like a phosphor screen. A paused frame is read at 16 bits a channel and in every pixel; during playback the
+  scopes read 8 bits and about a million pixels, each 8-bit value spread over its own interval so a tall scope shows
+  no comb. The work is spread over the processor's cores.
+- The scale defaults to **10-bit (0–1023)** with major lines every 128 and minor every 64; the histogram has 1024
+  levels. The waveform can also show luma **in the pixels' own colours**.
+- A new **CIE 1931 chromaticity** scope: the frame's colours on the xy diagram, with the Rec.709, P3 and Rec.2020
+  triangles, the spectral locus with its wavelengths and D65. Turn it on from the scopes' right-click menu → Show.
+- The vectorscope has ticks every 2° on its rim, the targets at both 75 % and 100 %, and a glow that makes each colour
+  bar a visible spot.
+- The scopes measure the picture with the settings of **Video → Picture** applied, in the video's own colour space.
+  A paused frame is read once; during playback they update up to 30 times a second, and less often when reading a
+  frame would cost the video a dropped frame (4K at 60 fps).
+- **Views over the picture**, on the GPU: **False colour** (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd>) with
+  exposure bands as on cinema cameras or a colour per 10 %, **Zebras** (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd>)
+  with a second zebra for skin, **Clipping** (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd>) in each channel's
+  colour, **Luma only** and the red, green or blue channel alone. A label in the corner says which view is on and how
+  to read it; <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>X</kbd> shows the plain picture. A view is gone at the next start.
+- **Frame guides** (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>G</kbd>): action and title safe areas, thirds, the centre,
+  and frame lines of 2.39:1, 1.85:1, 4:3, 9:16 and others with the rest shaded.
+- **Colour picker** (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd>): R, G, B, luma, hue and saturation of the pixel
+  under the pointer (or the average of 3 × 3 or 9 × 9), marked on every scope; a click copies the values.
+- **Color grading** (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>A</kbd>), a window laid out like a grading suite's colour
+  page: four colour wheels (lift, gamma, gain, offset), each with its master under it and its Y, R, G, B values;
+  contrast with its pivot, saturation, hue, temperature and tint as fields you drag sideways (Shift for finer, a double
+  click resets); custom curves for luma and for each of R, G, B. Everything runs on the GPU as you drag, and the scopes
+  follow.
+- An input **LUT** (.cube, e.g. camera log to Rec.709) before the grade, and the grade **saved as a 33-point .cube
+  LUT** for an editor, a camera monitor or another player.
+- **Before / after** (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd>): the picture as it was on the left of a line you
+  drag across the video. <kbd>Shift</kbd>+<kbd>D</kbd> turns the grade off and on. The grade applies to every video
+  until you reset it; a small note over the video says it is on while the controls show.
+
+### A simpler interface
+- **Settings** have one switch for how much they show: **Basic / All** in the header. The "Show all settings" link
+  at the end of each page and the "Advanced options" block under it are gone: **All** shows every setting of a page
+  in its section.
+- In **Basic**, each setting explains itself in the line under its name; the (i) beside it said the same again and
+  is gone there.
+- **Gestures** joined **Controls**: keyboard and mouse on one page. In **Basic** it shows the shortcuts, the double
+  click and the scroll wheel instead of a page with one button.
+- The **Moonbow menu** in the library no longer lists the greyed-out **Add subtitles** and **Media information**;
+  they appear while a file is open.
+- **Series Settings…** in a video's menu shows only where it can matter: on an episode, in a folder already set,
+  or in a folder of several videos. A film in your films folder no longer offers it.
+- A song without subtitles no longer shows the **Subtitles** button on the control bar, as it already didn't show
+  **Video**.
+
 ## 0.4.0 (2026-11-24)
 
 ### Skip intro without chapters

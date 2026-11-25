@@ -7,6 +7,8 @@
 #include <initializer_list>
 #include <map>
 #include <memory>
+#include <mutex>
+#include <shared_mutex>
 #include <string>
 #include <thread>
 #include <vector>
@@ -207,6 +209,23 @@ public:
 
     const MpvApi& Api() const { return api_; }
 
+    // The video scopes (app/player/VideoFeed): the frame on screen as 8-bit BGRx, from mpv's
+    // screenshot-raw of the video alone (no subtitles, no OSD), at the video's own size.
+    //   Signal:  the decoded picture with the picture settings and GPU shaders applied, in the video's
+    //            own colour space (no conversion to the display's): what the scopes measure.
+    //   Decoded: the decoded frame converted on the CPU, without any GPU processing (used while a
+    //            colorist view such as false colour paints over the picture).
+    // Any thread; blocks until mpv has the picture (a frame's time, more for 4K). `use` gets the
+    // pixels while mpv owns them. False when nothing plays or mpv is going away.
+    enum class GrabMode { Signal, Decoded };
+    // `deep`: 16 bits a channel (RGBA, mpv "rgba64": the frame's full precision, twice the data);
+    // else 8-bit BGRx ("bgr0").
+    using FrameUse = std::function<void(const uint8_t* px, int w, int h, int stride)>;
+    bool GrabFrame(GrabMode mode, bool deep, const FrameUse& use);
+    // Frames the VO dropped so far (frame-drop-count); any thread, -1 when mpv is not there. The
+    // scopes slow down when their readings cost frames.
+    int64_t DroppedFrames();
+
     // The music view's visualizer listens to Moonbow's own output, which carries mpv's volume. While
     // a tap is on, volume 0 is sent to mpv as kTapVolume (-300 dB: digital silence at the device,
     // yet the float samples keep the waveform), and the visualizer scales by OutputGain().
@@ -245,6 +264,7 @@ private:
     bool spdif_ = false;    // audio-spdif is set (passthrough)
     int mpvLogLines_ = 0;   // mpv messages logged for the current file (core/Log.h)
     std::map<uint64_t, PropertyCallback> observers_;
+    std::map<std::string, std::string> shaderValues_;  // ApplySetting: the shader options as last sent
     std::wstring queuedNext_;   // QueueNext's file, empty when none
     int64_t queuedEntry_ = 0;   // its mpv playlist entry id, 0 until loadfile replies
     uint64_t queueGen_ = 0;     // tells the reply of the latest append from stale ones
@@ -271,6 +291,12 @@ private:
     mpv_handle* detached_ = nullptr;
     std::unique_ptr<audio::Crossfader> detachedFader_;
     std::atomic<bool> stopped_{false};
+    // GrabFrame's handle: set once mpv runs, cleared by Detach; Shutdown waits for a grab in flight.
+    std::atomic<mpv_handle*> grabMpv_{nullptr};
+    std::shared_mutex grabLock_;
+    std::mutex grabSerial_;  // one grab at a time: each sets mpv's screenshot options around itself
+    decltype(&::mpv_command_node) commandNode_ = nullptr;
+    decltype(&::mpv_free_node_contents) freeNode_ = nullptr;
     bool abLoop_[2] = {};     // ab-loop-a/b set: the song loops, no crossfade out of it
     double xfSeconds_ = 0;
     bool xfAlbums_ = true;

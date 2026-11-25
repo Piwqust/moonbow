@@ -34,6 +34,11 @@ enum class Action : int {
     AudioMeters,
     // Ctrl+K: one search over the commands and the settings.
     CommandPalette,
+    // Settings > Colorist (colorist.enabled): the scopes window, the views over the picture, the
+    // frame guides and the colour picker (app/player/Colorist.h).
+    ColoristScopes, ColoristViewOff, ColoristFalseColor, ColoristZebras, ColoristClipping, ColoristGuides, ColoristPicker,
+    // The Color grading window, the grade on or off (bypass), before / after.
+    ColoristGrade, ColoristGradeBypass, ColoristCompare,
     Count,
 };
 

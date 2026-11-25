@@ -174,6 +174,12 @@ from the start and draws every frame with its own shaders. On 4K the load is the
 - **Video.** Quality presets and scalers, debanding, motion smoothing, frame doubling on AMD Radeon, `.glsl`
   shaders from a folder, the Fast preset on battery. DVD and Blu-ray from `.iso` images and disc folders, with their
   menus. Snapshots and stream recording.
+- **Colorist tools** (Settings → Colorist, off until you turn them on). Video scopes in a window of their own:
+  waveform, RGB or Y/Cb/Cr parade, vectorscope with colour bar targets and the skin tone line, histogram, the frame's
+  levels and clipping (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>W</kbd>). Over the picture: false colour, zebras,
+  clipping, luma or one channel alone, frame guides (safe areas, thirds, frame lines of another aspect ratio) and a
+  colour picker. A colour grading window: lift, gamma, gain and offset wheels, contrast and pivot, saturation, hue,
+  temperature, tint, curves, an input LUT, before / after, and the grade saved as a `.cube` LUT.
 - **Sound.** Passthrough of AC3, E-AC3, DTS, DTS-HD and TrueHD; WASAPI exclusive mode; Replay Gain and loudness
   normalization together with the equalizer; a separate window of VU, EBU R128 and stereo meters
   (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd>).

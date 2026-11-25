@@ -84,4 +84,3 @@
 {L"Preamp: the level before the bands", L"Предусиление: уровень перед полосами"},
 {L"About Moonbow", L"О программе"},
 {L"Basic", L"Основные"},
-{L"Show all settings", L"Показать все настройки"},

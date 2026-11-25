@@ -46,10 +46,16 @@
 #     nav settings [<page>]          open (or switch) the Settings window; pages:
 #       general interface privacy controls playback video audio subtitles library network
 #       performance recording extensions
+#   colorist view <none|falsecolor|zebra|clip|luma|red|green|blue> | colorist guides on|off
+#   colorist picker on|off | colorist sample <fx> <fy> [radius] | colorist state
+#                         Settings > Colorist tools (colorist.enabled must be on): the view over the
+#                         picture, the frame guides, the picker; sample replies rgb=R,G,B (0..255) of
+#                         the newest frame at 0..1 of it (needs the picker on), state the scopes' numbers
 #   window open <id> | window close <id> | window list
 #                         a part of the player in a separate window (app/player/DetachedWindows.h):
 #                         controls seekbar cover nowplaying lyrics queue viz meters vu vu.left vu.right
-#                         loudness levels stereo spectrum; list replies "<id> open|closed|unavailable"
+#                         loudness levels stereo spectrum; with Colorist tools on also scopes waveform
+#                         parade vectorscope histogram frameinfo; list replies "<id> open|closed|unavailable"
 #   panel <name>          open the player's side panel on a tab (switches to the player screen):
 #     tracks (= audio) subtitles settings queue chapters bookmarks speed; panel close
 #   open <path|url>       play a file, folder, playlist or URL (no dialog); fails if missing

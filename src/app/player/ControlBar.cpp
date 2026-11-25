@@ -587,6 +587,28 @@ private:
     ScopedConnection conn_;
 };
 
+// The subtitles button: hidden for a song without subtitle tracks (its lyrics have their own button).
+class SubtitlesButton : public PanelButton {
+public:
+    SubtitlesButton() : PanelButton("subtitles", L"Subtitles", PanelKind::Subtitles, Action::CycleSubtitles) {
+        Follow();
+        conn_ = Connect(TheApp().playerChanged, [this](unsigned m) {
+            if (m & (kChangeFile | kChangeTracks)) Follow();
+        });
+    }
+
+private:
+    void Follow() {
+        const PlayerState& s = PS();
+        bool show = !s.fileLoaded || s.hasVideo;
+        for (const Track& t : s.tracks) show = show || t.type == L"sub";
+        if (visible == show) return;
+        visible = show;
+        if (Parent()) Parent()->InvalidateLayout();
+    }
+    ScopedConnection conn_;
+};
+
 // Last on the right of every bar style, where YouTube, VLC and MPC-HC have it.
 class FullscreenButton : public IconButton {
 public:
@@ -865,8 +887,7 @@ std::unique_ptr<Widget> CreateControl(ControlId id) {
         case ControlId::Volume: return std::make_unique<VolumeControl>();
         case ControlId::Audio:
             return std::make_unique<PanelButton>("audio-tracks", L"Audio tracks", PanelKind::Tracks, Action::CycleAudio);
-        case ControlId::Subtitles:
-            return std::make_unique<PanelButton>("subtitles", L"Subtitles", PanelKind::Subtitles, Action::CycleSubtitles);
+        case ControlId::Subtitles: return std::make_unique<SubtitlesButton>();
         case ControlId::Settings:
             return std::make_unique<PanelButton>("playback-settings", L"Playback settings", PanelKind::Settings);
         case ControlId::Playlist:

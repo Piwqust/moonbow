@@ -7,6 +7,8 @@
 #include "app/CrashReport.h"
 #include "app/Dialogs.h"
 #include "app/player/ControlBar.h"
+#include "app/player/Colorist.h"
+#include "app/player/VideoFeed.h"
 #include "app/player/LiveState.h"
 #include "app/player/NowPlaying.h"
 #include "app/player/SeekPreview.h"
@@ -640,6 +642,7 @@ void App::OnPlayerReady(bool ok) {
     Trace("mpv ready");
     engineReady_ = true;
     Live().Start();  // owns live vf and hwdec changes (OnConfigChanged skips them)
+    Colorist::Get().PlayerReady();
     if (pendingIndex_ >= 0) {
         const int i = pendingIndex_;
         pendingIndex_ = -1;
@@ -1493,6 +1496,69 @@ bool App::AutomationCommand(const std::wstring& command, std::string* reply) {
         Navigate(Route{section, path});
         r = "route " + arg;
         return true;
+    }
+
+    if (verb == "colorist") {
+        // colorist view <none|falsecolor|zebra|clip|luma|red|green|blue> | guides on|off | picker on|off
+        // | sample <fx> <fy> [radius]: the newest frame's R'G'B' (0..255) at 0..1 of the frame (picker on)
+        // | state: the view, the guides, the picker and the newest analysis
+        const size_t sp2 = arg.find(' ');
+        const std::string what = arg.substr(0, sp2), rest = sp2 == std::string::npos ? "" : arg.substr(sp2 + 1);
+        Colorist& c = Colorist::Get();
+        if (what == "view") {
+            const ColoristView views[] = {ColoristView::None, ColoristView::FalseColor, ColoristView::Zebra, ColoristView::Clip,
+                                          ColoristView::Luma, ColoristView::Red,        ColoristView::Green, ColoristView::Blue};
+            const char* names[] = {"none", "falsecolor", "zebra", "clip", "luma", "red", "green", "blue"};
+            for (size_t i = 0; i < std::size(views); ++i)
+                if (rest == names[i]) {
+                    c.SetView(views[i]);
+                    r = "view " + rest + (c.View() == views[i] ? "" : " (refused: tools off)");
+                    return c.View() == views[i];
+                }
+            r = "unknown view: " + rest;
+            return false;
+        }
+        if (what == "guides" || what == "picker") {
+            const bool on = rest == "on";
+            what == "guides" ? c.SetGuides(on) : c.SetPicker(on);
+            r = what + (on ? " on" : " off");
+            return (what == "guides" ? c.Guides() : c.Picker()) == on;
+        }
+        if (what == "sample") {
+            double fx = 0, fy = 0;
+            int radius = 0;
+            if (sscanf_s(rest.c_str(), "%lf %lf %d", &fx, &fy, &radius) < 2) {
+                r = "usage: colorist sample <fx> <fy> [radius]";
+                return false;
+            }
+            scopes::Rgb rgb;
+            if (!VideoFeed::Get().Sample(fx, fy, radius, &rgb)) {
+                r = "no frame (turn the picker on and wait for a frame)";
+                return false;
+            }
+            char t[96];
+            snprintf(t, sizeof t, "rgb=%.2f,%.2f,%.2f", rgb.r * 255, rgb.g * 255, rgb.b * 255);
+            r = t;
+            return true;
+        }
+        if (what == "state") {
+            const auto res = VideoFeed::Get().Latest();
+            char t[400];
+            snprintf(t, sizeof t,
+                     "enabled=%d view=%s guides=%d picker=%d frames=%llu grab=%.1f analyze=%.1f rate=%.1f size=%dx%d "
+                     "ymin=%.4f yavg=%.4f ymax=%.4f r=%.4f g=%.4f b=%.4f cb=%.4f cr=%.4f clip=%.4f crush=%.4f",
+                     c.Enabled() ? 1 : 0, settings::ColoristView().empty() ? "none" : settings::ColoristView().c_str(),
+                     c.Guides() ? 1 : 0, c.Picker() ? 1 : 0, static_cast<unsigned long long>(VideoFeed::Get().Frames()),
+                     VideoFeed::Get().GrabMs(), VideoFeed::Get().AnalyzeMs(), VideoFeed::Get().Rate(), res ? res->frameW : 0,
+                     res ? res->frameH : 0, res ? res->stats.yMin : 0, res ? res->stats.yAvg : 0, res ? res->stats.yMax : 0,
+                     res ? res->stats.avgR : 0, res ? res->stats.avgG : 0, res ? res->stats.avgB : 0,
+                     res ? res->stats.avgCb : 0, res ? res->stats.avgCr : 0, res ? res->stats.clipped : 0,
+                     res ? res->stats.crushed : 0);
+            r = t;
+            return true;
+        }
+        r = "unknown colorist command: " + arg;
+        return false;
     }
 
     if (verb == "window") {

@@ -402,6 +402,23 @@ std::vector<std::string> EnabledShaders(const Config& c) {
     return out;
 }
 
+// The colorist's view (SetColoristView); UI thread, like every builder.
+std::string g_coloristView;
+std::string g_coloristAuto;  // the playing video's matrix for colorist.matrix "auto"
+double g_coloristOut = 1.0;
+double g_gradeSplit = 0;  // SetGradeSplit
+
+// The colorist's shaders need libplacebo's shader parameters: not on vo=gpu (legacy).
+bool ColoristShaders(const Config& c) {
+    return c.GetBool("colorist.enabled") && c.GetString("performance.vo") != "gpu";
+}
+
+// The grade runs while the tools and the grade are on and it changes something.
+bool GradeActive(const Config& c) {
+    return ColoristShaders(c) && c.GetBool("colorist.gradeOn") && !GradeOf(c).Neutral();
+}
+
+// The view's shader goes after every other one: it shows the picture as the others left it.
 std::optional<std::string> BuildGlslShaders(const Config& c) {
     std::string list;
     auto add = [&list](const std::wstring& path) { list += (list.empty() ? "" : ";") + json::ToUtf8(path); };
@@ -411,12 +428,44 @@ std::optional<std::string> BuildGlslShaders(const Config& c) {
         const std::wstring path = folder + json::ToWide(name);
         if (GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES) add(path);  // skip deleted files
     }
+    if (GradeActive(c)) add(DataDir() + L"\\cache\\shaders\\moonbow-grade.glsl");
+    if (!g_coloristView.empty() && ColoristShaders(c))
+        add(DataDir() + L"\\cache\\shaders\\moonbow-view-" + json::ToWide(g_coloristView) + L".glsl");
     return list.empty() ? std::nullopt : std::optional<std::string>(list);
 }
 
 std::optional<std::string> BuildShaderOpts(const Config& c) {
-    if (!GpuSharpen(c)) return std::nullopt;
-    return std::string(kCasParam) + "=" + Num(std::min(1.0, c.GetDouble("video.sharpen") / 10.0));
+    std::string opts;
+    auto add = [&opts](const char* name, double v) {
+        opts += (opts.empty() ? "" : ",") + std::string(name) + "=" + Num(v);
+    };
+    if (GpuSharpen(c)) add(kCasParam, std::min(1.0, c.GetDouble("video.sharpen") / 10.0));
+    if (GradeActive(c)) opts += (opts.empty() ? "" : ",") + grade::ShaderOpts(GradeOf(c), g_gradeSplit);
+    if (!g_coloristView.empty() && ColoristShaders(c)) {
+        add("moonbow_zebra_hi", c.GetDouble("colorist.zebraHigh") / 100.0);
+        add("moonbow_zebra_lo", c.GetDouble("colorist.zebraLow") / 100.0);
+        add("moonbow_clip_hi", c.GetDouble("colorist.clipHigh") / 100.0);
+        add("moonbow_clip_lo", c.GetDouble("colorist.clipLow") / 100.0);
+        add("moonbow_fc_scheme", c.GetString("colorist.falseColor") == "spectrum" ? 1 : 0);
+        const ColoristWeights k = ColoristLuma(c);
+        add("moonbow_kr", k.kr);
+        add("moonbow_kb", k.kb);
+        add("moonbow_out", g_coloristOut);
+    }
+    return opts.empty() ? std::nullopt : std::optional<std::string>(opts);
+}
+
+// An input LUT (Settings > Colorist), applied by mpv before the grade.
+std::optional<std::string> BuildLut(const Config& c) {
+    const std::string path = c.GetString("colorist.lut");
+    if (path.empty() || !c.GetBool("colorist.enabled") || !c.GetBool("colorist.gradeOn")) return std::nullopt;
+    return path;
+}
+
+std::optional<std::string> BuildLutType(const Config& c) {
+    if (!BuildLut(c)) return std::nullopt;
+    const std::string t = c.GetString("colorist.lutType");
+    return t == "auto" ? std::nullopt : std::optional<std::string>(t);
 }
 
 std::optional<std::string> BuildHdrHint(const Config& c) {
@@ -630,7 +679,7 @@ class Builder {
 public:
     std::vector<Group> groups;
     std::vector<Category> cats;
-    bool advanced = false;  // rows added now sit under "Advanced Options"
+    bool advanced = false;  // rows added now are for experts (inline in the All mode)
     bool inferred = false;  // rows added now are not visible in the design
 
     void Cat(std::string id, std::string group, std::string icon, W label, W labelRu) {
@@ -1227,30 +1276,7 @@ void BuildApp(Builder& b) {
         .Desc(L"Overrides of the default shortcuts, edited in the Keyboard Shortcuts dialog.",
               L"Изменённые сочетания клавиш; редактируются в окне «Сочетания клавиш».");
 
-    b.Sec("skip", L"Skip amounts", L"Шаг перемотки");
-    b.Number("controls.skipVeryShort", L"Very short skip", L"Очень короткий", 1, 3600, 1, 3).Unit(L"s", L"с");
-    b.Number("controls.skipShort", L"Short skip", L"Короткий", 1, 3600, 1, 10).Unit(L"s", L"с");
-    b.Number("controls.skipMedium", L"Medium skip", L"Средний", 1, 3600, 1, 60).Unit(L"s", L"с");
-    b.Number("controls.skipLong", L"Long skip (Ctrl+Shift+arrows)", L"Длинный (Ctrl+Shift+стрелки)", 1, 3600, 1, 300)
-        .Unit(L"s", L"с");
-
-    b.Sec("remotes", L"Remotes", L"Удалённое управление");
-    b.Toggle("controls.webRemote", L"Web remote control", L"Веб-пульт", false)
-        .Hidden();  // not implemented yet
-    b.Number("controls.webRemotePort", L"Port", L"Порт", 1024, 65535, 1, 8080).When("controls.webRemote", "true")
-        .Hidden();  // not implemented yet
-    b.inferred = true;
-    b.Text("controls.webRemotePassword", L"Password", L"Пароль")
-        .Secret()
-        .Desc(L"Required to control Moonbow from a browser on another device.",
-              L"Нужен, чтобы управлять Moonbow из браузера на другом устройстве.")
-        .When("controls.webRemote", "true")
-        .Hidden();  // not implemented yet
-
-    // ===== Gestures =====
-    // Its own tab so that every mouse gesture on the video can be found and switched off in one place.
-    b.Cat("gestures", "app", "mouse", L"Gestures", L"Жесты");
-
+    // Every mouse gesture on the video, in one place where it can be switched off.
     b.Sec("mouse", L"Mouse over the video", L"Мышь над видео");
     b.Pick("controls.singleClick", L"Single click on the video", L"Одиночный щелчок по видео",
            {{"playPause", L"Play / Pause", L"Пауза / продолжить"},
@@ -1286,6 +1312,26 @@ void BuildApp(Builder& b) {
            {{"seek", L"Seek", L"Перемотка"}, {"volume", L"Volume", L"Громкость"}, {"none", L"Do nothing", L"Ничего"}},
            "seek");
     b.Toggle("controls.reverseScroll", L"Reverse scroll direction", L"Обратное направление прокрутки", false);
+
+    b.Sec("skip", L"Skip amounts", L"Шаг перемотки");
+    b.Number("controls.skipVeryShort", L"Very short skip", L"Очень короткий", 1, 3600, 1, 3).Unit(L"s", L"с");
+    b.Number("controls.skipShort", L"Short skip", L"Короткий", 1, 3600, 1, 10).Unit(L"s", L"с");
+    b.Number("controls.skipMedium", L"Medium skip", L"Средний", 1, 3600, 1, 60).Unit(L"s", L"с");
+    b.Number("controls.skipLong", L"Long skip (Ctrl+Shift+arrows)", L"Длинный (Ctrl+Shift+стрелки)", 1, 3600, 1, 300)
+        .Unit(L"s", L"с");
+
+    b.Sec("remotes", L"Remotes", L"Удалённое управление");
+    b.Toggle("controls.webRemote", L"Web remote control", L"Веб-пульт", false)
+        .Hidden();  // not implemented yet
+    b.Number("controls.webRemotePort", L"Port", L"Порт", 1024, 65535, 1, 8080).When("controls.webRemote", "true")
+        .Hidden();  // not implemented yet
+    b.inferred = true;
+    b.Text("controls.webRemotePassword", L"Password", L"Пароль")
+        .Secret()
+        .Desc(L"Required to control Moonbow from a browser on another device.",
+              L"Нужен, чтобы управлять Moonbow из браузера на другом устройстве.")
+        .When("controls.webRemote", "true")
+        .Hidden();  // not implemented yet
 }
 
 void BuildMedia(Builder& b) {
@@ -1719,6 +1765,279 @@ void BuildMedia(Builder& b) {
               L"Шаблон mpv: %F — имя файла, %P — время с миллисекундами, %n — счётчик.")
         .Mpv("screenshot-template")
         .Reset("mpv-shot%n");
+
+    // ===== Colorist =====
+    // app/player/Colorist (views over the picture, guides, picker), VideoFeed and ScopesView (scopes).
+    b.Cat("colorist", "media", "colorist", L"Colorist", L"Колорист");
+
+    b.Sec("tools", L"Tools", L"Инструменты");
+    b.Toggle("colorist.enabled", L"Colorist tools", L"Инструменты колориста", false)
+        .Desc(L"Video scopes (waveform, RGB parade, vectorscope, histogram), false colour, zebras, clipping, single "
+              L"channels, frame guides and a colour picker, for checking exposure and colour the way a grading suite "
+              L"does. They appear in the player's right-click menu under Colorist and on the shortcuts in Settings › "
+              L"Controls.",
+              L"Видеоскопы (вейвформ, RGB-парад, вектороскоп, гистограмма), ложный цвет, зебра, клиппинг, отдельные "
+              L"каналы, разметка кадра и пипетка — чтобы проверять экспозицию и цвет, как в программе для "
+              L"цветокоррекции. Появляются в меню плеера по правой кнопке, в пункте «Колорист», и на клавишах из "
+              L"Настройки › Управление.")
+        .Basic("colorist", L"Scopes, false colour, zebras and guides for checking a picture.",
+               L"Скопы, ложный цвет, зебра и разметка для проверки картинки.")
+        .MpvBuild("glsl-shaders", BuildGlslShaders, "")
+        .MpvBuild("glsl-shader-opts", BuildShaderOpts, "")
+        .MpvBuild("lut", BuildLut, "")
+        .MpvBuild("lut-type", BuildLutType, "auto");
+    b.Toggle("colorist.scopesWindow", L"Video scopes in a separate window", L"Видеоскопы в отдельном окне", false)
+        .Desc(L"Waveform, RGB parade, vectorscope, histogram and the frame's numbers in a window of their own; put it "
+              L"on a second screen. Right-click it to choose what it shows. They measure the picture with the "
+              L"settings of Video › Picture applied.",
+              L"Вейвформ, RGB-парад, вектороскоп, гистограмма и числа кадра в отдельном окне — его удобно держать на "
+              L"втором экране. Щелчок правой кнопкой — выбрать, что показывать. Скопы измеряют картинку с "
+              L"настройками из Видео › Изображение.")
+        .Basic("waveform_twotone", L"Waveform, parade, vectorscope and histogram, beside the player.",
+               L"Вейвформ, парад, вектороскоп и гистограмма рядом с плеером.")
+        .When("colorist.enabled", "true");
+
+    b.Sec("scopes", L"Scopes", L"Скопы");
+    b.Pick("colorist.matrix", L"Colour standard", L"Цветовой стандарт",
+           {{"auto", L"From the video", L"По видео"},
+            {"bt709", L"BT.709 (HD)", L"BT.709 (HD)"},
+            {"bt601", L"BT.601 (SD)", L"BT.601 (SD)"},
+            {"bt2020", L"BT.2020 (UHD)", L"BT.2020 (UHD)"}},
+           "auto")
+        .Desc(L"How luma and colour difference are computed, for the scopes, false colour and zebras. The "
+              L"vectorscope's colour bar targets follow it.",
+              L"Как считаются яркость (luma) и цветоразностные сигналы — для скопов, ложного цвета и зебры. По нему же "
+              L"стоят мишени цветных полос на вектороскопе.")
+        .MpvBuild("glsl-shader-opts", BuildShaderOpts, "");
+    b.Pick("colorist.units", L"Scale", L"Шкала",
+           {{"10bitfull", L"10-bit (0–1023)", L"10 бит (0–1023)"},
+            {"percent", L"Percent (0–100 %)", L"Проценты (0–100 %)"},
+            {"8bit", L"8-bit video levels (16–235)", L"8-битные уровни видео (16–235)"},
+            {"10bit", L"10-bit video levels (64–940)", L"10-битные уровни видео (64–940)"}},
+           "10bitfull")
+        .Desc(L"Units of the waveform, the histogram and the readouts. 10-bit is the scale grading suites show: "
+              L"black 0, white 1023. Video levels are the values stored in a limited-range file: black is 16 (64 in "
+              L"10 bits), white 235 (940).",
+              L"Единицы вейвформа, гистограммы и показаний. «10 бит» — шкала программ цветокоррекции: чёрный 0, "
+              L"белый 1023. Уровни видео — значения, записанные в файле с ограниченным диапазоном: чёрный — 16 (64 "
+              L"в 10 битах), белый — 235 (940).");
+    b.Pick("colorist.rate", L"Updates per second", L"Обновлений в секунду",
+           {{"5", L"5", L"5"}, {"10", L"10", L"10"}, {"15", L"15", L"15"}, {"25", L"25", L"25"}, {"30", L"30", L"30"}},
+           "15")
+        .Desc(L"How often the scopes read the frame during playback; a paused frame is read once. Each reading "
+              L"copies the frame from the graphics card: with 4K video, fewer updates keep playback smooth. Moonbow "
+              L"slows them down by itself when a reading takes long.",
+              L"Как часто скопы читают кадр во время воспроизведения; кадр на паузе читается один раз. Каждое "
+              L"чтение копирует кадр из видеокарты: с видео 4K меньше обновлений сохраняют плавность. Если чтение "
+              L"идёт долго, Moonbow сам делает их реже.");
+    b.Slider("colorist.brightness", L"Trace brightness", L"Яркость следа", 10, 100, 5, 50)
+        .Desc(L"How bright the waveform, parade and vectorscope draw: brighter shows sparse detail, dimmer keeps "
+              L"the busy parts apart.",
+              L"Насколько ярко рисуются вейвформ, парад и вектороскоп: ярче — видны редкие детали, тусклее — плотные "
+              L"участки не сливаются.");
+    b.Pick("colorist.vectorTargets", L"Vectorscope targets", L"Мишени вектороскопа",
+           {{"75", L"75 % colour bars", L"Цветные полосы 75 %"}, {"100", L"100 % colour bars", L"Цветные полосы 100 %"}},
+           "75");
+    b.Toggle("colorist.skinLine", L"Skin tone line", L"Линия телесных тонов", true)
+        .Desc(L"A line on the vectorscope where skin of every complexion falls.",
+              L"Линия на вектороскопе, на которую ложится кожа любого оттенка.");
+    // The scopes window's own options, set from its right-click menu (app/player/ScopesView.cpp);
+    // the menu shows these labels.
+    b.Toggle("colorist.showWaveform", L"Waveform", L"Вейвформ", true).Hidden();
+    b.Toggle("colorist.showParade", L"Parade", L"Парад", true).Hidden();
+    b.Toggle("colorist.showVector", L"Vectorscope", L"Вектороскоп", true).Hidden();
+    b.Toggle("colorist.showHistogram", L"Histogram", L"Гистограмма", true).Hidden();
+    b.Toggle("colorist.showInfo", L"Frame numbers", L"Числа кадра", true).Hidden();
+    b.Toggle("colorist.showCie", L"CIE chromaticity", L"Цветность CIE", false).Hidden();
+    b.Pick("colorist.cieGamuts", L"Gamut triangles", L"Треугольники охвата",
+           {{"all", L"Rec.709, P3 and Rec.2020", L"Rec.709, P3 и Rec.2020"}, {"video", L"The video's own", L"Только своего видео"}},
+           "all")
+        .Hidden();
+    b.Pick("colorist.waveformMode", L"Waveform shows", L"Вейвформ показывает",
+           {{"luma", L"Luma", L"Яркость (luma)"},
+            {"color", L"Luma in the pixels' colours", L"Яркость в цветах пикселей"},
+            {"rgb", L"RGB overlay", L"RGB наложением"}},
+           "luma")
+        .Hidden();
+    b.Pick("colorist.paradeMode", L"Parade shows", L"Парад показывает",
+           {{"rgb", L"R, G, B", L"R, G, B"}, {"ycc", L"Y, Cb, Cr", L"Y, Cb, Cr"}}, "rgb")
+        .Hidden();
+    b.Pick("colorist.vectorZoom", L"Vectorscope zoom", L"Увеличение вектороскопа",
+           {{"1", L"1×", L"1×"}, {"2", L"2×", L"2×"}, {"4", L"4×", L"4×"}}, "1")
+        .Hidden();
+    b.Toggle("colorist.vectorColor", L"Colour trace", L"Цветной след", true).Hidden();
+    b.Pick("colorist.histogramMode", L"Histogram shows", L"Гистограмма показывает",
+           {{"luma", L"Luma", L"Яркость (luma)"}, {"rgb", L"RGB overlay", L"RGB наложением"},
+            {"parade", L"R, G, B apart", L"R, G, B раздельно"}},
+           "rgb")
+        .Hidden();
+    b.Toggle("colorist.histogramLog", L"Logarithmic height", L"Логарифмическая высота", false).Hidden();
+
+    b.Sec("views", L"Picture checks", L"Проверка изображения");
+    b.Pick("colorist.falseColor", L"False colour", L"Ложный цвет",
+           {{"exposure", L"Exposure (as on cinema cameras)", L"Экспозиция (как на кинокамерах)"},
+            {"spectrum", L"Every 10 % a colour", L"Свой цвет на каждые 10 %"}},
+           "exposure")
+        .Desc(L"Exposure marks the levels that matter in colour: purple and blue at black, green on middle grey "
+              L"(38–42 %), pink on light skin (52–56 %), yellow and red where white clips; the rest stays grey. "
+              L"Every 10 % gives each tenth of the range a colour of its own.",
+              L"«Экспозиция» отмечает важные уровни: фиолетовый и синий — у чёрного, зелёный — средний серый "
+              L"(38–42 %), розовый — светлая кожа (52–56 %), жёлтый и красный — где белое обрезается; остальное "
+              L"остаётся серым. «Свой цвет на каждые 10 %» красит каждую десятую часть диапазона.")
+        .MpvBuild("glsl-shader-opts", BuildShaderOpts, "");
+    b.Slider("colorist.zebraHigh", L"Zebras from", L"Зебра от", 50, 100, 1, 95)
+        .Unit(L"%", L"%")
+        .Desc(L"Diagonal stripes over every part of the picture at or above this luma.",
+              L"Диагональные полосы поверх всех участков с яркостью от этого значения.")
+        .MpvBuild("glsl-shader-opts", BuildShaderOpts, "");
+    b.Slider("colorist.zebraLow", L"Second zebra at", L"Вторая зебра на", 0, 100, 1, 0)
+        .Unit(L"%", L"%")
+        .Desc(L"Light stripes the other way within ±5 % of this luma, e.g. 70 % for skin. 0 turns them off.",
+              L"Светлые полосы в другую сторону в пределах ±5 % от этой яркости, например 70 % для кожи. 0 — "
+              L"выключено.")
+        .MpvBuild("glsl-shader-opts", BuildShaderOpts, "");
+    b.Slider("colorist.clipHigh", L"Clipping: highlights from", L"Клиппинг: света от", 90, 100, 0.5, 99)
+        .Unit(L"%", L"%")
+        .Desc(L"The Clipping view paints the channels at or above this level in their own colour (white: all three).",
+              L"Вид «Клиппинг» красит каналы на этом уровне и выше в их цвет (белым — все три).")
+        .MpvBuild("glsl-shader-opts", BuildShaderOpts, "");
+    b.Slider("colorist.clipLow", L"Clipping: shadows up to", L"Клиппинг: тени до", 0, 10, 0.5, 1)
+        .Unit(L"%", L"%")
+        .Desc(L"Shadows at or below this level show in blue: bright where all channels are crushed.",
+              L"Тени на этом уровне и ниже показываются синим: ярким — там, где обрезаны все каналы.")
+        .MpvBuild("glsl-shader-opts", BuildShaderOpts, "");
+
+    b.Sec("guides", L"Frame guides", L"Разметка кадра");
+    b.Toggle("colorist.guideSafe", L"Safe areas", L"Безопасные зоны", true)
+        .Desc(L"Action safe (93 %) and title safe (90 %) of the frame.",
+              L"Зона действия (93 %) и зона титров (90 %) кадра.");
+    b.Toggle("colorist.guideThirds", L"Rule of thirds", L"Правило третей", true);
+    b.Toggle("colorist.guideCenter", L"Centre mark", L"Метка центра", true);
+    b.Pick("colorist.guideAspect", L"Frame lines", L"Линии кадрирования",
+           {{"off", L"None", L"Нет"},
+            {"2.39", L"2.39:1 (scope)", L"2,39:1 (широкоэкранный)"},
+            {"2.0", L"2:1", L"2:1"},
+            {"1.85", L"1.85:1 (flat)", L"1,85:1"},
+            {"1.78", L"16:9", L"16:9"},
+            {"1.33", L"4:3", L"4:3"},
+            {"1.0", L"1:1 (square)", L"1:1 (квадрат)"},
+            {"0.8", L"4:5 (portrait)", L"4:5 (вертикальный)"},
+            {"0.5625", L"9:16 (vertical video)", L"9:16 (вертикальное видео)"}},
+           "off")
+        .Desc(L"Shows how the picture fits another aspect ratio: lines at its edges, the rest shaded.",
+              L"Показывает, как картинка ляжет в другое соотношение сторон: линии по краям, остальное затемнено.");
+    b.Slider("colorist.guideShade", L"Shade outside the frame lines", L"Затемнение за линиями кадрирования", 0, 90, 5, 60)
+        .Unit(L"%", L"%")
+        .When("colorist.guideAspect", "off", true);
+
+    // The grade: edited in the Color grading window (app/player/GradeView.cpp), applied by
+    // res/shaders/moonbow-grade.glsl; the LUT by mpv itself.
+    b.Sec("grade", L"Color grading", L"Цветокоррекция");
+    b.Toggle("colorist.gradeWindow", L"Color grading window", L"Окно цветокоррекции", false)
+        .Desc(L"Colour wheels (lift, gamma, gain, offset), contrast with its pivot, saturation, hue, temperature and "
+              L"tint, curves for luma and each channel, a LUT, before and after, and the grade saved as a .cube LUT. "
+              L"The grade applies to every video until you reset or turn it off.",
+              L"Цветовые круги (lift, gamma, gain, offset), контраст с точкой опоры, насыщенность, тон, температура "
+              L"и оттенок, кривые яркости и каждого канала, LUT, сравнение «до и после» и сохранение коррекции в "
+              L"LUT .cube. Коррекция действует на все видео, пока вы её не сбросите или не выключите.")
+        .Basic("colorist", L"Wheels, curves and LUTs, as on a grading suite's colour page.",
+               L"Круги, кривые и LUT, как на странице цвета в программе цветокоррекции.")
+        .When("colorist.enabled", "true");
+    b.Toggle("colorist.gradeOn", L"Apply the grade", L"Применять цветокоррекцию", true)
+        .Desc(L"Off shows every video as it is, with the grade kept for later.",
+              L"Выключено — видео показываются как есть, а коррекция сохраняется на потом.")
+        .When("colorist.enabled", "true")
+        .MpvBuild("glsl-shaders", BuildGlslShaders, "")
+        .MpvBuild("glsl-shader-opts", BuildShaderOpts, "")
+        .MpvBuild("lut", BuildLut, "")
+        .MpvBuild("lut-type", BuildLutType, "auto");
+    b.Path("colorist.lut", L"LUT", L"Таблица LUT", PathKind::File)
+        .Desc(L"A .cube 3D LUT applied before the grade, e.g. to turn camera log into Rec.709.",
+              L"3D LUT .cube, применяется перед коррекцией, например чтобы перевести лог камеры в Rec.709.")
+        .When("colorist.enabled", "true")
+        .MpvBuild("lut", BuildLut, "")
+        .MpvBuild("lut-type", BuildLutType, "auto");
+    b.Pick("colorist.lutType", L"LUT input", L"Вход LUT",
+           {{"auto", L"Automatic", L"Автоматически"},
+            {"normalized", L"Picture as shown (R'G'B')", L"Картинка как видна (R'G'B')"},
+            {"native", L"The file's own values", L"Исходные значения файла"},
+            {"conversion", L"Full colour conversion", L"Полное преобразование цвета"}},
+           "auto")
+        .Desc(L"What the LUT is given. Automatic suits LUTs made for video; a full conversion LUT replaces mpv's own "
+              L"colour handling.",
+              L"Что получает LUT. «Автоматически» подходит LUT для видео; LUT полного преобразования заменяет "
+              L"собственную обработку цвета mpv.")
+        .When("colorist.lut", "", true)
+        .MpvBuild("lut-type", BuildLutType, "auto");
+    {
+        // The grade's values, set from the window (app/player/GradeView, read by GradeOf); each change
+        // goes to the shader's options at once.
+        b.Text("colorist.gradeLift", L"Lift", L"Подъём (Lift)")
+            .Hidden()
+            .MpvBuild("glsl-shaders", BuildGlslShaders, "")
+            .MpvBuild("glsl-shader-opts", BuildShaderOpts, "");
+        b.Text("colorist.gradeGamma", L"Gamma", L"Гамма (Gamma)")
+            .Hidden()
+            .MpvBuild("glsl-shaders", BuildGlslShaders, "")
+            .MpvBuild("glsl-shader-opts", BuildShaderOpts, "");
+        b.Text("colorist.gradeGain", L"Gain", L"Усиление (Gain)")
+            .Hidden()
+            .MpvBuild("glsl-shaders", BuildGlslShaders, "")
+            .MpvBuild("glsl-shader-opts", BuildShaderOpts, "");
+        b.Text("colorist.gradeOffset", L"Offset", L"Смещение (Offset)")
+            .Hidden()
+            .MpvBuild("glsl-shaders", BuildGlslShaders, "")
+            .MpvBuild("glsl-shader-opts", BuildShaderOpts, "");
+        b.Slider("colorist.gradeContrast", L"Contrast", L"Контраст", 0, 4, 0.001, 1)
+            .Hidden()
+            .MpvBuild("glsl-shaders", BuildGlslShaders, "")
+            .MpvBuild("glsl-shader-opts", BuildShaderOpts, "");
+        b.Slider("colorist.gradePivot", L"Pivot", L"Точка опоры", 0, 1, 0.001, 0.435)
+            .Hidden()
+            .MpvBuild("glsl-shaders", BuildGlslShaders, "")
+            .MpvBuild("glsl-shader-opts", BuildShaderOpts, "");
+        b.Slider("colorist.gradeSaturation", L"Saturation", L"Насыщенность", 0, 2, 0.001, 1)
+            .Hidden()
+            .MpvBuild("glsl-shaders", BuildGlslShaders, "")
+            .MpvBuild("glsl-shader-opts", BuildShaderOpts, "");
+        b.Slider("colorist.gradeHue", L"Hue", L"Тон", -180, 180, 0.1, 0)
+            .Hidden()
+            .MpvBuild("glsl-shaders", BuildGlslShaders, "")
+            .MpvBuild("glsl-shader-opts", BuildShaderOpts, "");
+        b.Slider("colorist.gradeTemperature", L"Temperature", L"Температура", -100, 100, 0.1, 0)
+            .Hidden()
+            .MpvBuild("glsl-shaders", BuildGlslShaders, "")
+            .MpvBuild("glsl-shader-opts", BuildShaderOpts, "");
+        b.Slider("colorist.gradeTint", L"Tint", L"Оттенок", -100, 100, 0.1, 0)
+            .Hidden()
+            .MpvBuild("glsl-shaders", BuildGlslShaders, "")
+            .MpvBuild("glsl-shader-opts", BuildShaderOpts, "");
+        b.Text("colorist.gradeCurveY", L"Luma curve", L"Кривая яркости")
+            .Hidden()
+            .MpvBuild("glsl-shaders", BuildGlslShaders, "")
+            .MpvBuild("glsl-shader-opts", BuildShaderOpts, "");
+        b.Text("colorist.gradeCurveR", L"Red curve", L"Кривая красного")
+            .Hidden()
+            .MpvBuild("glsl-shaders", BuildGlslShaders, "")
+            .MpvBuild("glsl-shader-opts", BuildShaderOpts, "");
+        b.Text("colorist.gradeCurveG", L"Green curve", L"Кривая зелёного")
+            .Hidden()
+            .MpvBuild("glsl-shaders", BuildGlslShaders, "")
+            .MpvBuild("glsl-shader-opts", BuildShaderOpts, "");
+        b.Text("colorist.gradeCurveB", L"Blue curve", L"Кривая синего")
+            .Hidden()
+            .MpvBuild("glsl-shaders", BuildGlslShaders, "")
+            .MpvBuild("glsl-shader-opts", BuildShaderOpts, "");
+    }
+
+    b.Sec("picker", L"Colour picker", L"Пипетка");
+    b.Pick("colorist.pickerSize", L"Sample", L"Образец",
+           {{"1", L"1 pixel", L"1 пиксель"}, {"3", L"3 × 3 average", L"Среднее 3 × 3"}, {"9", L"9 × 9 average", L"Среднее 9 × 9"}},
+           "3")
+        .Desc(L"The picker reads one pixel or the average around it; an average is steadier on grain and noise. "
+              L"Click the video to copy the values.",
+              L"Пипетка читает один пиксель или среднее вокруг него; среднее устойчивее к зерну и шуму. Щелчок по "
+              L"видео копирует значения.");
 
     // ===== Audio =====
     b.Cat("audio", "media", "audio", L"Audio", L"Аудио");
@@ -2741,11 +3060,6 @@ std::vector<const Item*> Search(std::wstring_view query) {
     return out;
 }
 
-const std::wstring& AdvancedOptionsLabel(Lang lang) {
-    static const std::wstring en = L"Advanced options", ru = L"Дополнительные параметры";
-    return lang == Lang::Ru ? ru : Localized(en);
-}
-
 namespace {
 std::atomic<TextHook> g_textHook{nullptr};
 }
@@ -2861,6 +3175,55 @@ const KeyAction* FindKeyAction(std::string_view id) {
 
 std::string LanguageTags(const Config& c, const char* key) {
     return LanguageList(c, key).value_or(std::string());
+}
+
+void SetColoristView(const std::string& view, double outScale, const std::string& autoMatrix) {
+    g_coloristAuto = autoMatrix;
+    g_coloristView.clear();
+    for (const char* v : kColoristViews)
+        if (view == v) g_coloristView = view;
+    g_coloristOut = std::clamp(outScale, 0.1, 1.0);
+}
+
+const std::string& ColoristView() {
+    return g_coloristView;
+}
+
+grade::Grade GradeOf(const Config& c) {
+    grade::Grade g;
+    g.lift = grade::ParseWheel(c.GetString("colorist.gradeLift"));
+    g.gamma = grade::ParseWheel(c.GetString("colorist.gradeGamma"));
+    g.gain = grade::ParseWheel(c.GetString("colorist.gradeGain"));
+    g.offset = grade::ParseWheel(c.GetString("colorist.gradeOffset"));
+    g.contrast = static_cast<float>(c.GetDouble("colorist.gradeContrast"));
+    g.pivot = static_cast<float>(c.GetDouble("colorist.gradePivot"));
+    g.saturation = static_cast<float>(c.GetDouble("colorist.gradeSaturation"));
+    g.hue = static_cast<float>(c.GetDouble("colorist.gradeHue"));
+    g.temperature = static_cast<float>(c.GetDouble("colorist.gradeTemperature"));
+    g.tint = static_cast<float>(c.GetDouble("colorist.gradeTint"));
+    const char* curves[grade::kCurveCount] = {"colorist.gradeCurveY", "colorist.gradeCurveR", "colorist.gradeCurveG",
+                                             "colorist.gradeCurveB"};
+    for (int i = 0; i < grade::kCurveCount; ++i) g.curves[i] = grade::ParseCurve(c.GetString(curves[i]));
+    const ColoristWeights k = ColoristLuma(c);
+    g.kr = static_cast<float>(k.kr);
+    g.kb = static_cast<float>(k.kb);
+    return g;
+}
+
+void SetGradeSplit(double share) {
+    g_gradeSplit = std::clamp(share, 0.0, 1.0);
+}
+
+double GradeSplit() {
+    return g_gradeSplit;
+}
+
+ColoristWeights ColoristLuma(const Config& c) {
+    std::string m = c.GetString("colorist.matrix");
+    if (m == "auto") m = g_coloristAuto;
+    if (m == "bt601") return {0.299, 0.114};
+    if (m == "bt2020") return {0.2627, 0.0593};
+    return {0.2126, 0.0722};
 }
 
 void SetPowerSaving(bool on) {

@@ -8,6 +8,8 @@
 #include "app/player/DetachedPanels.h"
 #include "app/player/MetersView.h"
 #include "app/player/PanelTabs.h"
+#include "app/player/GradeView.h"
+#include "app/player/ScopesView.h"
 #include "audio/LoopbackSupport.h"
 #include "core/Json.h"
 #include "core/Paths.h"
@@ -42,6 +44,7 @@ struct PanelDef {
     float aspect;            // body width / height kept while the edges are dragged; 0: free
     bool audio;              // draws Moonbow's sound: needs process loopback (Windows 10 2004)
     const char* setting;     // the Settings row that opens it, or nullptr
+    bool colorist = false;   // a video scope: only with Settings > Colorist tools on
 };
 
 const PanelDef kPanels[] = {
@@ -60,6 +63,14 @@ const PanelDef kPanels[] = {
     {"levels", L"Levels", "eq", 640, 196, 420, 196, 0, true, nullptr},
     {"stereo", L"Stereo", "scope_twotone", 360, 480, 260, 380, 0, true, nullptr},
     {"spectrum", L"Spectrum", "spectrum_twotone", 640, 320, 360, 220, 0, true, nullptr},
+    {"scopes", L"Video scopes", "colorist", 1120, 780, 760, 560, 0, false, "colorist.scopesWindow", true},
+    {"grade", L"Color grading", "colorist", 1280, 600, 900, 470, 0, false, "colorist.gradeWindow", true},
+    {"waveform", L"Waveform monitor", "waveform_twotone", 640, 360, 360, 220, 0, false, nullptr, true},
+    {"parade", L"Parade", "waveform_twotone", 720, 360, 360, 220, 0, false, nullptr, true},
+    {"vectorscope", L"Vectorscope", "colorist", 460, 500, 280, 300, 0, false, nullptr, true},
+    {"histogram", L"Histogram", "spectrum_twotone", 560, 300, 320, 200, 0, false, nullptr, true},
+    {"frameinfo", L"Frame numbers", "info", 820, 170, 560, 150, 0, false, nullptr, true},
+    {"cie", L"CIE chromaticity", "colorist", 560, 600, 320, 340, 0, false, nullptr, true},
 };
 
 const PanelDef* FindDef(const std::string& id) {
@@ -69,6 +80,7 @@ const PanelDef* FindDef(const std::string& id) {
 }
 
 bool Available(const PanelDef& d) {
+    if (d.colorist) return Settings().GetBool("colorist.enabled");
     return !d.audio || audio::ProcessLoopbackSupported();
 }
 
@@ -387,6 +399,19 @@ private:
             card(MeterCard::Stereo);
         } else if (id == "spectrum") {
             card(MeterCard::Spectrum);
+        } else if (id == "scopes") {
+            AddScopesView(body);
+        } else if (id == "grade") {
+            AddGradeView(body);
+        } else if (id == "waveform" || id == "parade" || id == "vectorscope" || id == "histogram" || id == "frameinfo" ||
+                   id == "cie") {
+            body->pad = {8, 8, 8, 8};
+            AddScopeCard(body, id == "waveform"      ? ScopeCard::Waveform
+                               : id == "parade"      ? ScopeCard::Parade
+                               : id == "vectorscope" ? ScopeCard::Vectorscope
+                               : id == "histogram"   ? ScopeCard::Histogram
+                               : id == "cie"         ? ScopeCard::Cie
+                                                     : ScopeCard::Info);
         }
     }
 
@@ -441,9 +466,13 @@ void CloseWindow(const PanelDef& def) {
     if (PanelWindow* w = FindWindow(def.id)) w->Close();
 }
 
-// The windows that follow a Settings row.
+// The windows that follow a Settings row; the scopes go when the colorist's tools are turned off.
 void Sync() {
     for (const PanelDef& d : kPanels) {
+        if (d.colorist && !Available(d)) {
+            CloseWindow(d);
+            continue;
+        }
         if (!d.setting) continue;
         if (Settings().GetBool(d.setting) && Available(d)) OpenWindow(d);
         else CloseWindow(d);
@@ -458,6 +487,11 @@ void InitDetachedWindows() {
     // Posted: a setting may change from inside a window that is about to close.
     token = Settings().Subscribe("interface.", [](const std::string& key) {
         if (key == "interface.controlsWindow" || key == "interface.metersWindow")
+            if (MainWindow* main = TheApp().main()) main->Post(Sync);
+    });
+    static Config::Token colorist = 0;
+    colorist = Settings().Subscribe("colorist.", [](const std::string& key) {
+        if (key == "colorist.enabled" || key == "colorist.scopesWindow" || key == "colorist.gradeWindow")
             if (MainWindow* main = TheApp().main()) main->Post(Sync);
     });
     LoadLayout();
@@ -506,16 +540,18 @@ std::string PanelWindowsState() {
 
 std::vector<MenuItem> PanelWindowItems() {
     std::vector<MenuItem> items;
-    bool audioPart = false;
+    bool audioPart = false, videoPart = false;
     for (const PanelDef& d : kPanels) {
         if (!Available(d)) continue;
-        // The player's parts, then Moonbow's sound.
-        if (d.audio && !audioPart) {
-            audioPart = true;
+        // The player's parts, then Moonbow's sound, then the video scopes.
+        if ((d.audio && !audioPart) || (d.colorist && !videoPart)) {
+            (d.audio ? audioPart : videoPart) = true;
             if (!items.empty()) items.push_back(MenuItem::Separator());
         }
         MenuItem m{Tr(d.name), L"", d.icon};
         if (std::string(d.id) == "meters") m.shortcut = ShortcutText(Action::AudioMeters);
+        if (std::string(d.id) == "scopes") m.shortcut = ShortcutText(Action::ColoristScopes);
+        if (std::string(d.id) == "grade") m.shortcut = ShortcutText(Action::ColoristGrade);
         m.checked = PanelWindowOpen(d.id);
         const std::string id = d.id;
         m.action = [id] { TogglePanelWindow(id); };

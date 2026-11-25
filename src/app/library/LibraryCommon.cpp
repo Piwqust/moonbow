@@ -602,6 +602,25 @@ std::vector<MenuItem> AddToPlaylistMenu(SharedQueue items) {
     return out;
 }
 
+// "Series Settings…" only where the question can come up: an episode, a folder already set, or
+// a folder of its own (not a library root) with several videos. A film among films never asks it.
+namespace {
+bool MaySeries(const std::wstring& path) {
+    library::EpisodeInfo ep;
+    if (library::ParseEpisodePath(path, &ep)) return true;
+    const std::wstring folder = library::ParentFolder(path);
+    if (library::SeriesOverrideFor(folder, nullptr)) return true;
+    const auto snap = TheApp().library().Current();
+    if (!snap) return false;
+    for (const std::wstring& root : snap->roots)
+        if (SamePath(root, folder)) return false;
+    int videos = 0;
+    for (const library::MediaItem* it : snap->ItemsIn(folder, false))
+        if (it->kind == library::MediaKind::Video && ++videos > 1) return true;
+    return false;
+}
+}  // namespace
+
 std::vector<MenuItem> MediaMenu(const std::wstring& path, SharedQueue queue, int index,
                                 const std::wstring& queueName, bool goToFolder) {
     std::vector<MenuItem> m;
@@ -633,7 +652,7 @@ std::vector<MenuItem> MediaMenu(const std::wstring& path, SharedQueue queue, int
                 TheApp().libraryChanged.Emit();
             }));
         }
-        if (!IsUrl(path))
+        if (!IsUrl(path) && MaySeries(path))
             m.push_back(Item(L"Series Settings…", "tv", [path] { ShowSeriesDialog(path); }));
         // TMDB posters (Settings › Privacy): fix a wrong match or go back to the file's thumbnail.
         const library::MediaItem* item = TheApp().library().Current()->FindItem(path);

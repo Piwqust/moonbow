@@ -13,6 +13,10 @@
 
 // GPU sharpening shader, written to <data>\cache\shaders by src/Player.cpp.
 MOONBOW_CAS RCDATA "shaders/moonbow-cas.glsl"
+// The colorist's views over the picture (false colour, zebras...), one copy per view (src/Player.cpp).
+MOONBOW_VIEW RCDATA "shaders/moonbow-view.glsl"
+// The colorist's grade (lift, gamma, gain, curves...), written next to the others (src/Player.cpp).
+MOONBOW_GRADE RCDATA "shaders/moonbow-grade.glsl"
 // The frame behind the subtitle example in Settings (generated for Moonbow; app/settings/SettingsSubtitlePreview.cpp).
 MOONBOW_SUB_FRAME RCDATA "images/subtitle-frame.jpg"
 

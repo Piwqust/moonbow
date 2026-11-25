@@ -8,6 +8,7 @@
 #include "app/library/LibraryCommon.h"
 #include "app/settings/SettingsUi.h"
 #include "app/Shell.h"
+#include "app/player/Colorist.h"
 #include "app/player/ControlBar.h"
 #include "app/player/DetachedWindows.h"
 #include "app/player/Episodes.h"
@@ -104,6 +105,16 @@ const std::vector<ActionInfo>& Table() {
         {Action::CommandPalette, "app.commands", L"All commands", L"App", {{'K', kCtrl}}},
         {Action::CustomizePlayer, "app.customize", L"Customize player", L"App", {}},
         {Action::AudioMeters, "app.audio_meters", L"Audio meters", L"App", {{'M', kCtrlShift}}},
+        {Action::ColoristScopes, "colorist.scopes", L"Video scopes", L"Colorist", {{'W', kCtrlShift}}},
+        {Action::ColoristViewOff, "colorist.view_off", L"Picture as it is", L"Colorist", {{'X', kCtrlShift}}},
+        {Action::ColoristFalseColor, "colorist.false_color", L"False colour", L"Colorist", {{'E', kCtrlShift}}},
+        {Action::ColoristZebras, "colorist.zebras", L"Zebras", L"Colorist", {{'Z', kCtrlShift}}},
+        {Action::ColoristClipping, "colorist.clipping", L"Clipping", L"Colorist", {{'C', kCtrlShift}}},
+        {Action::ColoristGuides, "colorist.guides", L"Frame guides", L"Colorist", {{'G', kCtrlShift}}},
+        {Action::ColoristPicker, "colorist.picker", L"Colour picker", L"Colorist", {{'K', kCtrlShift}}},
+        {Action::ColoristGrade, "colorist.grade", L"Color grading", L"Colorist", {{'A', kCtrlShift}}},
+        {Action::ColoristGradeBypass, "colorist.grade_bypass", L"Apply the grade", L"Colorist", {{'D', kShift}}},
+        {Action::ColoristCompare, "colorist.compare", L"Before / after", L"Colorist", {{'D', kCtrlShift}}},
         {Action::Quit, "app.quit", L"Quit", L"App", {{'Q', kCtrl}}},
         {Action::JumpTo0, "playback.jump_0", L"Jump to 0%", L"Jump to position", {}},
         {Action::JumpTo10, "playback.jump_10", L"Jump to 10%", L"Jump to position", {}},
@@ -437,7 +448,8 @@ void ShowCommandPalette() {
     // The commands by group, in the order of the shortcut list; typing finds them inside.
     static const std::pair<const wchar_t*, const char*> kGroups[] = {
         {L"Playback", "playback"}, {L"Audio", "audio-tracks"}, {L"Subtitles", "subtitles"},
-        {L"Video", "video"},       {L"Media", "open"},         {L"App", "preferences"}};
+        {L"Video", "video"},       {L"Colorist", "colorist"},  {L"Media", "open"},
+        {L"App", "preferences"}};
     std::vector<MenuItem> items;
     for (const auto& [group, icon] : kGroups) {
         MenuItem g{Tr(group), L"", icon};
@@ -510,6 +522,16 @@ bool Enabled(Action a) {
         case Action::JumpTo0: case Action::JumpTo10: case Action::JumpTo20: case Action::JumpTo30:
         case Action::JumpTo40: case Action::JumpTo50: case Action::JumpTo60: case Action::JumpTo70:
         case Action::JumpTo80: case Action::JumpTo90: return s.fileLoaded && s.seekable && s.duration > 0;
+        case Action::ColoristScopes:
+        case Action::ColoristGrade:
+        case Action::ColoristGradeBypass: return Colorist::Get().Enabled();
+        case Action::ColoristCompare: return Colorist::Get().HasPicture();
+        case Action::ColoristViewOff: return Colorist::Get().Enabled() && Colorist::Get().View() != ColoristView::None;
+        case Action::ColoristFalseColor:
+        case Action::ColoristZebras:
+        case Action::ColoristClipping:
+        case Action::ColoristGuides:
+        case Action::ColoristPicker: return Colorist::Get().HasPicture();
         default: return true;
     }
 }
@@ -808,6 +830,28 @@ void Run(Action a) {
             if (audio::ProcessLoopbackSupported())
                 app.config().SetBool("interface.metersWindow", !app.config().GetBool("interface.metersWindow"));
             break;
+        case Action::ColoristScopes:
+            if (Colorist::Get().Enabled())
+                app.config().SetBool("colorist.scopesWindow", !app.config().GetBool("colorist.scopesWindow"));
+            break;
+        case Action::ColoristGrade:
+            if (Colorist::Get().Enabled())
+                app.config().SetBool("colorist.gradeWindow", !app.config().GetBool("colorist.gradeWindow"));
+            break;
+        case Action::ColoristGradeBypass:
+            if (Colorist::Get().Enabled()) {
+                const bool on = !app.config().GetBool("colorist.gradeOn");
+                app.config().SetBool("colorist.gradeOn", on);
+                Toast(on ? Tr(L"Grade on") : Tr(L"Grade off: the picture as it is"), "colorist");
+            }
+            break;
+        case Action::ColoristCompare: Colorist::Get().SetCompare(!Colorist::Get().Compare()); break;
+        case Action::ColoristViewOff: Colorist::Get().SetView(ColoristView::None); break;
+        case Action::ColoristFalseColor: Colorist::Get().ToggleView(ColoristView::FalseColor); break;
+        case Action::ColoristZebras: Colorist::Get().ToggleView(ColoristView::Zebra); break;
+        case Action::ColoristClipping: Colorist::Get().ToggleView(ColoristView::Clip); break;
+        case Action::ColoristGuides: Colorist::Get().SetGuides(!Colorist::Get().Guides()); break;
+        case Action::ColoristPicker: Colorist::Get().SetPicker(!Colorist::Get().Picker()); break;
         case Action::Quit: app.Quit(); break;
         case Action::CommandPalette: ShowCommandPalette(); break;
         case Action::JumpTo0: case Action::JumpTo10: case Action::JumpTo20: case Action::JumpTo30:

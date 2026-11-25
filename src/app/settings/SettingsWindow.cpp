@@ -149,33 +149,6 @@ private:
     AnimFloat hover_;
 };
 
-class AdvancedExpander : public Widget {
-public:
-    AdvancedExpander() {
-        interactive = true;
-        focusable = true;
-        width = Length::Grow();
-        height = Length::Px(38);
-        id = "advanced";
-    }
-    bool open = false;
-    std::function<void()> onToggle;
-    void Paint(Painter& p) override {
-        const Palette& c = P();
-        p.Fill(rect, IsHot() ? Color::Mix(c.bgPanel, c.bgSelected, 0.5f) : c.bgPanel.Fade(0.95f), 2);
-        PaintFocusRing(p, rect, 2);
-        const std::wstring& text = settings::AdvancedOptionsLabel(Lang());
-        const Color fg = IsHot() ? c.textPrimary : c.textSecondary;
-        const float tw = p.Measure(text, TextStyle::Body).width;
-        const float x = rect.Cx() - (tw + 34) / 2;
-        p.Text(text, {x, rect.y, tw + 1, rect.h}, TextStyle::Body, fg, HAlign::Leading, VAlign::Center, 0);
-        p.Icon(open ? "chevron_down" : "chevron_right", {x + tw + 10, rect.Cy() - 12, 24, 24}, fg);
-    }
-    void OnClick() override {
-        if (onToggle) onToggle();
-    }
-};
-
 class SettingsWindow : public Host {
 public:
     bool Open(const std::string& category, const std::string& section = {}) {
@@ -502,21 +475,19 @@ private:
         return sec;
     }
 
+    // One way to see more: the Basic / All switch in the header. "All" shows every row of the page in
+    // its section (no "Advanced options" block under it), Basic only the rows marked basic.
     void BuildCategory(Widget* page, const Category& cat) {
         const settings::Lang lang = Lang();
         const bool basic = BasicMode() && cat.id != whole_;  // a link's page shows every row
-        bool anyAdvanced = false;
         for (const settings::Section& s : cat.sections) {
-            std::vector<const Item*> normal;
-            for (const Item& it : s.items) {
-                if (it.hidden || (basic && !it.basic)) continue;
-                if (it.advanced) anyAdvanced = true;
-                else normal.push_back(&it);
-            }
-            if (normal.empty()) continue;
+            std::vector<const Item*> rows;
+            for (const Item& it : s.items)
+                if (!it.hidden && (!basic || it.basic)) rows.push_back(&it);
+            if (rows.empty()) continue;
             Widget* sec = AddSection(page, s.Title(lang));
             if (!revealSection_.empty() && s.id == revealSection_) reveal_ = sec;
-            AddItems(sec, normal);
+            AddItems(sec, rows);
             if (cat.id == "controls" && s.id == "shortcuts") {
                 auto editor = MakeShortcutEditor(page_);
                 editor->visible = state_.Open("shortcuts");
@@ -526,48 +497,12 @@ private:
                         b->SetText(Tr(L"Hide keyboard shortcuts"));
             }
         }
-        if (anyAdvanced) {
-            const std::string key = "advanced." + cat.id;
-            auto* expander = page->Add<AdvancedExpander>();
-            auto* adv = page->Add<Widget>();
-            adv->dir = Dir::Column;
-            adv->width = Length::Grow();
-            adv->gap = 20;
-            adv->visible = state_.Open(key);
-            expander->open = adv->visible;
-            expander->onToggle = [this, key, expander, adv] {
-                const bool open = !adv->visible;
-                adv->visible = open;
-                expander->open = open;
-                state_.open[key] = open;
-                RequestLayout();
-                RequestRender();
-            };
-            for (const settings::Section& s : cat.sections) {
-                std::vector<const Item*> items;
-                bool hasNormal = false;
-                for (const Item& it : s.items) {
-                    if (it.hidden) continue;
-                    if (it.advanced) items.push_back(&it);
-                    else hasNormal = true;
-                }
-                if (items.empty()) continue;
-                Widget* sec = AddSection(adv, hasNormal ? std::wstring() : s.Title(lang));
-                AddItems(sec, items);
-            }
-        }
         // Reset the whole category.
         auto* footer = page->Add<Widget>();
         footer->dir = Dir::Row;
         footer->width = Length::Grow();
         footer->align = Align::Center;
         footer->pad = {0, 8, 0, 0};
-        if (BasicMode()) {
-            auto* more = footer->Add<LinkButton>(Tr(L"Show all settings"));
-            more->id = "show-all";
-            more->trailingIcon = "chevron_right";
-            more->onClick = [this] { Post([this] { SetBasicMode(false); }); };  // the rebuild deletes this link
-        }
         footer->Add<Spacer>();
         // Ghost: a rare, undoable-only-by-hand action must not be the loudest thing on every page.
         auto* reset = footer->Add<Button>(Tr(L"Reset to defaults"), ButtonKind::Ghost, "refresh");

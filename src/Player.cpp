@@ -84,18 +84,33 @@ bool NodeFlag(const mpv_node* n) {
 // only when the exe carries a different version.
 void InstallBuiltinShaders(const std::wstring& dataDir) {
     if (dataDir.empty()) return;
-    HRSRC res = FindResourceW(nullptr, L"MOONBOW_CAS", RT_RCDATA);
-    HGLOBAL mem = res ? LoadResource(nullptr, res) : nullptr;
-    const char* data = mem ? static_cast<const char*>(LockResource(mem)) : nullptr;
-    if (!data) return;
-    const std::string text(data, SizeofResource(nullptr, res));
+    auto resource = [](const wchar_t* name) {
+        HRSRC res = FindResourceW(nullptr, name, RT_RCDATA);
+        HGLOBAL mem = res ? LoadResource(nullptr, res) : nullptr;
+        const char* data = mem ? static_cast<const char*>(LockResource(mem)) : nullptr;
+        return data ? std::string(data, SizeofResource(nullptr, res)) : std::string();
+    };
     const std::wstring dir = dataDir + L"\\cache\\shaders";
     CreateDirectoryW((dataDir + L"\\cache").c_str(), nullptr);
     CreateDirectoryW(dir.c_str(), nullptr);
-    const std::wstring path = dir + L"\\moonbow-cas.glsl";
-    std::string current;
-    if (json::ReadFileUtf8(path, &current) && current == text) return;
-    json::WriteFileAtomic(path, text);
+    auto install = [&dir](const std::wstring& name, const std::string& text) {
+        const std::wstring path = dir + L"\\" + name;
+        std::string current;
+        if (json::ReadFileUtf8(path, &current) && current == text) return;
+        json::WriteFileAtomic(path, text);
+    };
+    if (const std::string cas = resource(L"MOONBOW_CAS"); !cas.empty()) install(L"moonbow-cas.glsl", cas);
+    if (const std::string grade = resource(L"MOONBOW_GRADE"); !grade.empty()) install(L"moonbow-grade.glsl", grade);
+    // The colorist's views: one file per view, the view's number in MOONBOW_VIEW.
+    const std::string view = resource(L"MOONBOW_VIEW");
+    const std::string marker = "#define MOONBOW_VIEW 0";
+    const size_t at = view.find(marker);
+    if (at == std::string::npos) return;
+    for (int i = 0; i < settings::kColoristViewCount; ++i) {
+        std::string text = view;
+        text.replace(at, marker.size(), "#define MOONBOW_VIEW " + std::to_string(i + 1));
+        install(L"moonbow-view-" + Utf8ToWide(settings::kColoristViews[i]) + L".glsl", text);
+    }
 }
 
 }  // namespace
@@ -159,6 +174,8 @@ bool Player::InitOnWorker(int64_t wid) {
     Trace("mpv dll loaded");
     requestLog_ = reinterpret_cast<decltype(requestLog_)>(GetProcAddress(api_.module, "mpv_request_log_messages"));
     getAsync_ = reinterpret_cast<decltype(getAsync_)>(GetProcAddress(api_.module, "mpv_get_property_async"));
+    commandNode_ = reinterpret_cast<decltype(commandNode_)>(GetProcAddress(api_.module, "mpv_command_node"));
+    freeNode_ = reinterpret_cast<decltype(freeNode_)>(GetProcAddress(api_.module, "mpv_free_node_contents"));
 
     mpv_ = api_.mpv_create();
     if (!mpv_) {
@@ -295,6 +312,7 @@ bool Player::FinishStart(bool ok) {
     };
     for (const auto& p : props) api_.mpv_observe_property(mpv_, p.id, p.name, p.format);
     api_.mpv_set_wakeup_callback(mpv_, &Player::Wakeup, this);
+    grabMpv_ = mpv_;
 
     state_.ready = true;
     return true;
@@ -608,6 +626,13 @@ void Player::SetProperty(const char* name, const std::string& value) {
 
 void Player::ApplySetting(const std::string& name, const std::string& value) {
     if (CrossfadeOption(name, value)) return;
+    // The colorist's grade maps these on every change of a wheel or a curve: an unchanged list would
+    // make mpv reload the shaders for nothing.
+    if (name == "glsl-shaders" || name == "glsl-shader-opts") {
+        std::string& last = shaderValues_[name];
+        if (last == value) return;
+        last = value;
+    }
     SetString(name.c_str(), value);
 }
 
@@ -852,6 +877,9 @@ void Player::AddAudio(const std::wstring& path, bool quiet) {
 void Player::Screenshot(const std::wstring& file, bool withSubtitles) {
     if (!state_.fileLoaded) return;
     const char* mode = withSubtitles ? "subtitles" : "video";
+    // A scopes' frame grab sets mpv's screenshot options for itself: let it put them back first
+    // (at most one grab, tens of milliseconds). mpv then runs this before the next grab's changes.
+    std::lock_guard serial(grabSerial_);
     if (file.empty()) {
         Cmd({"screenshot", mode});
     } else {
@@ -880,9 +908,77 @@ void Player::SaveWatchLater() {
         Cmd({"write-watch-later-config"});
 }
 
+bool Player::GrabFrame(GrabMode mode, bool deep, const FrameUse& use) {
+    std::shared_lock lock(grabLock_);
+    mpv_handle* mpv = grabMpv_.load();
+    if (!mpv || !commandNode_ || !freeNode_) return false;
+    std::lock_guard serial(grabSerial_);
+    // mpv's screenshot options decide what the grab is (player/screenshot.c): with a format that can
+    // carry a colour space (PNG, tagged) the GPU renders the frame in the video's own space, not
+    // converted to sRGB; screenshot-sw skips the GPU. Set around the grab and put back after, so the
+    // user's screenshots keep their own settings.
+    auto get = [&](const char* name) {
+        std::string value;
+        char* s = nullptr;
+        if (api_.mpv_get_property(mpv, name, MPV_FORMAT_STRING, &s) >= 0 && s) {
+            value = s;
+            api_.mpv_free(s);
+        }
+        return value;
+    };
+    struct Saved {
+        const char* name;
+        std::string value, want;
+    } opts[] = {{"screenshot-sw", {}, mode == GrabMode::Decoded ? "yes" : "no"},
+                {"screenshot-format", {}, "png"},
+                {"screenshot-tag-colorspace", {}, "yes"},
+                {"screenshot-high-bit-depth", {}, deep ? "yes" : "no"}};
+    // MOONBOW_GRAB=srgb: the plain GPU screenshot (converted to sRGB), for comparing in tests.
+    static const bool srgb = [] {
+        wchar_t v[16] = {};
+        return GetEnvironmentVariableW(L"MOONBOW_GRAB", v, 16) && wcscmp(v, L"srgb") == 0;
+    }();
+    if (srgb) opts[1].want = "jpg";
+    for (Saved& o : opts) {
+        o.value = get(o.name);
+        if (o.value != o.want) api_.mpv_set_option_string(mpv, o.name, o.want.c_str());
+    }
+    const char* args[] = {"screenshot-raw", "video", deep ? "rgba64" : "bgr0", nullptr};
+    mpv_node cmd{}, items[3]{}, result{};
+    mpv_node_list list{};
+    for (int i = 0; i < 3; ++i) {
+        items[i].format = MPV_FORMAT_STRING;
+        items[i].u.string = const_cast<char*>(args[i]);
+    }
+    list.num = 3;
+    list.values = items;
+    cmd.format = MPV_FORMAT_NODE_ARRAY;
+    cmd.u.list = &list;
+    bool ok = commandNode_(mpv, &cmd, &result) >= 0;
+    for (const Saved& o : opts)
+        if (o.value != o.want && !o.value.empty()) api_.mpv_set_option_string(mpv, o.name, o.value.c_str());
+    if (!ok) return false;
+    int64_t w = NodeInt(MapGet(result, "w")), h = NodeInt(MapGet(result, "h")), stride = NodeInt(MapGet(result, "stride"));
+    const mpv_node* data = MapGet(result, "data");
+    ok = w > 0 && h > 0 && stride >= w * (deep ? 8 : 4) && data && data->format == MPV_FORMAT_BYTE_ARRAY && data->u.ba &&
+         data->u.ba->size >= static_cast<size_t>(stride * h);
+    if (ok) use(static_cast<const uint8_t*>(data->u.ba->data), static_cast<int>(w), static_cast<int>(h), static_cast<int>(stride));
+    freeNode_(&result);
+    return ok;
+}
+
+int64_t Player::DroppedFrames() {
+    std::shared_lock lock(grabLock_);
+    mpv_handle* mpv = grabMpv_.load();
+    int64_t n = -1;
+    if (!mpv || api_.mpv_get_property(mpv, "frame-drop-count", MPV_FORMAT_INT64, &n) < 0) return -1;
+    return n;
+}
+
 void Player::Detach() {
     // Still starting: the init thread owns mpv_ until Shutdown joins it.
     if (init_.joinable()) return;
+    grabMpv_ = nullptr;  // a grab in flight finishes; Shutdown waits for it
     detached_ = mpv_;
     mpv_ = nullptr;
     detachedFader_ = std::move(crossfader_);
@@ -891,6 +987,11 @@ void Player::Detach() {
 
 void Player::Shutdown() {
     if (init_.joinable()) init_.join();
+    {
+        // No frame grab (VideoFeed's thread) may use mpv from here on.
+        std::unique_lock lock(grabLock_);
+        grabMpv_ = nullptr;
+    }
     // The crossfade's helper instance goes first; it also uses the main one.
     detachedFader_.reset();
     crossfader_.reset();

@@ -189,7 +189,6 @@ bool ExportStrings(const std::wstring& folder) {
             }
         }
     }
-    add(settings::AdvancedOptionsLabel(settings::Lang::En), settings::AdvancedOptionsLabel(settings::Lang::Ru));
     auto write = [&folder](const wchar_t* name, const std::map<std::string, std::string>& strings, const char* language) {
         json::Value doc = json::Value::MakeObject();
         doc.Set("@language", language);

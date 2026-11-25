@@ -8,6 +8,7 @@
 #include "app/Shell.h"
 #include "app/StandInArt.h"
 #include "app/library/LibraryCommon.h"
+#include "app/player/Colorist.h"
 #include "app/player/ControlBar.h"
 #include "app/player/DetachedWindows.h"
 #include "app/player/Episodes.h"
@@ -206,6 +207,8 @@ void ShowVideoContextMenu(Host* host, Point at, std::vector<MenuItem> head, std:
                 items.push_back(std::move(back));
             }
         }
+        // Settings > Colorist: scopes, views over the picture, guides, picker.
+        if (!music && Colorist::Get().Enabled()) items.push_back(Colorist::Get().Menu());
         // Any part of the player in a window of its own: the cover, the seek bar, the meters...
         MenuItem windows{Tr(L"Separate windows"), L"", "window"};
         windows.submenu = PanelWindowItems();
@@ -308,6 +311,13 @@ public:
     }
     bool Holding() const { return holding_; }
     bool OnMouseDown(const MouseEvent& e) override {
+        // Before / after: a press on the line drags it, no click.
+        if (e.button == MouseButton::Left && GetHost() &&
+            Colorist::Get().CompareHit(owner_->VideoRect(), e.x, e.y, GetHost()->Scale())) {
+            compareDrag_ = true;
+            down_ = clickPending_ = false;
+            return true;
+        }
         if (e.button == MouseButton::Left) {
             // The click acts on release, so that a long press can mean 2× instead.
             down_ = true;
@@ -331,6 +341,10 @@ public:
         return true;
     }
     bool OnMouseUp(const MouseEvent& e) override {
+        if (compareDrag_) {
+            compareDrag_ = false;
+            return true;
+        }
         if (e.button != MouseButton::Left || !down_) return true;  // e.g. the release after a double click
         down_ = false;
         window_->CancelTimer(holdTimer_);
@@ -344,6 +358,8 @@ public:
     void OnClick() override {
         if (!clickPending_) return;
         clickPending_ = false;
+        // The picker's click copies the values instead of pausing.
+        if (Colorist::Get().PickerClick()) return;
         // A DVD or Blu-ray menu takes the click on its buttons: mpv learns where the pointer is in
         // the video window's pixels, then presses what is there (discnav).
         if (Live().V().discMenu) {
@@ -382,6 +398,19 @@ public:
         return true;
     }
     bool OnMouseMove(const MouseEvent& e) override {
+        // The colour picker: a cross over the picture, the values follow it; no window drag.
+        Colorist& colorist = Colorist::Get();
+        if (compareDrag_ && GetHost()) {
+            colorist.CompareDragTo(owner_->VideoRect(), e.x, GetHost()->Scale());
+            return true;
+        }
+        const bool onLine = GetHost() && colorist.CompareHit(owner_->VideoRect(), e.x, e.y, GetHost()->Scale());
+        cursor = onLine ? IDC_SIZEWE : colorist.Picker() ? IDC_CROSS : IDC_ARROW;
+        if (colorist.Picker() && GetHost()) {
+            colorist.PickerMove(owner_->VideoRect(), e.x, e.y, GetHost()->Scale());
+            owner_->Invalidate();
+            down_ = false;
+        }
         if (down_ && DragStarted(e)) {
             BeginWindowDrag();
             return true;
@@ -404,6 +433,10 @@ public:
     void OnMouseLeave() override {
         window_->CancelTimer(revealTimer_);
         revealTimer_ = 0;
+        if (Colorist::Get().Picker()) {
+            Colorist::Get().PickerLeave();
+            owner_->Invalidate();
+        }
     }
     bool OnWheel(const WheelEvent& e) override {
         VideoWheel(e.delta, e.horizontal);
@@ -468,6 +501,7 @@ private:
     PlayerView* owner_;
     bool pausedByClick_ = false;
     bool down_ = false, holding_ = false, clickPending_ = false;
+    bool compareDrag_ = false;  // dragging the before / after line
     float downX_ = 0, downY_ = 0;
     double holdSpeed_ = 1;
     UINT_PTR holdTimer_ = 0, revealTimer_ = 0;
@@ -638,6 +672,8 @@ PlayerView::PlayerView(MainWindow* window) : window_(window) {
         }
     });
     screenConn_ = Connect(TheApp().screenChanged, [this] { UpdateStats(); });
+    coloristConn_ = Connect(Colorist::Get().changed, [this] { Invalidate(); });
+    sampleConn_ = Connect(Colorist::Get().sampled, [this] { Invalidate(); });
     // Subtitles shown, moved or resized: the skip / next-episode chips keep clear of them.
     liveConn_ = Connect(Live().changed, [this] {
         if (skipChapter_->visible || nextEpisode_->visible) InvalidateLayout();
@@ -909,6 +945,9 @@ void PlayerView::PaintOver(Painter& p) {
     const bool immersive = window_->IsFullscreen() || window_->UiHidden();
     const Rect video = video_->Inner(immersive);
     const bool pip = window_->PictureInPicture();
+    // The colorist's guides, the view's label and the picker, under the player's own overlays.
+    if (!pip && s.hasVideo && !music_->visible)
+        Colorist::Get().PaintOver(p, VideoRect(), GetHost() ? GetHost()->Scale() : 1.0f, window_->ChromeOpacity() > 0.5f);
     if (!pip) stats_->Paint(p, video);
 
     const float info = PaintTopInfo(p);

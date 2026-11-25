@@ -19,7 +19,11 @@ src/library  MediaLibrary, History, Playlists, Bookmarks/Favorites, Thumbnails
 src/app      App (player, queue, navigation), Actions (commands + shortcuts), MainWindow, Shell (title bar,
              sidebar, library pane), LibraryView (page interface), I18n, Updater (self-update)
 src/setup    the setup inside Moonbow.exe (install, update, switch versions, uninstall), UpdateFeed (signed feed)
-src/app/player   PlayerView, ControlBar (+ SeekBar, volume, control registry), Panels (popovers), MusicView, MiniPlayer
+src/app/player   PlayerView, ControlBar (+ SeekBar, volume, control registry), Panels (popovers), MusicView, MiniPlayer,
+                 Colorist (views over the picture, guides, picker, before / after), VideoFeed (frame grabs for the
+                 scopes), ScopesView, GradeView (colour wheels, primaries, curves, LUT)
+src/video        Scopes: waveform, parade, vectorscope, histogram and frame statistics of a BGRx frame (pure, tested);
+                 Grade: the grade's math (the CPU twin of res/shaders/moonbow-grade.glsl), curves, .cube export
 src/app/library  library pages (CreateLibraryView)
 src/app/settings settings window
 src/app/dialogs  dialogs, onboarding, customize player

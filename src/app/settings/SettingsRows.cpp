@@ -123,7 +123,7 @@ public:
 
 // Label text followed by the (i) icon. A label cut by a narrow window shows its full text as
 // the tooltip, together with the hint of a disabled row. Basic mode adds an icon on the left and
-// a plain one-line summary under the label.
+// a plain one-line summary under the label in place of the (i).
 class RowLabel : public Widget {
 public:
     RowLabel(std::wstring text, std::wstring description, std::string icon = {}, std::wstring summary = {})
@@ -134,7 +134,8 @@ public:
         label_->color = [this, rich] {
             return dimmed_ || !label_->IsEnabled() ? DisabledTextColor() : rich ? P().textPrimary : P().textSecondary;
         };
-        if (!description.empty()) info_ = Add<InfoIcon>(std::move(description));
+        // A Basic row explains itself in the line under the label: no (i) saying the same again.
+        if (!description.empty() && !rich) info_ = Add<InfoIcon>(std::move(description));
         if (rich) {
             summary_ = Add<Label>(std::move(summary), TextStyle::Small, Tone::Tertiary);
             summary_->wrap = true;

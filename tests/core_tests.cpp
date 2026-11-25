@@ -35,6 +35,8 @@
 #include "../src/setup/Installer.h"
 #include "../src/setup/Package.h"
 #include "../src/setup/UpdateFeed.h"
+#include "../src/video/Grade.h"
+#include "../src/video/Scopes.h"
 
 #include <windows.h>
 #include <winsock2.h>
@@ -42,6 +44,7 @@
 #include <shellapi.h>
 #include <shlobj.h>
 
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -355,8 +358,8 @@ void TestJsonFiles() {
 
 void TestSchema() {
     using namespace settings;
-    const char* kExpected[] = {"general", "interface", "privacy", "controls", "gestures", "playback", "video",
-                               "audio", "subtitles", "library", "network", "performance", "recording", "extensions"};
+    const char* kExpected[] = {"general", "interface", "privacy", "controls", "playback", "video",
+                               "colorist", "audio", "subtitles", "library", "network", "performance", "recording", "extensions"};
     const auto& cats = Categories();
     CHECK(cats.size() == std::size(kExpected));
     for (size_t i = 0; i < cats.size() && i < std::size(kExpected); ++i) CHECK(cats[i].id == kExpected[i]);
@@ -384,13 +387,7 @@ void TestSchema() {
                 static const std::map<std::string, std::string> kMoved = {
                     {"library.singleInstance", "interface"}, {"library.singleInstanceFileManager", "interface"},
                     {"library.enqueue", "interface"},        {"privacy.rememberPosition", "playback"},
-                    {"general.theme", "interface"},          {"general.accent", "interface"},
-                    {"controls.singleClick", "gestures"},    {"controls.doubleClick", "gestures"},
-                    {"controls.doubleClickEdges", "gestures"}, {"controls.holdSpeed", "gestures"},
-                    {"controls.dragWindow", "gestures"},
-                    {"controls.middleClick", "gestures"},    {"controls.sideButtons", "gestures"},
-                    {"controls.wheel", "gestures"},          {"controls.hwheel", "gestures"},
-                    {"controls.reverseScroll", "gestures"}};
+                    {"general.theme", "interface"},          {"general.accent", "interface"}};
                 const auto moved = kMoved.find(it.key);
                 CHECK_MSG(moved != kMoved.end() ? c.id == moved->second
                                                 : it.key.compare(0, c.id.size() + 1, c.id + ".") == 0,
@@ -525,7 +522,6 @@ void TestSchema() {
     for (const Item* it : online) foundLyrics = foundLyrics || it->key == "privacy.fetchLyrics";
     CHECK(foundLyrics);
     CHECK(Search(L"конфиденциальность zzz").empty());
-    CHECK(AdvancedOptionsLabel(Lang::Ru) == L"Дополнительные параметры");
 }
 
 // --- Config -----------------------------------------------------------------------------------
@@ -4343,6 +4339,506 @@ void TestSubtitlePresets() {
     CHECK(st.font == L"Segoe UI" && st.weight == 600);
 }
 
+// --- video scopes (src/video/Scopes) and the colorist's views ------------------------------------
+
+bool Near(double a, double b, double eps) {
+    return std::fabs(a - b) <= eps;
+}
+
+struct Rgb8 {
+    int r, g, b;
+};
+
+// A BGRx frame filled by `fill(x, y)` -> {r, g, b}.
+template <class F>
+std::vector<uint8_t> MakeFrame(int w, int h, F fill) {
+    std::vector<uint8_t> px(static_cast<size_t>(w) * h * 4);
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            const Rgb8 c = fill(x, y);
+            uint8_t* p = &px[(static_cast<size_t>(y) * w + x) * 4];
+            p[0] = static_cast<uint8_t>(c.b), p[1] = static_cast<uint8_t>(c.g), p[2] = static_cast<uint8_t>(c.r), p[3] = 0;
+        }
+    return px;
+}
+
+void TestScopesMath() {
+    const scopes::Coeffs k709 = scopes::CoeffsOf(scopes::Matrix::Bt709);
+    CHECK(Near(k709.kr + k709.kg + k709.kb, 1.0, 1e-6));
+    const scopes::Coeffs k601 = scopes::CoeffsOf(scopes::Matrix::Bt601);
+    CHECK(Near(k601.kr, 0.299, 1e-6));
+    CHECK(Near(scopes::CoeffsOf(scopes::Matrix::Bt2020).kb, 0.0593, 1e-6));
+    // Grey has no chroma.
+    const scopes::Ycc g = scopes::ToYcc(0.5f, 0.5f, 0.5f, k709);
+    CHECK(Near(g.y, 0.5, 1e-6) && Near(g.cb, 0, 1e-6) && Near(g.cr, 0, 1e-6));
+    // Full red reaches Cr 0.5, full blue Cb 0.5.
+    CHECK(Near(scopes::ToYcc(1, 0, 0, k709).cr, 0.5, 1e-5));
+    CHECK(Near(scopes::ToYcc(0, 0, 1, k709).cb, 0.5, 1e-5));
+    // Round trip.
+    float r = 0, gg = 0, b = 0;
+    scopes::ToRgb(scopes::ToYcc(0.2f, 0.7f, 0.4f, k709), k709, &r, &gg, &b);
+    CHECK(Near(r, 0.2, 1e-5) && Near(gg, 0.7, 1e-5) && Near(b, 0.4, 1e-5));
+    // 75 % yellow in BT.709 (SMPTE RP 219): Cb -0.375, Cr +0.034.
+    const auto targets = scopes::BarTargets(k709, 0.75f);
+    CHECK(std::strcmp(targets[5].name, "Yl") == 0);
+    CHECK(Near(targets[5].cb, -0.375, 1e-3) && Near(targets[5].cr, 0.0343, 1e-3));
+    // Opposite bars sit opposite each other: R and Cy.
+    CHECK(Near(targets[0].cb, -targets[3].cb, 1e-5) && Near(targets[0].cr, -targets[3].cr, 1e-5));
+    // The vectorscope's middle is no chroma; Cr points up, Cb right.
+    const scopes::Point c = scopes::VectorPos(0, 0, 256, 1);
+    CHECK(Near(c.x, 128, 1e-4) && Near(c.y, 128, 1e-4));
+    const scopes::Point red = scopes::VectorPos(-0.1146f, 0.5f, 256, 1);
+    CHECK(red.y < 20 && red.x < 128);
+    // The picker's helpers.
+    const auto frame = MakeFrame(4, 4, [](int x, int) { return Rgb8{x < 2 ? 0 : 255, 0, 0}; });
+    const scopes::Rgb avg = scopes::PixelAverage(frame.data(), 4, 4, 16, 1, 1, 1);  // 3 x 3: two black columns, one red
+    CHECK(Near(avg.r, 1.0 / 3, 1e-4) && avg.g == 0 && avg.b == 0);
+    CHECK(scopes::PixelAverage(frame.data(), 4, 4, 16, 0, 0, 0).r == 0);
+    CHECK(scopes::PixelAverage(frame.data(), 4, 4, 16, 99, 99, 0).r == 1);  // clipped into the frame
+    float hue = 0, sat = 0;
+    scopes::HueSat({1, 0.5f, 0}, &hue, &sat);
+    CHECK(Near(hue, 30, 0.01) && Near(sat, 1, 1e-5));
+    scopes::HueSat({0.2f, 0.2f, 0.2f}, &hue, &sat);
+    CHECK(sat == 0);
+}
+
+// The brightest row of image column `x` (-1 when the column is dark).
+int BrightestRow(const scopes::Image& img, int x) {
+    int best = -1;
+    uint32_t a = 0;
+    for (int r = 0; r < img.h; ++r) {
+        const uint32_t v = img.px[static_cast<size_t>(r) * img.w + x] >> 24;
+        if (v > a) a = v, best = r;
+    }
+    return best;
+}
+
+// A 16-bit RGBA frame filled by `fill(x, y)` -> {r, g, b} in 0..65535.
+template <class F>
+std::vector<uint8_t> MakeDeepFrame(int w, int h, F fill) {
+    std::vector<uint8_t> px(static_cast<size_t>(w) * h * 8);
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            const Rgb8 c = fill(x, y);
+            uint16_t* p = reinterpret_cast<uint16_t*>(&px[(static_cast<size_t>(y) * w + x) * 8]);
+            p[0] = static_cast<uint16_t>(c.r), p[1] = static_cast<uint16_t>(c.g), p[2] = static_cast<uint16_t>(c.b), p[3] = 65535;
+        }
+    return px;
+}
+
+void TestScopesAnalyze() {
+    scopes::Request req;
+    req.waveform = req.parade = req.vector = true;
+    req.waveW = 200, req.waveH = 101;  // row r is level 1 - r / 100
+    req.paradeW = 300, req.paradeH = 101;
+    req.vectorSize = 256;
+    scopes::Result res;
+    // Flat mid grey: one level everywhere.
+    {
+        const auto f = MakeFrame(64, 32, [](int, int) { return Rgb8{128, 128, 128}; });
+        scopes::Analyze(f.data(), 64, 32, 64 * 4, req, &res);
+        CHECK(res.stats.samples == 64 * 32 && res.stepX == 1 && !res.deep);
+        CHECK(Near(res.stats.yAvg, 128 / 255.0, 1e-4) && Near(res.stats.yMin, res.stats.yMax, 1e-6));
+        CHECK(res.stats.clipped == 0 && res.stats.crushed == 0);
+        CHECK(res.hist[0].size() == scopes::kHistBins);
+        const size_t bin = static_cast<size_t>(std::lround(128 / 255.0 * (scopes::kHistBins - 1)));
+        CHECK(res.hist[0][bin] == 64 * 32 && res.hist[1][bin] == 64 * 32);
+        CHECK(Near(res.stats.avgCb, 0, 1e-6) && Near(res.stats.avgCr, 0, 1e-6));
+        // The waveform: the image the size asked for; every column (also between the 64 frame
+        // columns: no gaps) lit at level 0.502, i.e. row 49.8 of 100, and nowhere else.
+        CHECK(res.waveform.w == 200 && res.waveform.h == 101);
+        bool everyColumn = true, onlyThere = true;
+        for (int x = 0; x < 200; ++x) {
+            const int r = BrightestRow(res.waveform, x);
+            everyColumn &= r == 50;
+            for (int row = 0; row < 101; ++row)
+                if ((res.waveform.px[static_cast<size_t>(row) * 200 + x] != 0) != (row == 49 || row == 50)) onlyThere = false;
+        }
+        CHECK(everyColumn && onlyThere);
+        // No stripes: all columns alike.
+        CHECK(res.waveform.px[50 * 200 + 10] == res.waveform.px[50 * 200 + 11]);
+        // The vectorscope: lit in the middle only.
+        CHECK(res.vector.w == 256 && res.vector.px[128 * 256 + 128] != 0 && res.vector.px[10 * 256 + 10] == 0);
+    }
+    // Black left half, white right half: half clipped, half crushed; the columns follow x.
+    {
+        const auto f = MakeFrame(100, 10, [](int x, int) { return x < 50 ? Rgb8{0, 0, 0} : Rgb8{255, 255, 255}; });
+        scopes::Analyze(f.data(), 100, 10, 400, req, &res);
+        CHECK(Near(res.stats.clipped, 0.5, 1e-6) && Near(res.stats.crushed, 0.5, 1e-6));
+        CHECK(res.stats.yMin == 0 && res.stats.yMax == 1);
+        CHECK(BrightestRow(res.waveform, 10) == 100 && BrightestRow(res.waveform, 190) == 0);
+    }
+    // Pure red: the parade's R third at the top, G and B at the bottom; the vectorscope at R.
+    {
+        const auto f = MakeFrame(900, 10, [](int, int) { return Rgb8{255, 0, 0}; });
+        scopes::Analyze(f.data(), 900, 10, 3600, req, &res);
+        CHECK(res.parade.w == 300 && res.parade.h == 101);
+        CHECK(BrightestRow(res.parade, 50) == 0 && BrightestRow(res.parade, 150) == 100 && BrightestRow(res.parade, 250) == 100);
+        const scopes::Ycc red = scopes::ToYcc(1, 0, 0, scopes::CoeffsOf(scopes::Matrix::Bt709));
+        CHECK(Near(res.stats.avgCr, red.cr, 1e-4) && Near(res.stats.avgCb, red.cb, 1e-4));
+        const scopes::Point at = scopes::VectorPos(red.cb, red.cr, 256, 1);
+        CHECK(res.vector.px[static_cast<size_t>(at.y) * 256 + static_cast<size_t>(at.x)] != 0);
+        // Zoom 2 pushes it off the square.
+        req.vectorZoom = 2;
+        scopes::Analyze(f.data(), 900, 10, 3600, req, &res);
+        bool any = false;
+        for (uint32_t px : res.vector.px) any |= px != 0;
+        CHECK(!any);
+        req.vectorZoom = 1;
+    }
+    // Y, Cb, Cr parade: neutral grey puts Cb and Cr on the middle line.
+    {
+        req.paradeMode = scopes::WaveMode::ParadeYcc;
+        const auto f = MakeFrame(30, 4, [](int, int) { return Rgb8{51, 51, 51}; });  // 20 %
+        scopes::Analyze(f.data(), 30, 4, 120, req, &res);
+        CHECK(BrightestRow(res.parade, 50) == 80);   // Y' 0.2
+        CHECK(BrightestRow(res.parade, 150) == 50);  // Cb 0
+        CHECK(BrightestRow(res.parade, 250) == 50);  // Cr 0
+        req.paradeMode = scopes::WaveMode::ParadeRgb;
+    }
+    // RGB over each other: grey lights all three; colour mode: the trace takes the pixels' hue.
+    {
+        req.waveMode = scopes::WaveMode::Rgb;
+        const auto f = MakeFrame(16, 4, [](int, int) { return Rgb8{204, 204, 204}; });
+        scopes::Analyze(f.data(), 16, 4, 64, req, &res);
+        const uint32_t px = res.waveform.px[static_cast<size_t>(BrightestRow(res.waveform, 3)) * 200 + 3];
+        CHECK(((px >> 16) & 0xFF) > 0 && ((px >> 8) & 0xFF) > 0 && (px & 0xFF) > 0);
+        req.waveMode = scopes::WaveMode::Color;
+        const auto g = MakeFrame(16, 4, [](int, int) { return Rgb8{40, 200, 40}; });
+        scopes::Analyze(g.data(), 16, 4, 64, req, &res);
+        const uint32_t c = res.waveform.px[static_cast<size_t>(BrightestRow(res.waveform, 3)) * 200 + 3];
+        CHECK(((c >> 8) & 0xFF) > ((c >> 16) & 0xFF) && ((c >> 8) & 0xFF) > (c & 0xFF));  // green
+        req.waveMode = scopes::WaveMode::Luma;
+    }
+    // 16 bits: a level between two 8-bit codes lands between their rows, and the histogram has it.
+    {
+        req.waveH = 1024;
+        const uint16_t v = static_cast<uint16_t>(std::lround(500.0 / 1023 * 65535));
+        const auto f = MakeDeepFrame(32, 8, [v](int, int) { return Rgb8{v, v, v}; });
+        scopes::Analyze(scopes::Frame{f.data(), 32, 8, 32 * 8, true}, req, &res);
+        CHECK(res.deep && res.hist[0][500] == 32 * 8 && res.hist[1][500] == 32 * 8);
+        CHECK(BrightestRow(res.waveform, 5) == 1023 - 500);
+        CHECK(Near(res.stats.yAvg, 500.0 / 1023, 1e-4));
+        const scopes::Rgb avg = scopes::PixelAverage(scopes::Frame{f.data(), 32, 8, 32 * 8, true}, 3, 3, 1);
+        CHECK(Near(avg.r, 500.0 / 1023, 1e-4));
+        req.waveH = 101;
+    }
+    // 8 bits in a tall image: each code covers its own rows, no empty rows between codes.
+    {
+        req.waveH = 1024;
+        // Every row of the frame holds all 256 grey codes in turn: the waveform's columns see them all.
+        const auto f = MakeFrame(256, 4, [](int x, int) { return Rgb8{x, x, x}; });
+        req.waveW = 8;  // 32 codes over each other in each column
+        scopes::Analyze(f.data(), 256, 4, 256 * 4, req, &res);
+        int first = -1, last = -1, empty = 0;
+        for (int r = 0; r < 1024; ++r)
+            if (res.waveform.px[static_cast<size_t>(r) * 8] != 0) {
+                if (first < 0) first = r;
+                last = r;
+            }
+        for (int r = first; r <= last; ++r) empty += res.waveform.px[static_cast<size_t>(r) * 8] == 0;
+        CHECK(last - first > 100 && empty == 0);
+        req.waveW = 200, req.waveH = 101;
+    }
+    // CIE: a BT.709 frame of pure red lands on the 709 red primary; white on D65.
+    {
+        req.cie = true;
+        req.cieSize = 400;
+        const auto f = MakeFrame(20, 4, [](int x, int) { return x < 10 ? Rgb8{255, 0, 0} : Rgb8{255, 255, 255}; });
+        scopes::Analyze(f.data(), 20, 4, 80, req, &res);
+        CHECK(res.cie.w == 400);
+        const scopes::Point r = scopes::CiePos(scopes::PrimariesXy(scopes::Primaries::Bt709)[0], 400);
+        const scopes::Point w = scopes::CiePos(scopes::kD65, 400);
+        auto lit = [&res](scopes::Point p) {
+            for (int dy = -1; dy <= 1; ++dy)
+                for (int dx = -1; dx <= 1; ++dx)
+                    if (res.cie.px[static_cast<size_t>(p.y + dy) * 400 + static_cast<size_t>(p.x + dx)] != 0) return true;
+            return false;
+        };
+        CHECK(lit(r) && lit(w));
+        CHECK(scopes::SpectralLocus().size() == 37);
+        // The locus: deep blue near (0.17, 0.005), green above 0.8 at 520 nm, red near (0.73, 0.27).
+        const auto& l = scopes::SpectralLocus();
+        CHECK(Near(l.front().x, 0.1741, 1e-4) && l.front().y < 0.01);
+        CHECK(Near(scopes::LocusAt(520).x, 0.0743, 1e-4) && Near(scopes::LocusAt(520).y, 0.8338, 1e-4));
+        CHECK(Near(l.back().x, 0.7347, 1e-4) && Near(l.back().y, 0.2653, 1e-4));
+        const scopes::Image& bg = scopes::CieBackground(200);
+        const scopes::Point mid = scopes::CiePos(scopes::kD65, 200), out = scopes::CiePos({0.7f, 0.7f}, 200);
+        CHECK(bg.px[static_cast<size_t>(mid.y) * 200 + static_cast<size_t>(mid.x)] != 0);
+        CHECK(bg.px[static_cast<size_t>(out.y) * 200 + static_cast<size_t>(out.x)] == 0);
+        req.cie = false;
+    }
+    // A UHD frame: every other pixel each way (2 million), threaded, in reasonable time.
+    {
+        const int w = 3840, h = 2160;
+        req.waveW = 1400, req.waveH = 500, req.paradeW = 1400, req.paradeH = 500, req.vectorSize = 600;
+        req.cie = true;
+        req.cieSize = 600;
+        const auto f = MakeFrame(w, h, [](int x, int y) { return Rgb8{x & 255, y & 255, (x ^ y) & 255}; });
+        const auto start = std::chrono::steady_clock::now();
+        scopes::Analyze(f.data(), w, h, w * 4, req, &res);
+        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+        std::printf("  UHD analysis at window size: %.1f ms, step %d, %d samples\n", ms, res.stepX, res.stats.samples);
+        CHECK(res.frameW == w && res.frameH == h && res.stepX == 2 && res.stats.samples == 1920 * 1080);
+        CHECK(res.waveform.w == 1400 && res.parade.h == 500 && res.vector.w == 600 && res.cie.w == 600);
+        CHECK(ms < 400);
+        // The same with one thread gives the same picture.
+        scopes::Result one;
+        req.threads = 1;
+        scopes::Analyze(f.data(), w, h, w * 4, req, &one);
+        CHECK(one.waveform.px == res.waveform.px && one.parade.px == res.parade.px && one.vector.px == res.vector.px);
+        req.threads = 0;
+        req.cie = false;
+    }
+    // Nothing to read: an empty result, no crash.
+    scopes::Analyze(nullptr, 0, 0, 0, req, &res);
+    CHECK(res.stats.samples == 0 && res.waveform.px.empty());
+}
+
+void TestColoristShaders() {
+    Config c;
+    c.SetBool("colorist.enabled", true);  // the views need the tools on
+    // No view: no shader of it, no options of it.
+    settings::SetColoristView("");
+    bool found = false;
+    FindOption(MpvOptions(c), "glsl-shaders", &found);
+    CHECK(!found);
+    // A view goes last in the list, with its thresholds from the settings.
+    settings::SetColoristView("zebra");
+    CHECK(settings::ColoristView() == "zebra");
+    std::string shaders = FindOption(MpvOptionFor(c, "video.sharpen"), "glsl-shaders");
+    const std::string tail = "moonbow-view-zebra.glsl";
+    CHECK(shaders.size() > tail.size() && shaders.compare(shaders.size() - tail.size(), tail.size(), tail) == 0);
+    std::string opts = FindOption(MpvOptionFor(c, "video.sharpen"), "glsl-shader-opts");
+    CHECK(opts.find("moonbow_zebra_hi=0.95") != std::string::npos);
+    CHECK(opts.find("moonbow_clip_hi=0.99") != std::string::npos);
+    CHECK(opts.find("moonbow_kr=0.2126") != std::string::npos);
+    CHECK(opts.find("moonbow_out=1") != std::string::npos);
+    // The thresholds follow their settings, as App applies them live.
+    c.SetDouble("colorist.zebraHigh", 80);
+    CHECK(FindOption(MpvOptionFor(c, "colorist.zebraHigh"), "glsl-shader-opts").find("moonbow_zebra_hi=0.8") !=
+          std::string::npos);
+    c.SetString("colorist.falseColor", "spectrum");
+    CHECK(FindOption(MpvOptionFor(c, "colorist.falseColor"), "glsl-shader-opts").find("moonbow_fc_scheme=1") !=
+          std::string::npos);
+    // "auto" takes the playing video's matrix; a fixed choice wins.
+    settings::SetColoristView("falsecolor", 0.58, "bt2020");
+    opts = FindOption(MpvOptionFor(c, "video.sharpen"), "glsl-shader-opts");
+    CHECK(opts.find("moonbow_kr=0.2627") != std::string::npos && opts.find("moonbow_out=0.58") != std::string::npos);
+    c.SetString("colorist.matrix", "bt601");
+    CHECK(FindOption(MpvOptionFor(c, "colorist.matrix"), "glsl-shader-opts").find("moonbow_kr=0.299") != std::string::npos);
+    // Sharpening and a view: both shaders, CAS first, and both options.
+    c.SetDouble("video.sharpen", 5);
+    shaders = FindOption(MpvOptionFor(c, "video.sharpen"), "glsl-shaders");
+    CHECK(shaders.find("moonbow-cas.glsl") < shaders.find("moonbow-view-falsecolor.glsl"));
+    opts = FindOption(MpvOptionFor(c, "video.sharpen"), "glsl-shader-opts");
+    CHECK(opts.find("moonbow_cas_sharpness=0.5") == 0 && opts.find(",moonbow_zebra_hi=") != std::string::npos);
+    // An unknown view is no view.
+    settings::SetColoristView("sepia");
+    CHECK(settings::ColoristView().empty());
+    CHECK(FindOption(MpvOptionFor(c, "video.sharpen"), "glsl-shader-opts") == "moonbow_cas_sharpness=0.5");
+    settings::SetColoristView("");
+}
+
+// --- the colorist's grade (src/video/Grade) -------------------------------------------------------
+
+std::array<float, 3> Graded(const grade::Grade& g, float r, float gg, float b) {
+    const grade::Prepared p = grade::Prepare(g);
+    float c[3] = {r, gg, b};
+    grade::Apply(p, c);
+    return {c[0], c[1], c[2]};
+}
+
+void TestGradeMath() {
+    grade::Grade g;
+    CHECK(g.Neutral());
+    // Neutral changes nothing.
+    for (float v : {0.0f, 0.1f, 0.435f, 0.8f, 1.0f}) {
+        const auto c = Graded(g, v, v * 0.5f, 1 - v);
+        CHECK(Near(c[0], v, 1e-5) && Near(c[1], v * 0.5f, 1e-5) && Near(c[2], 1 - v, 1e-5));
+    }
+    // Lift moves black, keeps white.
+    g.lift.y = 0.1f;
+    CHECK(!g.Neutral());
+    CHECK(Near(Graded(g, 0, 0, 0)[0], 0.1, 1e-5) && Near(Graded(g, 1, 1, 1)[0], 1, 1e-5));
+    g.lift = {};
+    // Gain moves white, keeps black.
+    g.gain.y = -0.2f;
+    CHECK(Near(Graded(g, 1, 1, 1)[1], 0.8, 1e-5) && Near(Graded(g, 0, 0, 0)[1], 0, 1e-6));
+    g.gain = {};
+    // Gamma moves the middle, keeps both ends; up brightens.
+    g.gamma.y = 0.2f;
+    CHECK(Graded(g, 0.5f, 0.5f, 0.5f)[0] > 0.55f);
+    CHECK(Near(Graded(g, 0, 0, 0)[0], 0, 1e-5) && Near(Graded(g, 1, 1, 1)[0], 1, 1e-5));
+    g.gamma = {};
+    // Offset moves everything; the colour part of a wheel tints without changing luma.
+    g.offset.y = 0.05f;
+    CHECK(Near(Graded(g, 0.5f, 0.5f, 0.5f)[2], 0.55, 1e-5));
+    g.offset = {};
+    g.gain = {0.1f, 0, -0.1f, 0};
+    const auto warm = Graded(g, 0.5f, 0.5f, 0.5f);
+    CHECK(warm[0] > 0.5f && warm[2] < 0.5f && Near(warm[1], 0.5, 1e-5));
+    g.gain = {};
+    // Contrast turns around the pivot.
+    g.contrast = 1.5f;
+    CHECK(Near(Graded(g, g.pivot, g.pivot, g.pivot)[0], g.pivot, 1e-5));
+    CHECK(Graded(g, 0.8f, 0.8f, 0.8f)[0] > 0.8f && Graded(g, 0.2f, 0.2f, 0.2f)[0] < 0.2f);
+    g.contrast = 1;
+    // Saturation 0 is grey of the same luma; hue 180 swaps a colour for its opposite.
+    g.saturation = 0;
+    const auto grey = Graded(g, 0.8f, 0.4f, 0.2f);
+    CHECK(Near(grey[0], grey[1], 1e-4) && Near(grey[1], grey[2], 1e-4));
+    CHECK(Near(grey[0], 0.2126 * 0.8 + 0.7152 * 0.4 + 0.0722 * 0.2, 1e-4));
+    g.saturation = 1;
+    g.hue = 180;
+    const auto turned = Graded(g, 0.7f, 0.5f, 0.5f);  // reddish -> cyan-ish
+    CHECK(turned[0] < 0.5f && turned[1] > 0.5f);
+    g.hue = 0;
+    // Temperature: warmer is more red, less blue; tint: magenta is less green.
+    g.temperature = 40;
+    const auto t = Graded(g, 0.5f, 0.5f, 0.5f);
+    CHECK(t[0] > 0.5f && t[2] < 0.5f && Near(t[1], 0.5, 1e-5));
+    g.temperature = 0;
+    g.tint = 40;
+    CHECK(Graded(g, 0.5f, 0.5f, 0.5f)[1] < 0.5f);
+    g.tint = 0;
+    // The result stays in 0..1.
+    g.gain.y = 3;
+    CHECK(Graded(g, 1, 1, 1)[0] == 1);
+}
+
+void TestGradeCurves() {
+    // No points, two points on the diagonal: no change.
+    CHECK(grade::CurveIsIdentity({}));
+    CHECK(grade::CurveIsIdentity({{0, 0}, {1, 1}}));
+    const grade::CurveSamples id = grade::SampleCurve({});
+    for (int k = 0; k < grade::kCurveSamples; ++k) CHECK(Near(id[static_cast<size_t>(k)], k / 16.0, 1e-6));
+    for (float x : {0.0f, 0.13f, 0.5f, 0.77f, 1.0f}) CHECK(Near(grade::EvalSamples(id, x), x, 1e-5));
+    // An S-curve: through its points, monotone, no overshoot past 0..1.
+    const grade::Curve s = {{0, 0}, {0.25f, 0.15f}, {0.75f, 0.85f}, {1, 1}};
+    const grade::CurveSamples ss = grade::SampleCurve(s);
+    CHECK(Near(ss[4], 0.15, 1e-4) && Near(ss[12], 0.85, 1e-4));
+    bool monotone = true;
+    for (int k = 1; k < grade::kCurveSamples; ++k) monotone &= ss[static_cast<size_t>(k)] >= ss[static_cast<size_t>(k - 1)];
+    CHECK(monotone);
+    CHECK(grade::EvalSamples(ss, 0.5f) > 0.45f && grade::EvalSamples(ss, 0.5f) < 0.55f);
+    // A lifted black and a lowered white (a "fade").
+    const grade::CurveSamples fade = grade::SampleCurve({{0, 0.1f}, {1, 0.9f}});
+    CHECK(Near(fade[0], 0.1, 1e-5) && Near(fade[16], 0.9, 1e-5) && Near(fade[8], 0.5, 1e-4));
+    // In the grade: the Y curve on every channel, R only on red.
+    grade::Grade gr;
+    gr.curves[grade::kCurveY] = {{0, 0.1f}, {1, 0.9f}};
+    const auto c = Graded(gr, 0, 0.5f, 1);
+    CHECK(Near(c[0], 0.1, 1e-4) && Near(c[1], 0.5, 1e-3) && Near(c[2], 0.9, 1e-4));
+    gr.curves[grade::kCurveY].clear();
+    gr.curves[grade::kCurveR] = {{0, 0}, {0.5f, 0.6f}, {1, 1}};
+    const auto r = Graded(gr, 0.5f, 0.5f, 0.5f);
+    CHECK(Near(r[0], 0.6, 2e-3) && Near(r[1], 0.5, 1e-5));
+    // Text round trips; bad text is no curve / a neutral wheel.
+    const grade::Curve back = grade::ParseCurve(grade::FormatCurve(s));
+    CHECK(back.size() == 4 && Near(back[1].x, 0.25, 1e-5) && Near(back[2].y, 0.85, 1e-5));
+    CHECK(grade::FormatCurve({{0, 0}, {1, 1}}).empty());
+    CHECK(grade::ParseCurve("0,0;0.5").empty() && grade::ParseCurve("x").empty());
+    const grade::Wheel w = grade::ParseWheel(grade::FormatWheel({0.01f, -0.02f, 0.03f, 0.25f}));
+    CHECK(Near(w.r, 0.01, 1e-6) && Near(w.g, -0.02, 1e-6) && Near(w.b, 0.03, 1e-6) && Near(w.y, 0.25, 1e-6));
+    CHECK(grade::ParseWheel("1,2,3").Neutral() && grade::ParseWheel("").Neutral() && grade::ParseWheel("a,b,c,d").Neutral());
+}
+
+// Every option the C++ sends is a parameter the shader declares, so a renamed one can't go unnoticed.
+void TestGradeShader() {
+    std::string root = __FILE__;
+    root = root.substr(0, root.find_last_of("\\/"));  // ...\tests
+    root = root.substr(0, root.find_last_of("\\/"));
+    std::string shader;
+    CHECK(json::ReadFileUtf8(json::ToWide(root + "\\res\\shaders\\moonbow-grade.glsl"), &shader));
+    grade::Grade g;
+    g.lift.y = 0.1f;
+    for (auto& c : g.curves) c = {{0, 0}, {0.5f, 0.7f}, {1, 1}};
+    const std::string opts = grade::ShaderOpts(g, 0.5);
+    size_t start = 0, names = 0;
+    while (start < opts.size()) {
+        size_t comma = opts.find(',', start);
+        if (comma == std::string::npos) comma = opts.size();
+        const std::string kv = opts.substr(start, comma - start);
+        const std::string name = kv.substr(0, kv.find('='));
+        CHECK_MSG(shader.find("//!PARAM " + name + "\n") != std::string::npos || shader.find("//!PARAM " + name + "\r\n") != std::string::npos,
+                  "%s is not a parameter of moonbow-grade.glsl", name.c_str());
+        ++names;
+        start = comma + 1;
+    }
+    CHECK(names == 12 + 9 + 4 + 4 * grade::kCurveSamples);
+    CHECK(opts.find("moonbow_split=0.5") != std::string::npos && opts.find("moonbow_lift_r=0.1") != std::string::npos);
+    // Curves left alone send only their switch.
+    const std::string plain = grade::ShaderOpts(grade::Grade{}, 0);
+    CHECK(plain.find("moonbow_cy_on=0") != std::string::npos && plain.find("moonbow_cy0=") == std::string::npos);
+}
+
+void TestGradeCube() {
+    // A neutral grade is the identity LUT.
+    const std::string cube = grade::CubeText(grade::Grade{}, 3, "Test");
+    CHECK(cube.find("TITLE \"Test\"\n") == 0);
+    CHECK(cube.find("LUT_3D_SIZE 3\n") != std::string::npos);
+    size_t lines = 0, data = 0;
+    for (size_t i = 0, start = 0; i < cube.size(); ++i)
+        if (cube[i] == '\n') {
+            ++lines;
+            const char first = cube[start];
+            if (first >= '0' && first <= '9') ++data;
+            start = i + 1;
+        }
+    CHECK(data == 27);
+    // Red fastest: the second entry is red at the middle.
+    CHECK(cube.find("0.000000 0.000000 0.000000\n0.500000 0.000000 0.000000\n1.000000 0.000000 0.000000\n0.000000 0.500000") !=
+          std::string::npos);
+    CHECK(cube.find("1.000000 1.000000 1.000000\n") == cube.size() - 27);
+    // A graded one: black lifted.
+    grade::Grade g;
+    g.lift.y = 0.1f;
+    CHECK(grade::CubeText(g, 2, "L").find("0.100000 0.100000 0.100000\n") != std::string::npos);
+}
+
+void TestGradeSettings() {
+    Config c;
+    settings::SetColoristView("");
+    settings::SetGradeSplit(0);
+    // Off until the tools are on.
+    c.SetString("colorist.gradeLift", "0,0,0,0.1");
+    bool found = false;
+    FindOption(MpvOptions(c), "glsl-shaders", &found);
+    CHECK(!found);
+    c.SetBool("colorist.enabled", true);
+    CHECK(FindOption(MpvOptionFor(c, "colorist.gradeLift"), "glsl-shaders").find("moonbow-grade.glsl") != std::string::npos);
+    CHECK(FindOption(MpvOptionFor(c, "colorist.gradeLift"), "glsl-shader-opts").find("moonbow_lift_r=0.1") != std::string::npos);
+    CHECK(Near(settings::GradeOf(c).lift.y, 0.1, 1e-6));
+    // The grade before a view.
+    settings::SetColoristView("zebra");
+    const std::string list = FindOption(MpvOptionFor(c, "colorist.gradeLift"), "glsl-shaders");
+    CHECK(list.find("moonbow-grade.glsl") < list.find("moonbow-view-zebra.glsl"));
+    settings::SetColoristView("");
+    // Bypass, the legacy renderer and a neutral grade: no grade shader.
+    c.SetBool("colorist.gradeOn", false);
+    CHECK(FindOption(MpvOptionFor(c, "colorist.gradeOn"), "glsl-shaders").empty());
+    c.SetBool("colorist.gradeOn", true);
+    c.SetString("performance.vo", "gpu");
+    CHECK(FindOption(MpvOptions(c), "glsl-shaders").find("moonbow-grade") == std::string::npos);
+    c.SetString("performance.vo", "gpu-next");
+    c.Reset("colorist.gradeLift");
+    CHECK(FindOption(MpvOptionFor(c, "colorist.gradeLift"), "glsl-shaders").empty());
+    // Before / after reaches the shader.
+    c.SetDouble("colorist.gradeSaturation", 1.2);
+    settings::SetGradeSplit(0.3);
+    CHECK(FindOption(MpvOptionFor(c, "colorist.gradeSaturation"), "glsl-shader-opts").find("moonbow_split=0.3") != std::string::npos);
+    settings::SetGradeSplit(0);
+    // The LUT: only with the tools and the grade on; its input type when not automatic.
+    c.SetString("colorist.lut", "C:\\luts\\logc.cube");
+    CHECK(FindOption(MpvOptionFor(c, "colorist.lut"), "lut") == "C:\\luts\\logc.cube");
+    c.SetString("colorist.lutType", "normalized");
+    CHECK(FindOption(MpvOptionFor(c, "colorist.lutType"), "lut-type") == "normalized");
+    c.SetBool("colorist.enabled", false);
+    CHECK(FindOption(MpvOptionFor(c, "colorist.enabled"), "lut").empty());
+    CHECK(FindOption(MpvOptionFor(c, "colorist.enabled"), "lut-type") == "auto");
+}
+
 struct TestCase {
     const char* name;
     void (*fn)();
@@ -4418,6 +4914,14 @@ const TestCase kTests[] = {
     {"setup_install_switch", TestSetupInstallSwitch},
     {"setup_from_inno", TestSetupFromInno},
     {"update_feed", TestUpdateFeed},
+    {"scopes_math", TestScopesMath},
+    {"scopes_analyze", TestScopesAnalyze},
+    {"colorist_shaders", TestColoristShaders},
+    {"grade_math", TestGradeMath},
+    {"grade_curves", TestGradeCurves},
+    {"grade_shader", TestGradeShader},
+    {"grade_cube", TestGradeCube},
+    {"grade_settings", TestGradeSettings},
 };
 
 }  // namespace

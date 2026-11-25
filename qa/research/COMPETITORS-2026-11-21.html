@@ -1,0 +1,527 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Moonbow и конкуренты — ноябрь 2026</title>
+<style>
+:root{
+  --bg:#f6f6f4; --panel:#ffffff; --ink:#151515; --dim:#5d5d5a; --line:#dcdcd7; --head:#ecece8;
+  --y:#dff1e2; --y-ink:#14532d; --p:#fbefcf; --p-ink:#6b4a00; --n:#f8dcdc; --n-ink:#7a1a1a;
+  --x:#dfe8f6; --x-ink:#1f3d6e; --q:#ebebe8; --q-ink:#6a6a66; --me:#151515; --bar:#151515; --bar2:#a9a9a4;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#101010; --panel:#181818; --ink:#ededed; --dim:#a0a09c; --line:#2c2c2c; --head:#202020;
+    --y:#143421; --y-ink:#a9e5bb; --p:#3a2f10; --p-ink:#f0d48a; --n:#3c1717; --n-ink:#f2b0b0;
+    --x:#18263d; --x-ink:#b3cbf2; --q:#242424; --q-ink:#96968f; --me:#ededed; --bar:#ededed; --bar2:#5c5c58;
+  }
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif}
+main{max-width:1180px;margin:0 auto;padding:32px 16px 80px}
+h1{font-size:30px;line-height:1.2;margin:0 0 6px;letter-spacing:-.01em}
+h2{font-size:21px;margin:44px 0 10px;padding-top:14px;border-top:1px solid var(--line);letter-spacing:-.005em}
+h3{font-size:16px;margin:22px 0 6px}
+p{margin:8px 0}
+.lead{color:var(--dim);max-width:820px}
+a{color:inherit;text-underline-offset:2px}
+code{font:13px Consolas,"Cascadia Mono",monospace;background:var(--head);padding:1px 5px;border-radius:4px}
+small{color:var(--dim);font-size:12px}
+ul,ol{margin:6px 0;padding-left:22px}
+li{margin:4px 0}
+nav{display:flex;flex-wrap:wrap;gap:6px 14px;margin:14px 0 0;font-size:13px}
+nav a{color:var(--dim)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px;margin:14px 0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.card h3{margin:0 0 6px;font-size:15px}
+.card p{margin:4px 0;font-size:14px}
+.num{font-size:26px;font-weight:650;letter-spacing:-.02em;line-height:1.1}
+.note{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--me);border-radius:6px;padding:10px 14px;margin:12px 0;font-size:14px}
+.wrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--panel);margin:10px 0}
+table{border-collapse:separate;border-spacing:0;width:100%;font-size:13px}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);border-right:1px solid var(--line);vertical-align:top;text-align:left}
+tr:last-child td{border-bottom:0}
+th:last-child,td:last-child{border-right:0}
+thead th{position:sticky;top:0;background:var(--head);z-index:2;font-weight:600;white-space:nowrap}
+.mx th:first-child,.mx td:first-child{position:sticky;left:0;background:var(--panel);z-index:1;min-width:190px;max-width:230px;font-weight:500}
+.mx thead th:first-child{background:var(--head);z-index:3}
+.mx td{min-width:92px}
+.mx td.me,.mx th.me{border-left:2px solid var(--me);border-right:2px solid var(--me)}
+.mx thead th.me{border-top:2px solid var(--me)}
+tr.grp td{background:var(--head)!important;font-weight:650;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--dim)}
+td.y{background:var(--y);color:var(--y-ink)} td.p{background:var(--p);color:var(--p-ink)}
+td.n{background:var(--n);color:var(--n-ink)} td.x{background:var(--x);color:var(--x-ink)}
+td.q{background:var(--q);color:var(--q-ink)}
+td small{color:inherit;opacity:.85;display:block;line-height:1.3}
+.legend{display:flex;flex-wrap:wrap;gap:6px 10px;font-size:12px;margin:8px 0}
+.legend span{padding:2px 8px;border-radius:4px}
+.bars{display:grid;grid-template-columns:150px 1fr 70px;gap:5px 10px;align-items:center;font-size:13px;margin:10px 0}
+.bars i{display:block;height:12px;border-radius:3px;background:var(--bar2);min-width:2px}
+.bars i.me{background:var(--bar)}
+.bars b{font-weight:600}
+.bars span:nth-child(3n){text-align:right;font-variant-numeric:tabular-nums}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(330px,100%),1fr));gap:18px}
+.two>div{min-width:0}
+.rank td:first-child{width:34px;text-align:center;font-weight:650}
+.src{font-size:13px;columns:2 340px;column-gap:28px}
+.src li{break-inside:avoid;word-break:break-word}
+@media (max-width:640px){.bars{grid-template-columns:104px 1fr 56px}h1{font-size:24px}}
+@media print{.wrap{overflow:visible}thead th,.mx td:first-child{position:static}}
+</style>
+</head>
+<body>
+<main>
+
+<h1>Moonbow и конкуренты</h1>
+<p class="lead">Сравнение по всем параметрам на 21 ноября 2026 года: 10 видеоплееров, 6 музыкальных, медиацентры и новые проекты в той же нише. Moonbow взят из кода (коммит <code>c4b537b</code> плюс несохранённые правки 0.3.0), конкуренты — из их релизов, документации и обсуждений 2024–2026 годов.</p>
+<nav>
+  <a href="#short">Коротко</a><a href="#since">Что изменилось с октября</a><a href="#map">Карта конкурентов</a>
+  <a href="#video">Матрица: видео</a><a href="#music">Матрица: музыка</a><a href="#centers">Медиацентры</a>
+  <a href="#numbers">Цифры</a><a href="#ahead">Где впереди</a><a href="#behind">Где отстаёт</a>
+  <a href="#versus">Против каждого</a><a href="#niche">Кто идёт в ту же нишу</a><a href="#todo">Что делать</a>
+  <a href="#limits">Чего здесь нет</a><a href="#sources">Источники</a>
+</nav>
+
+<h2 id="short">Коротко</h2>
+<div class="cards">
+  <div class="card">
+    <h3>По функциям плеера — в первой тройке</h3>
+    <p>Из десяти видеоплееров только Moonbow даёт сразу четыре вещи: ядро mpv (<code>gpu-next</code>), локальную медиатеку с «Продолжить» и сериалами без сервера, музыку с синхронными текстами и настройки без конфига. Ближе всех Screenbox (ядро VLC, без сериалов и эквалайзера) и VLC 4.0, который за два года так и не вышел из ночных сборок.</p>
+  </div>
+  <div class="card">
+    <h3>По доверию и распространению — на нуле</h3>
+    <p>Проекту один день: 1 звезда, 9 скачиваний установщика, нет подписи кода, нет winget и Store, два языка против 30–98 у конкурентов. Сегодня это главный разрыв, и он не про код плеера.</p>
+  </div>
+  <div class="card">
+    <h3>Одна функция в README не существует</h3>
+    <p>Щелчок по слову в субтитрах (словарь, перевод) удалён 19 ноября в коммите <code>9c210e8</code>, но обещан в README на двух языках, в CHANGELOG 0.1.0 и на сайте. PotPlayer и LLPlayer это умеют.</p>
+  </div>
+  <div class="card">
+    <h3>Главный тренд, которого нет</h3>
+    <p>Субтитры из речи (Whisper) и перевод на лету: PotPlayer с декабря 2024, в реальном времени с сентября 2025, есть у GOM и LLPlayer. VLC показал это на CES 2025 и не выпустил. В Moonbow отложено владельцем.</p>
+  </div>
+</div>
+<div class="note"><b>Чего в сравнении нет:</b> живых замеров конкурентов на одном ПК. Опубликованных контролируемых замеров запуска и памяти плееров для Windows не нашлось вообще, поэтому «328 мс» Moonbow пока не с чем сравнить числом. Подробнее — в разделах <a href="#numbers">«Цифры»</a> и <a href="#limits">«Чего здесь нет»</a>.</div>
+
+<h2 id="since">Что изменилось с октябрьского исследования</h2>
+<p>В <code>qa/research/MARKET.md</code> (октябрь 2026) был план из двух очередей. Он выполнен почти целиком, поэтому та таблица устарела: она отмечает отсутствующими вещи, которые теперь есть.</p>
+<div class="two">
+  <div>
+    <h3>Закрыто</h3>
+    <ul>
+      <li>Поиск субтитров в OpenSubtitles</li>
+      <li>Передача звука на ресивер, монопольный WASAPI, gapless и кроссфейд</li>
+      <li>Кроп, резкость и деинтерлейс на видеокарте без копирования кадров</li>
+      <li>Быстрые превью на полосе перемотки: 28 мс на 1080p, 86 мс на 4K</li>
+      <li>Статистика поверх картинки</li>
+      <li>Выбор алгоритмов увеличения и тональной компрессии, RTX и Intel VSR, RTX Video HDR</li>
+      <li>Сериалы по сезонам, «Следующая серия», постеры, пропуск заставки</li>
+      <li>Синхронные тексты песен, жесты мыши, палитра команд</li>
+    </ul>
+  </div>
+  <div>
+    <h3>Осталось из того плана</h3>
+    <ul>
+      <li>Субтитры из речи и перевод дорожки</li>
+      <li>Скробблинг в Last.fm (настройки в схеме есть, но скрыты как нереализованные)</li>
+    </ul>
+    <h3>Появилось сверх плана</h3>
+    <ul>
+      <li>Самообновление с подписанным фидом и откатом на две прошлые версии</li>
+      <li>Окно индикаторов: VU, EBU R128, стерео, спектр</li>
+      <li>Отдельные окна для любой части плеера (0.3.0, не выпущено)</li>
+      <li>Свой установщик без прав администратора</li>
+    </ul>
+  </div>
+</div>
+
+<h2 id="map">Карта конкурентов</h2>
+<p>Звёзды GitHub — снимок середины ноября 2026. Это мера интереса, не числа пользователей.</p>
+<div class="wrap"><table>
+<thead><tr><th>Плеер</th><th>Последний выпуск</th><th>Движок</th><th>Лицензия и цена</th><th>Звёзды</th><th>Чем берёт</th></tr></thead>
+<tbody>
+<tr class="grp"><td colspan="6">Видеоплееры общего назначения</td></tr>
+<tr><td><b>Moonbow</b></td><td>0.2.0 — 20.11.2026, бета</td><td>libmpv, gpu-next</td><td>GPL-3, бесплатно</td><td>1</td><td>Скорость запуска, медиатека, музыка, тихий интерфейс</td></tr>
+<tr><td>VLC</td><td>3.0.24 — 22.09.2026; 4.0 только ночные сборки</td><td>свой, libavcodec</td><td>GPL-2, бесплатно</td><td>20,5 тыс. (зеркало)</td><td>Открывает всё, диски, трансляция, 7 млрд загрузок</td></tr>
+<tr><td>mpv</td><td>0.42.0 — 05.11.2026</td><td>свой, libplacebo</td><td>GPL-2 / LGPL</td><td>38,1 тыс.</td><td>Качество картинки, шейдеры, скрипты</td></tr>
+<tr><td>mpv.net</td><td>7.1.2 — 09.01.2026</td><td>libmpv 0.41</td><td>GPL-2</td><td>5,6 тыс.</td><td>mpv с окном настроек и палитрой команд</td></tr>
+<tr><td>MPC-HC (clsid2)</td><td>2.8.5 — 06.11.2026</td><td>DirectShow + LAV</td><td>GPL-3</td><td>16,2 тыс.</td><td>Лёгкий, привычный, MPC Video Renderer</td></tr>
+<tr><td>MPC-BE</td><td>1.9.3 — 05.11.2026</td><td>DirectShow + свои декодеры FFmpeg</td><td>GPL</td><td>4,7 тыс.</td><td>То же, но со своими декодерами и частыми выпусками</td></tr>
+<tr><td>PotPlayer</td><td>26.10.21; бета 26.11.13</td><td>свой + DirectShow</td><td>закрытый, бесплатно</td><td>—</td><td>Сотни настроек, ИИ-субтитры, перевод, запись экрана</td></tr>
+<tr><td>Screenbox</td><td>0.24.0 — 26.10.2026</td><td>libVLC 3.0.23, UWP</td><td>GPL-3</td><td>4,7 тыс.</td><td>Вид Windows 11, Store, медиатека, Chromecast</td></tr>
+<tr><td>Media Player (Windows 11)</td><td>11.2609 — октябрь 2026</td><td>Media Foundation</td><td>в составе Windows; HEVC за $0,99</td><td>—</td><td>Уже установлен</td></tr>
+<tr><td>Kodi</td><td>21.3 — 13.12.2025; 22 в RC2</td><td>свой VideoPlayer</td><td>GPL-2</td><td>21,5 тыс.</td><td>Лучшая локальная медиатека, аддоны, ТВ</td></tr>
+<tr class="grp"><td colspan="6">Музыкальные</td></tr>
+<tr><td>foobar2000</td><td>2.26.3 — 16.11.2026</td><td>свой</td><td>закрытый, бесплатно</td><td>—</td><td>10 МБ, компоненты, точный звук</td></tr>
+<tr><td>AIMP</td><td>5.40.2731 — 12.11.2026</td><td>свой</td><td>закрытый, бесплатно</td><td>—</td><td>ASIO, DSD, конвертер, скины</td></tr>
+<tr><td>MusicBee</td><td>3.7.9796 — 29.10.2026</td><td>BASS</td><td>закрытый, бесплатно</td><td>—</td><td>Лучший менеджер коллекции: теги, подкасты, синхронизация</td></tr>
+<tr><td>Dopamine 3</td><td>3.0.12 — 07.11.2026</td><td>Electron</td><td>GPL-3</td><td>—</td><td>Красивый и простой</td></tr>
+<tr><td>Harmonoid</td><td>0.3.37 — ноябрь 2026</td><td>mpv / FFmpeg, Flutter</td><td>PolyForm Strict</td><td>4,7 тыс.</td><td>Современный вид, тексты, Discord</td></tr>
+<tr class="grp"><td colspan="6">Медиацентры и клиенты серверов</td></tr>
+<tr><td>Plex</td><td>сервер 1.43.5 — 26.10.2026</td><td>libmpv в клиенте</td><td>аккаунт обязателен; Pass $6,99 в месяц</td><td>—</td><td>Все устройства, удалённый доступ</td></tr>
+<tr><td>Jellyfin</td><td>сервер 12.4 — 26.10.2026</td><td>mpv в Jellyfin Desktop</td><td>GPL-2, бесплатно</td><td>59,4 тыс. (сервер)</td><td>Свой сервер без подписок</td></tr>
+<tr><td>Stremio</td><td>5.0.28 — 16.11.2026</td><td>mpv</td><td>бесплатно, аккаунт</td><td>—</td><td>Каталоги и потоки из аддонов</td></tr>
+</tbody></table></div>
+
+<h2 id="video">Матрица: видеоплееры</h2>
+<div class="legend">
+  <span style="background:var(--y);color:var(--y-ink)">да — из коробки</span>
+  <span style="background:var(--p);color:var(--p-ink)">част. — с оговоркой</span>
+  <span style="background:var(--x);color:var(--x-ink)">плагин — скрипт, аддон или ручной конфиг</span>
+  <span style="background:var(--n);color:var(--n-ink)">нет</span>
+  <span style="background:var(--q);color:var(--q-ink)">? — не удалось подтвердить</span>
+</div>
+<div class="wrap"><table class="mx">
+<thead><tr>
+<th>Параметр</th><th class="me">Moonbow 0.2</th><th>VLC 3.0.24</th><th>mpv 0.42</th><th>mpv.net 7.1</th><th>MPC-HC 2.8.5</th><th>MPC-BE 1.9.3</th><th>PotPlayer</th><th>Screenbox 0.24</th><th>Media Player</th><th>Kodi 21.3</th>
+</tr></thead>
+<tbody>
+<tr class="grp"><td colspan="11">Основа</td></tr>
+<tr><td>Открытый код</td><td class="y me">да</td><td class="y">да</td><td class="y">да</td><td class="y">да</td><td class="y">да</td><td class="y">да</td><td class="n">нет</td><td class="y">да</td><td class="n">нет</td><td class="y">да</td></tr>
+<tr><td>Реклама и телеметрия</td><td class="y me">нет<small>только проверка обновлений</small></td><td class="y">нет</td><td class="y">нет</td><td class="y">нет</td><td class="y">нет</td><td class="y">нет</td><td class="p">история<small>adware в установщике до 2020-х; сейчас не подтверждено</small></td><td class="y">нет</td><td class="p">телеметрия Windows</td><td class="y">нет</td></tr>
+<tr><td>Установщик x64, МБ</td><td class="me">46</td><td>43–44</td><td>≈30–36, архив</td><td class="q">?</td><td>22</td><td>20</td><td>48</td><td>207 в Store</td><td>в составе Windows</td><td>74</td></tr>
+<tr><td>Языки интерфейса</td><td class="n me">2<small>русский, английский</small></td><td class="y">десятки<small>98 папок locale в сборке 4.0</small></td><td class="q">—</td><td class="y">есть<small>Transifex</small></td><td class="y">44<small>посчитано в установке</small></td><td class="y">30<small>посчитано</small></td><td class="y">десятки</td><td class="y">есть<small>Crowdin</small></td><td class="y">все языки Windows</td><td class="y">через аддоны</td></tr>
+<tr><td>Платформы</td><td class="p me">Windows 10/11 x64</td><td class="y">все</td><td class="y">все</td><td class="p">Windows</td><td class="p">Windows</td><td class="p">Windows</td><td class="p">Windows</td><td class="p">Windows, Xbox</td><td class="p">Windows</td><td class="y">все</td></tr>
+
+<tr class="grp"><td colspan="11">Видео</td></tr>
+<tr><td>Декодирование на видеокарте без копирования (D3D11)</td><td class="y me">да</td><td class="y">да</td><td class="y">да</td><td class="y">да</td><td class="y">да</td><td class="y">да</td><td class="y">да</td><td class="y">да</td><td class="y">да</td><td class="y">да</td></tr>
+<tr><td>HDR на HDR-экран</td><td class="y me">да</td><td class="p">част.<small>жалобы на блёклую картинку</small></td><td class="y">да</td><td class="y">да</td><td class="y">да<small>MPC VR</small></td><td class="y">да</td><td class="y">да</td><td class="p">част.<small>как libVLC</small></td><td class="y">да</td><td class="y">да<small>HDR10</small></td></tr>
+<tr><td>Выбор тональной компрессии HDR→SDR</td><td class="y me">да<small>8 алгоритмов</small></td><td class="p">част.</td><td class="x">конфиг</td><td class="x">конфиг</td><td class="y">да</td><td class="y">да</td><td class="y">да</td><td class="n">нет</td><td class="n">нет</td><td class="p">част.</td></tr>
+<tr><td>Dolby Vision</td><td class="p me">част.<small>как mpv; отдельно не проверялось</small></td><td class="n">нет<small>только базовый слой</small></td><td class="p">част.<small>профили 5, 7, 8 → HDR или SDR</small></td><td class="p">част.</td><td class="p">част.<small>MPC VR → HDR или SDR</small></td><td class="p">част.</td><td class="p">част.<small>профиль 5 с мая 2024</small></td><td class="q">?</td><td class="p">с расширениями<small>Dolby Vision + HEVC</small></td><td class="n">нет<small>на Windows</small></td></tr>
+<tr><td>NVIDIA RTX VSR</td><td class="y me">да<small>тумблер, масштаб подбирается сам</small></td><td class="y">да<small>опция</small></td><td class="x">конфиг</td><td class="x">конфиг</td><td class="y">да</td><td class="y">да</td><td class="y">да</td><td class="p">част.<small>режим super-resolution</small></td><td class="q">?</td><td class="q">?</td></tr>
+<tr><td>RTX Video HDR (SDR→HDR)</td><td class="y me">да</td><td class="q">?</td><td class="x">конфиг</td><td class="x">конфиг</td><td class="y">да<small>с марта 2024</small></td><td class="y">да</td><td class="y">да</td><td class="q">?</td><td class="q">?</td><td class="q">?</td></tr>
+<tr><td>Intel и AMD увеличение</td><td class="p me">Intel да, AMD нет</td><td class="y">оба</td><td class="x">конфиг<small>Intel VSR, AMD FRC</small></td><td class="x">конфиг</td><td class="p">Intel</td><td class="p">Intel</td><td class="q">?</td><td class="q">?</td><td class="q">?</td><td class="q">?</td></tr>
+<tr><td>Свои шейдеры</td><td class="y me">да<small>GLSL из папки; в комплекте только CAS</small></td><td class="n">нет</td><td class="y">да</td><td class="y">да</td><td class="y">да<small>HLSL</small></td><td class="y">да</td><td class="y">да</td><td class="n">нет</td><td class="n">нет</td><td class="n">нет</td></tr>
+<tr><td>Досчёт промежуточных кадров</td><td class="n me">нет<small>есть сглаживание mpv; SVP не поддержан</small></td><td class="n">нет</td><td class="x">SVP</td><td class="x">SVP</td><td class="x">SVP</td><td class="x">SVP</td><td class="y">да<small>встроенное удвоение + SVP</small></td><td class="n">нет</td><td class="n">нет</td><td class="n">нет</td></tr>
+<tr><td>Кроп, поворот, зум, цвет</td><td class="y me">да</td><td class="y">да</td><td class="y">да</td><td class="y">да</td><td class="y">да</td><td class="y">да</td><td class="y">да</td><td class="p">част.</td><td class="p">част.</td><td class="p">част.</td></tr>
+<tr><td>360° и 3D</td><td class="n me">нет</td><td class="y">да<small>360°</small></td><td class="x">фильтры</td><td class="x">фильтры</td><td class="n">нет</td><td class="q">?</td><td class="y">да</td><td class="n">нет</td><td class="n">нет</td><td class="p">3D</td></tr>
+<tr><td>Меню DVD и Blu-ray, образы ISO</td><td class="n me">нет</td><td class="y">да</td><td class="y">да<small>с 0.42</small></td><td class="n">нет<small>пока libmpv 0.41</small></td><td class="p">DVD<small>без меню Blu-ray</small></td><td class="p">DVD, ISO</td><td class="p">DVD</td><td class="q">?</td><td class="n">нет</td><td class="y">да</td></tr>
+<tr><td>Снимок кадра и запись</td><td class="p me">да<small>без клипов и GIF</small></td><td class="y">да</td><td class="y">да</td><td class="y">да</td><td class="y">да<small>+ лист миниатюр</small></td><td class="y">да</td><td class="y">да<small>+ GIF, запись экрана</small></td><td class="p">снимок</td><td class="n">нет</td><td class="p">снимок</td></tr>
+
+<tr class="grp"><td colspan="11">Перемотка и сериалы</td></tr>
+<tr><td>Превью кадров на полосе перемотки</td><td class="y me">да<small>28 мс</small></td><td class="n">нет<small>запрос висит с 2007 года</small></td><td class="x">thumbfast</td><td class="x">скрипт</td><td class="y">да</td><td class="y">да</td><td class="y">да</td><td class="q">?</td><td class="n">нет</td><td class="n">нет</td></tr>
+<tr><td>Главы на полосе</td><td class="y me">да</td><td class="p">част.</td><td class="y">да</td><td class="y">да</td><td class="y">да</td><td class="y">да</td><td class="y">да</td><td class="p">част.</td><td class="n">нет</td><td class="p">част.</td></tr>
+<tr><td>Пропуск заставки и титров</td><td class="y me">да<small>по названиям глав</small></td><td class="n">нет</td><td class="x">скрипт</td><td class="x">скрипт</td><td class="n">нет</td><td class="n">нет</td><td class="y">да<small>по секундам и по главам</small></td><td class="n">нет</td><td class="n">нет</td><td class="x">аддон</td></tr>
+<tr><td>«Следующая серия»</td><td class="y me">да<small>карточка на титрах</small></td><td class="p">плейлист</td><td class="x">скрипт</td><td class="p">част.</td><td class="y">следующий файл папки</td><td class="y">да</td><td class="y">да</td><td class="p">част.</td><td class="p">част.</td><td class="y">да</td></tr>
+<tr><td>Память позиции для каждого файла</td><td class="y me">да<small>+ дорожки, задержки, зум</small></td><td class="y">да</td><td class="y">да</td><td class="y">да</td><td class="y">да</td><td class="y">да</td><td class="y">да</td><td class="y">да</td><td class="q">?</td><td class="y">да</td></tr>
+<tr><td>Экран «Продолжить просмотр»</td><td class="y me">да<small>с остатком времени</small></td><td class="n">нет<small>обещано в 4.0</small></td><td class="p">история</td><td class="p">история</td><td class="n">нет</td><td class="n">нет</td><td class="n">нет</td><td class="y">да<small>недавнее на главной</small></td><td class="p">недавнее</td><td class="y">да</td></tr>
+<tr><td>Медиатека: сериалы по сезонам, постеры</td><td class="y me">да<small>сезоны из имени файла; постеры TMDB со своим ключом</small></td><td class="n">нет</td><td class="n">нет</td><td class="n">нет</td><td class="n">нет</td><td class="n">нет</td><td class="n">нет</td><td class="p">папки<small>без сериалов</small></td><td class="p">папки</td><td class="y">да<small>эталон</small></td></tr>
+
+<tr class="grp"><td colspan="11">Субтитры</td></tr>
+<tr><td>ASS через libass</td><td class="y me">да</td><td class="y">да</td><td class="y">да</td><td class="y">да</td><td class="y">да<small>опция с 2.1.0</small></td><td class="p">свой рендер</td><td class="p">свой рендер</td><td class="y">да</td><td class="n">нет<small>SRT</small></td><td class="y">да</td></tr>
+<tr><td>Вторые субтитры</td><td class="y me">да</td><td class="p">част.</td><td class="y">да</td><td class="y">да</td><td class="p">част.<small>внешние текстовые</small></td><td class="q">?</td><td class="y">да</td><td class="q">?</td><td class="n">нет</td><td class="n">нет</td></tr>
+<tr><td>Поиск субтитров в сети</td><td class="y me">да<small>OpenSubtitles, нужен свой ключ</small></td><td class="x">VLSub</td><td class="x">скрипт</td><td class="x">скрипт</td><td class="y">да</td><td class="y">да</td><td class="y">да</td><td class="n">нет</td><td class="n">нет</td><td class="x">аддон</td></tr>
+<tr><td>Субтитры из речи (Whisper)</td><td class="n me">нет</td><td class="n">нет<small>показали в 2025, не вышло</small></td><td class="x">скрипты</td><td class="x">скрипты</td><td class="n">нет</td><td class="n">нет</td><td class="y">да<small>с 12.2024; на лету с 09.2025</small></td><td class="n">нет</td><td class="n">нет</td><td class="n">нет</td></tr>
+<tr><td>Перевод субтитров на лету</td><td class="n me">нет</td><td class="n">нет</td><td class="x">скрипты</td><td class="x">скрипты</td><td class="n">нет</td><td class="n">нет</td><td class="y">да</td><td class="n">нет</td><td class="n">нет</td><td class="n">нет</td></tr>
+<tr><td>Щелчок по слову: словарь, перевод</td><td class="n me">нет<small>удалено 19.11, README обещает</small></td><td class="n">нет</td><td class="n">нет</td><td class="n">нет</td><td class="n">нет</td><td class="n">нет</td><td class="y">да<small>Word Searching</small></td><td class="n">нет</td><td class="n">нет</td><td class="n">нет</td></tr>
+
+<tr class="grp"><td colspan="11">Звук</td></tr>
+<tr><td>Передача на ресивер (AC3, DTS, TrueHD)</td><td class="y me">да</td><td class="y">да</td><td class="y">да</td><td class="y">да</td><td class="y">да</td><td class="y">да</td><td class="y">да</td><td class="q">?</td><td class="n">нет</td><td class="y">да</td></tr>
+<tr><td>Монопольный WASAPI</td><td class="p me">да<small>на настоящем устройстве не проверялось</small></td><td class="p">част.</td><td class="y">да</td><td class="y">да</td><td class="y">да</td><td class="y">да</td><td class="y">да</td><td class="n">нет</td><td class="n">нет</td><td class="y">да</td></tr>
+<tr><td>Эквалайзер</td><td class="y me">да<small>10 полос, 18 пресетов</small></td><td class="y">да</td><td class="x">фильтр</td><td class="x">фильтр</td><td class="n">нет<small>советуют Equalizer APO</small></td><td class="q">?</td><td class="y">да</td><td class="n">нет</td><td class="y">да</td><td class="q">?</td></tr>
+<tr><td>Выравнивание громкости</td><td class="y me">да<small>EBU R128 и dynaudnorm</small></td><td class="y">да</td><td class="x">фильтр</td><td class="x">фильтр</td><td class="y">да</td><td class="q">?</td><td class="y">да</td><td class="n">нет</td><td class="n">нет</td><td class="p">част.</td></tr>
+<tr><td>Музыка без пауз (gapless)</td><td class="y me">да</td><td class="n">нет</td><td class="y">да</td><td class="y">да</td><td class="q">?</td><td class="q">?</td><td class="q">?</td><td class="q">?</td><td class="q">?</td><td class="y">да</td></tr>
+<tr><td>Кроссфейд</td><td class="y me">да<small>1–12 с</small></td><td class="n">нет</td><td class="n">нет</td><td class="n">нет</td><td class="n">нет</td><td class="n">нет</td><td class="q">?</td><td class="n">нет</td><td class="n">нет</td><td class="y">да</td></tr>
+<tr><td>Индикаторы VU и EBU R128</td><td class="y me">да</td><td class="p">визуализации</td><td class="n">нет</td><td class="n">нет</td><td class="n">нет</td><td class="n">нет</td><td class="p">визуализации</td><td class="n">нет</td><td class="n">нет</td><td class="n">нет</td></tr>
+<tr><td>Музыкальная медиатека</td><td class="y me">да</td><td class="n">нет</td><td class="n">нет</td><td class="n">нет</td><td class="n">нет</td><td class="n">нет</td><td class="n">нет</td><td class="y">да</td><td class="y">да</td><td class="y">да</td></tr>
+<tr><td>Синхронные тексты песен</td><td class="y me">да<small>.lrc, теги, LRCLIB</small></td><td class="n">нет</td><td class="x">скрипт</td><td class="x">скрипт</td><td class="n">нет</td><td class="n">нет</td><td class="q">?</td><td class="n">нет</td><td class="n">нет</td><td class="x">аддон</td></tr>
+
+<tr class="grp"><td colspan="11">Сеть</td></tr>
+<tr><td>YouTube и другие сайты через yt-dlp</td><td class="p me">част.<small>yt-dlp.exe кладёте сами</small></td><td class="n">нет<small>youtube.lua удалён в мае 2026</small></td><td class="p">част.<small>так же</small></td><td class="p">част.</td><td class="p">част.</td><td class="p">част.</td><td class="p">част.</td><td class="n">нет</td><td class="n">нет</td><td class="x">аддоны</td></tr>
+<tr><td>Chromecast и DLNA</td><td class="n me">нет</td><td class="y">да</td><td class="n">нет</td><td class="n">нет</td><td class="n">нет</td><td class="n">нет</td><td class="q">?</td><td class="y">Chromecast</td><td class="p">весь экран</td><td class="y">UPnP</td></tr>
+<tr><td>Управление извне (веб, API, IPC)</td><td class="n me">нет</td><td class="y">да</td><td class="y">IPC</td><td class="q">?</td><td class="y">веб</td><td class="q">?</td><td class="q">?</td><td class="n">нет</td><td class="n">нет</td><td class="y">да</td></tr>
+<tr><td>IPTV</td><td class="p me">m3u<small>без программы передач</small></td><td class="p">m3u</td><td class="p">m3u</td><td class="p">m3u</td><td class="p">m3u</td><td class="p">m3u</td><td class="y">да<small>+ ТВ-тюнеры</small></td><td class="q">?</td><td class="n">нет</td><td class="y">да<small>с программой</small></td></tr>
+
+<tr class="grp"><td colspan="11">Интерфейс</td></tr>
+<tr><td>Поиск по настройкам</td><td class="y me">да<small>около 259 настроек</small></td><td class="p">част.</td><td class="n">нет окна настроек</td><td class="y">да</td><td class="p">част.</td><td class="q">?</td><td class="q">?</td><td class="n">нет</td><td class="n">нет</td><td class="n">нет</td></tr>
+<tr><td>Палитра команд</td><td class="y me">да<small>Ctrl+K, 80 команд и все настройки</small></td><td class="n">нет</td><td class="p">меню выбора</td><td class="y">да</td><td class="n">нет</td><td class="n">нет</td><td class="n">нет</td><td class="n">нет</td><td class="n">нет</td><td class="n">нет</td></tr>
+<tr><td>Переназначение клавиш в окне</td><td class="y me">да</td><td class="y">да</td><td class="n">input.conf</td><td class="y">да</td><td class="y">да</td><td class="y">да</td><td class="y">да</td><td class="y">да</td><td class="n">нет</td><td class="x">аддон</td></tr>
+<tr><td>Скины и темы</td><td class="y me">да<small>4 скина и свой JSON</small></td><td class="y">да</td><td class="x">скрипты</td><td class="p">цвета</td><td class="p">тёмная, светлая</td><td class="p">част.</td><td class="y">да</td><td class="p">част.</td><td class="p">акцент</td><td class="y">да</td></tr>
+<tr><td>Свой набор кнопок на панели</td><td class="y me">да</td><td class="y">да</td><td class="x">скрипты</td><td class="p">меню</td><td class="y">да</td><td class="y">да</td><td class="p">скины</td><td class="n">нет</td><td class="n">нет</td><td class="p">скины</td></tr>
+<tr><td>Скрипты и плагины</td><td class="p me">част.<small>скрипты mpv и mpv.conf; своего API нет</small></td><td class="y">Lua</td><td class="y">да</td><td class="y">да<small>+ .NET</small></td><td class="p">фильтры DirectShow</td><td class="p">фильтры</td><td class="y">расширения</td><td class="n">нет</td><td class="n">нет</td><td class="y">аддоны</td></tr>
+<tr><td>Экранный диктор (UI Automation)</td><td class="y me">да<small>свой провайдер</small></td><td class="p">от Qt</td><td class="n">нет</td><td class="p">от WPF</td><td class="p">от Win32</td><td class="p">от Win32</td><td class="y">да<small>+ озвучка субтитров</small></td><td class="y">да</td><td class="y">да</td><td class="q">?</td></tr>
+
+<tr class="grp"><td colspan="11">Windows и доставка</td></tr>
+<tr><td>Карточка медиа Windows (SMTC)</td><td class="y me">да</td><td class="x">плагин</td><td class="y">да</td><td class="q">?</td><td class="y">да<small>опция</small></td><td class="y">да</td><td class="n">нет</td><td class="y">да</td><td class="y">да</td><td class="n">нет</td></tr>
+<tr><td>Автообновление</td><td class="y me">да<small>подписанный фид, откат</small></td><td class="y">да</td><td class="p">скрипт в сборках</td><td class="y">да</td><td class="p">только проверка</td><td class="p">только проверка</td><td class="y">да</td><td class="y">Store</td><td class="y">Store</td><td class="p">в Store-версии</td></tr>
+<tr><td>Подпись кода (Authenticode)</td><td class="n me">нет</td><td class="y">да</td><td class="n">нет</td><td class="q">?</td><td class="n">нет<small>проверено на установленном exe</small></td><td class="n">нет<small>проверено</small></td><td class="y">да</td><td class="y">Store</td><td class="y">да</td><td class="y">да</td></tr>
+<tr><td>winget и Microsoft Store</td><td class="n me">нет и нет</td><td class="y">оба</td><td class="p">winget</td><td class="p">winget</td><td class="p">winget</td><td class="p">winget</td><td class="y">оба</td><td class="y">оба</td><td class="y">Store</td><td class="y">оба</td></tr>
+<tr><td>Сборка для ARM64</td><td class="n me">нет</td><td class="y">да<small>с 3.0.22</small></td><td class="y">да</td><td class="q">?</td><td class="n">нет<small>автор: «никогда»</small></td><td class="q">?</td><td class="q">?</td><td class="y">да</td><td class="y">да</td><td class="q">?</td></tr>
+<tr><td>Портативная версия</td><td class="p me">част.<small>zip, но данные в %APPDATA%</small></td><td class="y">да</td><td class="y">да</td><td class="y">да</td><td class="y">да</td><td class="y">да</td><td class="y">да</td><td class="n">нет</td><td class="n">нет</td><td class="y">да</td></tr>
+</tbody></table></div>
+<p><small>Ячейки Moonbow — из кода с указанием файлов (аудит от 21.11.2026). Ячейки конкурентов — из их документации, заметок о выпусках и публикаций; «?» стоит там, где источник не нашёлся, и не означает «нет».</small></p>
+
+<h2 id="music">Матрица: музыка</h2>
+<p>Moonbow здесь сравнивается с плеерами, которые занимаются только музыкой. Это другая лига по управлению коллекцией, и разрыв ожидаемый.</p>
+<div class="wrap"><table class="mx">
+<thead><tr><th>Параметр</th><th class="me">Moonbow 0.2</th><th>foobar2000 2.26</th><th>AIMP 5.40</th><th>MusicBee 3.7</th><th>Dopamine 3</th><th>Harmonoid 0.3</th><th>Media Player</th></tr></thead>
+<tbody>
+<tr><td>Видео в том же приложении</td><td class="y me">да</td><td class="n">нет</td><td class="n">нет</td><td class="n">нет</td><td class="n">нет</td><td class="n">нет</td><td class="y">да</td></tr>
+<tr><td>Установщик, МБ</td><td class="me">46</td><td>≈10</td><td>≈21</td><td>≈9</td><td>128</td><td>≈35</td><td>в составе Windows</td></tr>
+<tr><td>Монопольный WASAPI</td><td class="y me">да</td><td class="y">да</td><td class="y">да</td><td class="y">да</td><td class="q">?</td><td class="y">да</td><td class="n">нет</td></tr>
+<tr><td>ASIO</td><td class="n me">нет</td><td class="x">компонент</td><td class="y">да</td><td class="y">да</td><td class="q">?</td><td class="q">?</td><td class="n">нет</td></tr>
+<tr><td>Без пауз и кроссфейд</td><td class="y me">да и да</td><td class="y">да и да</td><td class="y">да и да</td><td class="y">да и да</td><td class="y">да и да</td><td class="y">да и да</td><td class="q">?</td></tr>
+<tr><td>ReplayGain</td><td class="p me">читает теги<small>сканера нет</small></td><td class="y">да<small>+ сканер</small></td><td class="y">да</td><td class="y">да</td><td class="q">?</td><td class="y">да</td><td class="n">нет</td></tr>
+<tr><td>Эквалайзер и обработка</td><td class="y me">да<small>компрессор, кроссфид, ночной режим</small></td><td class="y">да<small>+ VST</small></td><td class="y">да<small>+ VST</small></td><td class="y">да<small>+ VST</small></td><td class="y">да</td><td class="q">?</td><td class="y">да</td></tr>
+<tr><td>Редактирование тегов</td><td class="n me">нет</td><td class="y">да</td><td class="y">да</td><td class="y">да<small>+ автотеги</small></td><td class="q">?</td><td class="y">да</td><td class="p">част.</td></tr>
+<tr><td>Умные плейлисты</td><td class="n me">нет</td><td class="y">да</td><td class="y">да</td><td class="y">да</td><td class="y">да</td><td class="q">?</td><td class="n">нет</td></tr>
+<tr><td>Рейтинг и счётчики</td><td class="n me">нет</td><td class="x">компонент</td><td class="y">да</td><td class="y">да</td><td class="y">да</td><td class="q">?</td><td class="n">нет</td></tr>
+<tr><td>Синхронные тексты</td><td class="y me">да<small>встроено, пословная заливка</small></td><td class="x">компонент</td><td class="y">да</td><td class="x">плагин</td><td class="y">да</td><td class="y">да</td><td class="n">нет</td></tr>
+<tr><td>Визуализации и индикаторы</td><td class="y me">да<small>5 видов + VU, R128</small></td><td class="y">да</td><td class="y">да</td><td class="y">да</td><td class="q">?</td><td class="n">нет</td><td class="n">нет</td></tr>
+<tr><td>Скробблинг (Last.fm, ListenBrainz)</td><td class="n me">нет</td><td class="x">компонент</td><td class="y">да</td><td class="y">да</td><td class="y">да</td><td class="y">да</td><td class="n">нет</td></tr>
+<tr><td>Статус в Discord</td><td class="n me">нет</td><td class="x">компонент</td><td class="x">плагин</td><td class="x">плагин</td><td class="y">да</td><td class="y">да</td><td class="n">нет</td></tr>
+<tr><td>Подкасты и радио</td><td class="p me">част.<small>сохранённые ссылки, 5 станций</small></td><td class="p">радио</td><td class="y">да</td><td class="y">да</td><td class="q">?</td><td class="q">?</td><td class="n">нет</td></tr>
+<tr><td>Аудиокниги: память позиции</td><td class="n me">нет<small>аудио всегда с начала</small></td><td class="x">компонент</td><td class="q">?</td><td class="y">да</td><td class="q">?</td><td class="q">?</td><td class="n">нет</td></tr>
+<tr><td>CD и конвертер</td><td class="n me">нет</td><td class="y">да</td><td class="y">да</td><td class="y">да</td><td class="n">нет</td><td class="n">нет</td><td class="p">риппер</td></tr>
+<tr><td>Плагины</td><td class="n me">нет</td><td class="y">огромная база</td><td class="y">да</td><td class="y">да</td><td class="n">нет</td><td class="n">нет</td><td class="n">нет</td></tr>
+<tr><td>Память в покое, МБ</td><td class="me">92</td><td class="q">?</td><td class="q">?</td><td>25–70<small>данные автора, старые</small></td><td class="q">?</td><td>≈150<small>данные автора</small></td><td>≈377</td></tr>
+</tbody></table></div>
+
+<h2 id="centers">Медиацентры</h2>
+<div class="wrap"><table>
+<thead><tr><th>Параметр</th><th>Moonbow</th><th>Kodi 21.3</th><th>Plex</th><th>Jellyfin 12.4</th><th>Stremio 5</th></tr></thead>
+<tbody>
+<tr><td>Нужен сервер или аккаунт</td><td>нет</td><td>нет</td><td>сервер и аккаунт</td><td>сервер</td><td>аккаунт</td></tr>
+<tr><td>Работает на файлах сразу</td><td>да: перетащил файл или указал папку</td><td>да, но каталог требует настройки скрейперов</td><td>после установки сервера и сканирования</td><td>так же</td><td>локальные файлы через аддон или перетаскивание</td></tr>
+<tr><td>Сериалы, постеры, описания</td><td>сезоны из имён файлов; постеры TMDB со своим ключом</td><td>да, без ключей</td><td>да, без ключей</td><td>да, без ключей</td><td>из аддонов</td></tr>
+<tr><td>Пропуск заставки и титров</td><td>по названиям глав</td><td>аддоны</td><td>автоматически, в Plex Pass</td><td>плагины</td><td>для подписчиков</td></tr>
+<tr><td>Несколько устройств, телефон, ТВ</td><td>нет</td><td>пульт с телефона, UPnP</td><td>да</td><td>да</td><td>да</td></tr>
+<tr><td>Удобство мышью на рабочем столе</td><td>сделан для этого</td><td>слабо: интерфейс для телевизора</td><td>хорошо</td><td>средне</td><td>хорошо</td></tr>
+<tr><td>HDR и Dolby Vision на Windows</td><td>HDR да; Dolby Vision как у mpv</td><td>HDR10; Dolby Vision нет</td><td>зависит от клиента</td><td>HDR10; Dolby Vision сводится к HDR10</td><td>не проверено</td></tr>
+<tr><td>Цена</td><td>бесплатно</td><td>бесплатно</td><td>Pass $6,99 в месяц или $249,99 навсегда</td><td>бесплатно</td><td>бесплатно</td></tr>
+</tbody></table></div>
+<p>Вывод по группе: с медиацентрами Moonbow не соревнуется по охвату устройств, а отбирает у них тех, кто смотрит на одном ПК и не хочет ставить сервер. Это самая частая жалоба на Plex и Kodi в обсуждениях: «слишком много архитектуры для одного компьютера».</p>
+
+<h2 id="numbers">Цифры</h2>
+<div class="cards">
+  <div class="card"><div class="num">328 мс</div><p>от двойного щелчка до идущего фильма. Окно через 60 мс. Медиана 20 запусков, 1080p, i9-14900K и RTX 4080.</p></div>
+  <div class="card"><div class="num">92 → 217 МБ</div><p>памяти: открытая медиатека и воспроизведение 1080p с декодированием на видеокарте. На паузе 0 % процессора.</p></div>
+  <div class="card"><div class="num">128 МБ</div><p>на диске вместе с двумя версиями для отката: одинаковые файлы версий лежат жёсткими ссылками, а не копиями. <small>Исправлено: в первой редакции стояло 366 МБ, я посчитал ссылки как отдельные файлы.</small></p></div>
+  <div class="card"><div class="num">1 ★, 9 загрузок</div><p>за первые сутки публичного репозитория: 5 установщиков 0.2.0 и 4 установщика 0.1.0.</p></div>
+</div>
+
+<div class="two">
+<div>
+<h3>Размер установщика, МБ</h3>
+<div class="bars">
+<span>MusicBee</span><i style="width:4.2%"></i><span>9</span>
+<span>foobar2000</span><i style="width:4.7%"></i><span>10</span>
+<span>MPC-BE</span><i style="width:9.3%"></i><span>20</span>
+<span>AIMP</span><i style="width:9.8%"></i><span>21</span>
+<span>MPC-HC</span><i style="width:10.3%"></i><span>22</span>
+<span>Harmonoid</span><i style="width:16.4%"></i><span>35</span>
+<span>VLC</span><i style="width:20.1%"></i><span>43</span>
+<b>Moonbow</b><i class="me" style="width:21.5%"></i><b style="text-align:right">46</b>
+<span>PotPlayer</span><i style="width:22.4%"></i><span>48</span>
+<span>Kodi</span><i style="width:34.6%"></i><span>74</span>
+<span>Dopamine 3</span><i style="width:59.8%"></i><span>128</span>
+<span>Screenbox</span><i style="width:96.7%"></i><span>207</span>
+<span>GOM Player</span><i style="width:100%"></i><span>214</span>
+</div>
+</div>
+<div>
+<h3>На диске после установки, МБ <small>(измерено на этом ПК)</small></h3>
+<div class="bars">
+<span>MPC-BE 1.9.2</span><i style="width:18.7%"></i><span>50</span>
+<span>MPC-HC 2.8.3</span><i style="width:28.4%"></i><span>76</span>
+<b>Moonbow, с двумя версиями для отката</b><i class="me" style="width:47.8%"></i><b style="text-align:right">128</b>
+<span>VLC 4.0-dev</span><i style="width:95.1%"></i><span>255</span>
+<span>Stremio 5.0.20</span><i style="width:100%"></i><span>268</span>
+</div>
+<h3>Звёзды GitHub, тыс.</h3>
+<div class="bars">
+<span>mpv</span><i style="width:100%"></i><span>38,1</span>
+<span>Kodi</span><i style="width:56.4%"></i><span>21,5</span>
+<span>VLC (зеркало)</span><i style="width:53.8%"></i><span>20,5</span>
+<span>MPC-HC</span><i style="width:42.5%"></i><span>16,2</span>
+<span>mpv.net</span><i style="width:14.7%"></i><span>5,6</span>
+<span>Screenbox</span><i style="width:12.3%"></i><span>4,7</span>
+<span>MPC-BE</span><i style="width:12.3%"></i><span>4,7</span>
+<span>MPC-QT</span><i style="width:2.9%"></i><span>1,1</span>
+<span>ImPlay</span><i style="width:2.1%"></i><span>0,8</span>
+<b>Moonbow</b><i class="me" style="width:0.2%"></i><b style="text-align:right">0,001</b>
+</div>
+</div>
+</div>
+
+<div class="note"><b>Дополнение от 21.11, вечер:</b> сравнительный замер с VLC 3.0.24 и MPC-HC 2.8.5 на этом ПК сделан, он в <a href="BENCH-2026-11-21.html">BENCH-2026-11-21.html</a>. Коротко: первый кадр 0,42 с у Moonbow против 1,58 с у VLC и 2,4 с у MPC-HC; в покое Moonbow держит 105 МБ против 11–15 МБ; на 1080p тратит 8 % ядра против 2–3 %; цвета и плавность одинаковые.</div>
+<h3>Почему не было сравнения скорости с конкурентами</h3>
+<ul>
+  <li>Опубликованных контролируемых замеров времени запуска и памяти плееров на Windows за 2022–2026 годы не нашлось. Это само по себе находка: первым, кто их сделает и выложит методику, можешь быть ты.</li>
+  <li>Два «научных» сравнения 2024 года дают 6–9 ГБ памяти на каждый плеер при воспроизведении 4K. Это память всей системы, а не процесса; цифры отброшены.</li>
+  <li>Есть отдельные точки. Media Player в Windows 11: около 377 МБ в покое против 103 МБ у старого Windows Media Player, видео открывает заметно медленнее (Windows Latest, 2026). VLC: пользователи сообщают о холодном запуске в 6–24 секунды, когда вмешивается Защитник Windows или кэш плагинов. MusicBee и Harmonoid: 25–70 и 150 МБ со слов авторов.</li>
+  <li>В самом репозитории сравнений тоже нет: в <code>qa/round1</code> и <code>qa/round3</code> стоят оценки «быстрее MPC-HC, наравне с mpv» без чисел.</li>
+</ul>
+
+<h2 id="ahead">Где Moonbow впереди</h2>
+<div class="wrap"><table class="rank">
+<thead><tr><th>№</th><th>Что</th><th>У кого ещё есть</th><th>Насколько это заметно пользователю</th></tr></thead>
+<tbody>
+<tr><td>1</td><td><b>Медиатека с «Продолжить» и сериалами поверх ядра mpv, без сервера</b></td><td>Screenbox (ядро VLC, без сериалов), Kodi (интерфейс для телевизора), VLC 4.0 (не вышел). У mpv, MPC и PotPlayer медиатеки нет.</td><td>Высоко. Это дословно то, что просят в обсуждениях: «как нет плеера с базовыми функциями и видом из 2020-х?»</td></tr>
+<tr><td>2</td><td><b>Видео и музыка в одном приложении с настоящим экраном музыки</b>: синхронные тексты, кроссфейд, индикаторы VU</td><td>Из видеоплееров ни у кого. Screenbox и Media Player музыку играют, но без текстов.</td><td>Средне: аудитория, которой хватит «послушать», не вести коллекцию.</td></tr>
+<tr><td>3</td><td><b>Замеренный запуск</b>: окно за 60 мс, фильм за 328 мс, с методикой в README</td><td>Никто не публикует замеров. MPC-HC считается самым быстрым по репутации.</td><td>Высоко, но пока недоказуемо в сравнении.</td></tr>
+<tr><td>4</td><td><b>RTX VSR, RTX Video HDR и Intel VSR одним тумблером</b>, с автоподбором масштаба и условий</td><td>MPC с MPC Video Renderer, PotPlayer, VLC. В mpv и mpv.net — строками конфига.</td><td>Средне: владельцы RTX.</td></tr>
+<tr><td>5</td><td><b>Настройки с поиском и палитра команд</b></td><td>mpv.net, ImPlay. У PotPlayer сотни настроек без поиска.</td><td>Средне: снимает главную претензию к mpv.</td></tr>
+<tr><td>6</td><td><b>Приватность по умолчанию</b>: все сетевые функции выключены, ключи шифруются, телеметрии нет</td><td>VLC, mpv, MPC. Против PotPlayer, Plex и Media Player — явное преимущество.</td><td>Высоко для тех, кто уходит с PotPlayer и Plex.</td></tr>
+<tr><td>7</td><td><b>Обновление с подписью и откатом на прошлую версию</b></td><td>Отката в один щелчок я не нашёл ни у кого из девяти.</td><td>Низко до первой неудачной версии, потом высоко.</td></tr>
+<tr><td>8</td><td><b>Доступность</b>: свой провайдер UI Automation в самописном интерфейсе</td><td>PotPlayer, приложения на WinUI. У mpv нет.</td><td>Низко по охвату, высоко по качеству.</td></tr>
+<tr><td>9</td><td><b>Мелочи, которых нет больше нигде</b>: порядок очереди как в открытом окне Проводника, стили субтитров на настоящем кадре, отдельные окна для частей плеера, волна песни на полосе</td><td>—</td><td>Создают ощущение продуманности.</td></tr>
+</tbody></table></div>
+
+<h2 id="behind">Где отстаёт</h2>
+<p>По убыванию влияния на то, поставит ли человек плеер и останется ли с ним.</p>
+<div class="wrap"><table class="rank">
+<thead><tr><th>№</th><th>Разрыв</th><th>Что у конкурентов</th><th>Цена вопроса</th></tr></thead>
+<tbody>
+<tr><td>1</td><td><b>Нет подписи кода: SmartScreen пугает при первом запуске</b></td><td>VLC, PotPlayer, Kodi подписаны; Screenbox и Media Player идут через Store. У MPC-HC и MPC-BE подписи тоже нет, но у них годы репутации и winget.</td><td>Без подписи репутация в SmartScreen копится заново с каждой версией. Варианты — в разделе «Что делать».</td></tr>
+<tr><td>2</td><td><b>Нет winget, Store, Scoop, Chocolatey</b></td><td>В winget есть восемь конкурентов из девяти (девятый встроен в Windows), в Store — пять.</td><td>Манифест winget — дело одного вечера: установщик уже умеет <code>--silent</code>.</td></tr>
+<tr><td>3</td><td><b>Два языка</b></td><td>MPC-HC 44, MPC-BE 30, VLC десятки. Screenbox и mpv.net переводит сообщество через Crowdin и Transifex.</td><td>Нужен путь для сторонних переводов; сейчас строки в <code>src/app/strings/*.inc</code> парами «английский — русский».</td></tr>
+<tr><td>4</td><td><b>README, CHANGELOG и сайт обещают удалённую функцию</b> (щелчок по слову)</td><td>—</td><td>Четыре правки текста или возврат функции. Для беты, которую судят по первому впечатлению, это дёшево и важно.</td></tr>
+<tr><td>5</td><td><b>Нет субтитров из речи и перевода дорожки</b></td><td>PotPlayer (локальный Whisper, на лету), GOM, LLPlayer. Самая заметная новинка плееров за два года.</td><td>Крупная работа: whisper.cpp, модели на сотни мегабайт, загрузка по запросу.</td></tr>
+<tr><td>6</td><td><b>Музыка: нет редактора тегов, умных плейлистов, рейтинга, скробблинга, статуса в Discord, ASIO</b></td><td>У foobar2000, AIMP и MusicBee есть всё. У Dopamine и Harmonoid — скробблинг и Discord.</td><td>Гнаться за менеджерами коллекций незачем. Скробблинг и Discord дёшевы и ожидаемы.</td></tr>
+<tr><td>7</td><td><b>Аудио никогда не продолжается с места остановки</b></td><td>MusicBee помнит позицию аудиокниг и подкастов.</td><td>Правило в <code>Player.cpp</code> верно для песен и ломает трёхчасовые миксы, подкасты и <code>.m4b</code>. Достаточно порога по длительности.</td></tr>
+<tr><td>8</td><td><b>Нет Chromecast, DLNA и управления извне</b></td><td>VLC, Screenbox, Kodi; у MPC-HC и VLC есть веб-интерфейс, у mpv — IPC.</td><td>Отложено владельцем. Настройки в схеме есть, скрыты.</td></tr>
+<tr><td>9</td><td><b>Пункты «Dolby Vision» и «HDR10+» в «Выводе HDR» делают то же, что «HDR10»</b></td><td>Настоящий вывод Dolby Vision на Windows не делает ни mpv, ни MPC, ни PotPlayer.</td><td><code>BuildHdrTrc</code> для всех трёх возвращает <code>pq</code>, <code>BuildHdrPrim</code> — <code>bt.2020</code>. Название обещает больше, чем происходит.</td></tr>
+<tr><td>10</td><td><b>Нет дисков, образов ISO, 360° и 3D</b></td><td>VLC, Kodi, PotPlayer; mpv 0.42 получил меню DVD и Blu-ray и ISO.</td><td>Ниша. Часть придёт с обновлением libmpv до 0.42.</td></tr>
+<tr><td>11</td><td><b>Нет сборки для ARM64</b></td><td>VLC, mpv, Screenbox. Автор MPC-HC отказался навсегда.</td><td>Ноутбуков на Snapdragon становится больше; под эмуляцией теряется главный козырь — скорость.</td></tr>
+<tr><td>12</td><td><b>Портативная версия не портативна</b>: пишет в <code>%APPDATA%\Moonbow</code></td><td>mpv (<code>portable_config</code>), MPC (ini рядом), foobar2000, MusicBee.</td><td>Флаг <code>--data-dir</code> уже есть; не хватает файла-маркера рядом с exe.</td></tr>
+<tr><td>13</td><td><b>Аниме-аудитория mpv</b>: нет готовых пресетов Anime4K и FSRCNNX, нет SVP, <code>input.conf</code> не действует</td><td>mpv и сборки вокруг него.</td><td>Шейдеры из папки работают; пресеты — вопрос комплектации.</td></tr>
+<tr><td>14</td><td><s>Откат стоит 115 МБ за версию</s></td><td>—</td><td>Снято: это была моя ошибка замера. Установщик уже хранит одинаковую <code>libmpv-2.dll</code> между версиями одной жёсткой ссылкой, папка занимает 128 МБ.</td></tr>
+<tr><td>15</td><td><b>Медиатека: нет «отметить просмотренным», сериал распознаётся только по S01E02 или 1x02 в имени, пути длиннее 260 символов не поддержаны</b></td><td>Kodi, Plex и Jellyfin разбирают имена гибче и дают править вручную.</td><td>Первая же папка с нестандартными именами покажет предел.</td></tr>
+<tr><td>16</td><td><b>Не проверено вживую</b>: монопольный звук на настоящем устройстве, OpenSubtitles и TMDB с настоящими ключами, два монитора с разным масштабом, восстановление после сбоя драйвера</td><td>—</td><td>По STATUS.md эти вещи проверены только чтением кода. Каждая — кандидат на первый публичный отчёт об ошибке.</td></tr>
+</tbody></table></div>
+
+<h2 id="versus">Против каждого</h2>
+<div class="wrap"><table>
+<thead><tr><th>Конкурент</th><th>Почему перейдут на Moonbow</th><th>Почему останутся</th></tr></thead>
+<tbody>
+<tr><td><b>VLC</b></td><td>Превью на полосе, которых в VLC ждут с 2007 года; медиатека; gapless; вид; правильный HDR из коробки.</td><td>Диски, трансляция на телевизор, сотня языков, все платформы, имя, которому доверяют.</td></tr>
+<tr><td><b>mpv</b></td><td>То же ядро без конфигов: окно настроек, установщик, ассоциации, медиатека.</td><td>Свои <code>input.conf</code>, SVP, отлаженные годами конфиги, IPC, Linux.</td></tr>
+<tr><td><b>mpv.net</b></td><td>Медиатека, музыка, превью без скриптов, свежий libmpv (у mpv.net пока 0.41).</td><td>Полная совместимость с mpv, глобальные клавиши, расширения на .NET.</td></tr>
+<tr><td><b>MPC-HC и MPC-BE</b></td><td>Медиатека и «Продолжить», вид, libass по умолчанию, автообновление, развитие (автор MPC-HC не принимает запросы функций).</td><td>22 МБ, привычка, SVP и madVR, поиск субтитров без ключа, веб-интерфейс, 30–44 языка.</td></tr>
+<tr><td><b>PotPlayer</b></td><td>Открытый код, никакой истории с рекламой, поиск по настройкам вместо сотен вкладок, карточка медиа Windows.</td><td>ИИ-субтитры и перевод, щелчок по слову, удвоение кадров, 360° и 3D, запись экрана, ТВ-тюнеры.</td></tr>
+<tr><td><b>Screenbox</b></td><td>Ядро mpv вместо VLC, сериалы и постеры, эквалайзер, шейдеры, тонкая настройка картинки, превью.</td><td>Ставится из Store без предупреждений, Chromecast, ARM64 и Xbox, 4,7 тыс. звёзд и статьи в прессе.</td></tr>
+<tr><td><b>Media Player</b></td><td>Играет всё без покупки HEVC, быстрее, легче по памяти, ASS-субтитры.</td><td>Уже установлен; большинству этого хватает.</td></tr>
+<tr><td><b>Kodi, Plex, Jellyfin</b></td><td>Никакого сервера и аккаунта, запуск за треть секунды, интерфейс под мышь.</td><td>Телефон и телевизор, общий доступ для семьи, метаданные без ключей, аддоны.</td></tr>
+<tr><td><b>foobar2000, AIMP, MusicBee</b></td><td>Одна программа для фильмов и музыки; красивый экран с текстами.</td><td>Теги, умные плейлисты, ASIO, плагины, конвертер. Меломаны не перейдут, и не нужно.</td></tr>
+</tbody></table></div>
+
+<h2 id="niche">Кто идёт в ту же нишу</h2>
+<p>Ниша «красивый нативный плеер с локальной медиатекой» перестала быть пустой. Это главная стратегическая новость по сравнению с октябрём.</p>
+<div class="wrap"><table>
+<thead><tr><th>Проект</th><th>Что это</th><th>Состояние</th><th>Угроза</th></tr></thead>
+<tbody>
+<tr><td><b>VLC 4.0</b></td><td>Новый интерфейс на QML, постоянная медиатека, сезоны, превью на полосе, синхронные тексты, libplacebo</td><td>Только ночные сборки, даты нет; ветка 3.0 при этом ожила (три выпуска за год)</td><td>Высокая, если выйдет: закроет главный разрыв и принесёт имя и 7 млрд загрузок. Сроки непредсказуемы уже годы.</td></tr>
+<tr><td><b>Screenbox</b></td><td>Плеер на libVLC с видом Windows 11</td><td>Выпуски каждый месяц-два, 4,7 тыс. звёзд, около +190 за месяц, Store и winget</td><td>Высокая: уже занял место «современный плеер для Windows» в прессе.</td></tr>
+<tr><td><b>PotPlayer</b></td><td>Закрытый комбайн</td><td>Выпуски каждый месяц; ИИ-субтитры, новый рендер D3D11 по умолчанию</td><td>Средняя: забирает тех, кому нужны ИИ-функции, теряет тех, кто не доверяет закрытому коду.</td></tr>
+<tr><td><b>AX Player</b></td><td>Qt + mpv с uosc: медиатека серий по папкам, прогресс просмотра</td><td>Ранний</td><td>Низкая сейчас; та же идея.</td></tr>
+<tr><td><b>mpv-synth</b></td><td>mpv «без настройки»: авто-HDR, интерполяция, лента кадров, самообновление</td><td>Создан в марте 2026, 13 звёзд</td><td>Низкая.</td></tr>
+<tr><td><b>KuraPlay</b></td><td>Локальная аниме-медиатека с «Продолжить» по сериалам</td><td>Ранний</td><td>Низкая; показывает спрос у аниме-аудитории.</td></tr>
+<tr><td><b>LLPlayer</b></td><td>Плеер для изучения языков: двойные субтитры, Whisper, перевод, щелчок по слову</td><td>0.3.0 бета, апрель 2026</td><td>Нишевая. Показывает, что удалённая из Moonbow функция — чья-то главная.</td></tr>
+<tr><td><b>mpv 0.42</b></td><td>Сам mpv получил контекстное меню, плавающую панель с иконками Fluent, регистрацию в Windows, меню выбора</td><td>Вышел 05.11.2026</td><td>Средняя и растущая: «голый mpv» всё меньше голый.</td></tr>
+<tr><td><b>Rise Media Player</b></td><td>«Одно красивое приложение для музыки и видео»</td><td>Репозиторий не обновлялся с октября 2025</td><td>Нет. Урок: та же идея в исполнении одного автора заглохла.</td></tr>
+</tbody></table></div>
+
+<h2 id="todo">Что делать</h2>
+<h3>Сначала: доверие и доставка</h3>
+<ol>
+  <li><b>Убрать из README, CHANGELOG 0.1.0 и <code>site/src/data/site.ts</code> щелчок по слову</b> либо вернуть функцию. Строки: <code>README.md:107,147</code>, <code>README.ru.md:108,148</code>, <code>CHANGELOG.md:89</code>, <code>site.ts:160</code>.</li>
+  <li><b>Манифест winget</b> и ведро Scoop. Бесплатно, не требует подписи, даёт установку одной командой и попадание в каталоги.</li>
+  <li><b>Подпись кода.</b> Варианты на ноябрь 2026:
+    <ul>
+      <li>SignPath Foundation: бесплатно для открытых проектов; издателем в окне Windows будет SignPath Foundation; нужна GPL-совместимая лицензия (есть), активная разработка, выпущенная версия, политика подписи на сайте. Уточнить у них, годится ли установщик с чужой сборкой <code>libmpv-2.dll</code> внутри.</li>
+      <li>Certum Open Source: от 49 евро в год, издатель «Open Source Developer, имя».</li>
+      <li>Azure Artifact Signing: $9,99 в месяц, но частным лицам доступен только в США и Канаде.</li>
+      <li>Microsoft Store в виде MSIX: регистрация разработчика бесплатна, Store подписывает сам, SmartScreen молчит. Потребует сборки без своего установщика и обновления.</li>
+    </ul>
+    Ни один вариант, кроме Store, не убирает предупреждение сразу: репутация копится, но с подписью она переходит от версии к версии.</li>
+  <li><b>Переименовать пункты «Dolby Vision» и «HDR10+»</b> в «Выводе HDR» или убрать их, раз они совпадают с HDR10.</li>
+</ol>
+<h3>Затем: превратить сильные стороны в доказуемые</h3>
+<ol start="5">
+  <li><b>Свой сравнительный замер</b> запуска, памяти и нагрузки против MPC-HC, MPC-BE, VLC, mpv и PotPlayer на одном ПК, с методикой в репозитории и страницей на сайте. Таких данных нет ни у кого; это готовый повод для публикации.</li>
+  <li><b>Проверить вживую</b> то, что по STATUS.md проверено только по коду: монопольный звук, OpenSubtitles и TMDB с ключами, два монитора.</li>
+  <li><b>Путь для переводов сообщества</b>: вынести строки в формат, который принимает Crowdin или Weblate.</li>
+</ol>
+<h3>Потом: функции с лучшим отношением пользы к труду</h3>
+<ol start="8">
+  <li>Память позиции для длинного аудио (порог по длительности или для <code>.m4b</code>).</li>
+  <li>«Отметить просмотренным» и ручная правка сериала.</li>
+  <li>Скробблинг и статус в Discord: настройки уже в схеме.</li>
+  <li>Настоящая портативность: файл-маркер рядом с exe включает <code>--data-dir</code>.</li>
+  <li>Обновить libmpv до 0.42: меню дисков, ISO, слой Dolby Vision профиля 7, бэкенд D3D11 для render API (открывает размытие поверх видео, о котором писал PLAN.md).</li>
+</ol>
+<h3>Крупные ставки, на выбор</h3>
+<ul>
+  <li><b>Изучение языков</b>: вернуть щелчок по слову, добавить субтитры из речи и перевод. Вторые субтитры уже есть. В нише только LLPlayer (бета) и Memento (японский), оба заметно грубее по интерфейсу.</li>
+  <li><b>Аниме</b>: готовые пресеты шейдеров, пропуск заставок без глав, гибкий разбор имён релизов. Аудитория сидит на mpv со скриптами и устала их собирать.</li>
+  <li><b>ARM64</b>: скорость на ноутбуках Snapdragon, где у MPC-HC сборки не будет никогда.</li>
+</ul>
+<h3>Чего не делать</h3>
+<p>Редактор тегов, риппер CD, конвертер, 3D, ТВ-тюнеры. Это территория foobar2000, MusicBee, VLC и PotPlayer; каждая такая функция размывает то, чем Moonbow отличается.</p>
+
+<h2 id="limits">Чего здесь нет</h2>
+<ul>
+  <li><b>Живых замеров конкурентов.</b> Запуск чужих плееров открыл бы окна на рабочем столе, а у них нет невидимого режима; без твоего согласия я этого не делал. На ПК стоят MPC-HC 2.8.3, MPC-BE 1.9.2 и VLC 4.0-dev: первые два годятся для замера, VLC нужен стабильный 3.0.24.</li>
+  <li><b>Долей рынка.</b> Опросов и статистики по плеерам для Windows за 2024–2026 годы не нашлось. Известно только, что у VLC 7 млрд загрузок за всё время, из них около 4,8 млрд для Windows.</li>
+  <li><b>Региональных предпочтений.</b> «PotPlayer популярен в Азии и России», «AIMP — в СНГ»: источники подтверждают происхождение программ, но не распределение пользователей.</li>
+  <li><b>Проверки руками.</b> Конкурентов я не запускал; их ячейки — по документации и публикациям. В двух матрицах 62 ячейки из 703 отмечены «?».</li>
+  <li><b>Русскоязычных обсуждений.</b> Хабр, 4PDA и iXBT в выборку поиска почти не попали; выводы о желаниях пользователей опираются на Reddit и Hacker News.</li>
+  <li><b>Упоминаний Moonbow в сети.</b> Не искал: название проекта в сторонние поисковые сервисы не отправлял.</li>
+</ul>
+
+<h2 id="sources">Источники</h2>
+<p><small>Moonbow: <code>src/core/SettingsSchema.cpp</code>, <code>src/app/Actions.cpp</code>, <code>src/Player.cpp</code>, <code>src/app/player/*</code>, <code>STATUS.md</code>, <code>qa/round3</code>, <code>site/src/data/measurements</code>, GitHub API репозитория. Размеры на диске, подписи и число языков MPC-HC, MPC-BE и VLC измерены на этом ПК.</small></p>
+<ul class="src">
+<li><a href="http://www.videolan.org/vlc/releases/3.0.24.html">VLC 3.0.24, заметки о выпуске</a></li>
+<li><a href="https://nightlies.videolan.org/">VLC 4.0, ночные сборки</a></li>
+<li><a href="https://mailman.videolan.org/pipermail/vlc-commits/2026-May/073117.html">VLC: удаление youtube.lua, май 2026</a></li>
+<li><a href="https://trac.videolan.org/vlc/ticket/1251">VLC: запрос превью на полосе перемотки</a></li>
+<li><a href="https://trac.videolan.org/vlc/ticket/549">VLC: запрос gapless</a></li>
+<li><a href="https://techcrunch.com/2025/01/09/vlc-tops-6-billion-downloads-previews-ai-generated-subtitles/">TechCrunch: VLC, 6 млрд загрузок и ИИ-субтитры</a></li>
+<li><a href="https://github.com/mpv-player/mpv/releases/tag/v0.42.0">mpv 0.42.0</a></li>
+<li><a href="https://github.com/mpv-player/mpv/releases/tag/v0.41.0">mpv 0.41.0</a></li>
+<li><a href="https://carlosfelic.io/misc/mpv-hdr-guide-2026">mpv: HDR и Dolby Vision, разбор 2026</a></li>
+<li><a href="https://github.com/mpvnet-player/mpv.net">mpv.net</a></li>
+<li><a href="https://github.com/mpc-qt/mpc-qt">MPC-QT</a></li>
+<li><a href="https://github.com/tsl0922/ImPlay">ImPlay</a></li>
+<li><a href="https://github.com/clsid2/mpc-hc/releases">MPC-HC (clsid2), выпуски</a></li>
+<li><a href="https://github.com/clsid2/mpc-hc/issues/3064">MPC-HC: ARM64 не будет</a></li>
+<li><a href="https://github.com/Aleksoid1978/MPC-BE/releases">MPC-BE, выпуски</a></li>
+<li><a href="https://github.com/Aleksoid1978/VideoRenderer/blob/master/history.txt">MPC Video Renderer, история</a></li>
+<li><a href="https://t1.daumcdn.net/potplayer/PotPlayer/v4/Update2/UpdateEng.html">PotPlayer, история обновлений</a></li>
+<li><a href="https://www.xda-developers.com/my-favorite-media-player-creates-and-translates-subtitles-potplayer">XDA: PotPlayer создаёт и переводит субтитры</a></li>
+<li><a href="https://potplayer.multimediaplayer.net/tutorials/potplayer-skip-playback/">PotPlayer: пропуск заставки и титров</a></li>
+<li><a href="https://www.reddit.com/r/potplayer/comments/1rztuuf/is_potplayer_still_the_goto_recommendation_in">Reddit: доверие к PotPlayer</a></li>
+<li><a href="https://github.com/huynhsontung/Screenbox">Screenbox</a></li>
+<li><a href="https://www.makeuseof.com/replace-windows-media-player-with-screenbox">MakeUseOf: Screenbox вместо Media Player</a></li>
+<li><a href="https://www.windowslatest.com/2026/06/16/microsoft-reveals-windows-11s-media-player-isnt-dead-but-legacy-still-opens-videos-instantly/">Windows Latest: Media Player, память и кодеки</a></li>
+<li><a href="https://support.microsoft.com/en-us/windows/codecs-in-media-player-d5c2cdcd-83a2-4805-abb0-c6888138e456">Microsoft: кодеки в Media Player</a></li>
+<li><a href="https://github.com/ModernFlyouts-Community/ModernFlyouts/blob/main/docs/GSMTC-Support-And-Popular-Apps.md">Поддержка SMTC в плеерах, сводная таблица</a></li>
+<li><a href="https://www.foobar2000.org/changelog">foobar2000, журнал изменений</a></li>
+<li><a href="https://aimp.ru/?do=features&os=desktop">AIMP, возможности</a></li>
+<li><a href="https://getmusicbee.com/help/release-note/">MusicBee, заметки о выпусках</a></li>
+<li><a href="https://github.com/digimezzo/dopamine/releases">Dopamine 3, выпуски</a></li>
+<li><a href="https://github.com/harmonoid/harmonoid/blob/master/README.md">Harmonoid</a></li>
+<li><a href="https://www.plex.tv/en-gb/blog/important-2025-plex-updates">Plex: цены и удалённый просмотр, 2025</a></li>
+<li><a href="https://jellyfin.org/posts">Jellyfin, блог</a></li>
+<li><a href="https://blog.stremio.com/stremio-tech-update-90-stremio-desktop-and-stremio-web-update/">Stremio, обновление</a></li>
+<li><a href="https://github.com/umlx5h/LLPlayer/releases/tag/v0.3.0">LLPlayer 0.3.0</a></li>
+<li><a href="https://github.com/ripose-jp/Memento">Memento</a></li>
+<li><a href="https://github.com/klaynation/kuraplay">KuraPlay</a></li>
+<li><a href="https://www.reddit.com/r/Windows11/comments/1kygk8w/media_player_in_2025/">Reddit r/Windows11: Media Player in 2025?</a></li>
+<li><a href="https://www.reddit.com/r/software/comments/1mggky8/best_media_player_for_windows_1011">Reddit r/software: лучший плеер для Windows</a></li>
+<li><a href="https://www.reddit.com/r/VLC/comments/1rv1cvc/this_is_the_monthly_seekbarthumbnail_preview/">Reddit r/VLC: «ежемесячный» запрос превью</a></li>
+<li><a href="https://news.ycombinator.com/item?id=41277014">Hacker News: обсуждение mpv</a></li>
+<li><a href="https://github.com/mpv-player/mpv/discussions/16600">mpv: слишком много сборок для Windows</a></li>
+<li><a href="https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options">Microsoft: варианты подписи кода</a></li>
+<li><a href="https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation">Microsoft: репутация SmartScreen</a></li>
+<li><a href="https://signpath.org/terms">SignPath Foundation: условия для открытых проектов</a></li>
+<li><a href="https://www.reddit.com/r/Windows11/comments/1pz8qww/windows_code_signing_is_broken_for_indie/">Reddit: подпись кода для независимых разработчиков</a></li>
+</ul>
+
+</main>
+</body>
+</html>
