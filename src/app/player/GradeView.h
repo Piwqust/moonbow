@@ -14,4 +14,10 @@ namespace app {
 
 ui::Widget* AddGradeView(ui::Widget* parent);
 
+// The grade's undo history (Ctrl+Z, Ctrl+Y), kept while the app runs: a step for each gesture.
+// Checkpoint before a change remembers the grade as it is; undo and redo say false with nothing to do.
+void GradeCheckpoint();
+bool GradeUndo();
+bool GradeRedo();
+
 }  // namespace app

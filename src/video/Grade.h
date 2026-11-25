@@ -72,6 +72,13 @@ struct Prepared {
 Prepared Prepare(const Grade& g);
 void Apply(const Prepared& p, float rgb[3]);
 
+// White balance from a picked point, as a grading suite's picker on the gain wheel: the gain that
+// makes the point neutral (R = G = B) at the luma it has after the grade. `picked` is R'G'B' there,
+// on the graded picture (`graded`) or before the grade. The colour part keeps no luma of its own (the
+// wheel's point shows only the tint): that luma goes to the master. False for a point too dark or
+// clipped to tell its colour.
+bool BalanceGain(const Grade& g, const float picked[3], bool graded, Wheel* out);
+
 // "r,g,b,y" <-> Wheel; "x,y;x,y;..." <-> Curve (empty for the two ends on the diagonal). Bad text
 // gives the neutral value.
 std::string FormatWheel(const Wheel& w);

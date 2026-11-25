@@ -10,7 +10,8 @@
 //   - the Colorist submenu of the player's right-click menu, and the video's colour facts (matrix,
 //     range, transfer) the scopes and the views need.
 //   - the grade's before / after: the picture as it was left of a line you drag on the video, graded on
-//     the right (the grade itself: app/player/GradeView).
+//     the right (the grade itself: app/player/GradeView);
+//   - the grade's white balance: a click on something grey or white in the picture sets the gain wheel.
 // The view, the guides, the picker and before / after last until the app closes: a new start shows
 // the plain picture (with the grade, which is a setting).
 
@@ -55,6 +56,10 @@ public:
     void SetGuides(bool on);
     bool Picker() const { return picker_; }
     void SetPicker(bool on);
+    // White balance for the grade: while on, the picker's next click on the picture sets the gain
+    // wheel so that spot comes out grey (grade::BalanceGain), and the mode ends.
+    bool BalancePick() const { return balance_; }
+    void SetBalancePick(bool on);
     // Before / after: the line at a share of the picture's width; off: graded everywhere.
     bool Compare() const { return compare_; }
     void SetCompare(bool on);
@@ -100,10 +105,12 @@ private:
     void Start();  // observes mpv once the tools are on
     void ApplyView();  // the view's and the grade's shaders and their options, to mpv
     void RefreshSample();
+    void Balance();  // the white balance click
     void OnEnabled();
 
     ColoristView view_ = ColoristView::None;
     bool guides_ = false, picker_ = false, compare_ = false;
+    bool balance_ = false, pickerBefore_ = false;  // pickerBefore_: the picker was on when the balance pick began
     float split_ = 0.5f;
     bool started_ = false;
     VideoColor video_;

@@ -9,6 +9,7 @@
 #include "app/settings/SettingsUi.h"
 #include "app/Shell.h"
 #include "app/player/Colorist.h"
+#include "app/player/GradeView.h"
 #include "app/player/ControlBar.h"
 #include "app/player/DetachedWindows.h"
 #include "app/player/Episodes.h"
@@ -115,6 +116,8 @@ const std::vector<ActionInfo>& Table() {
         {Action::ColoristGrade, "colorist.grade", L"Color grading", L"Colorist", {{'A', kCtrlShift}}},
         {Action::ColoristGradeBypass, "colorist.grade_bypass", L"Apply the grade", L"Colorist", {{'D', kShift}}},
         {Action::ColoristCompare, "colorist.compare", L"Before / after", L"Colorist", {{'D', kCtrlShift}}},
+        {Action::ColoristGradeUndo, "colorist.grade_undo", L"Undo in the grade", L"Colorist", {{'Z', kCtrl}}},
+        {Action::ColoristGradeRedo, "colorist.grade_redo", L"Redo in the grade", L"Colorist", {{'Y', kCtrl}}},
         {Action::Quit, "app.quit", L"Quit", L"App", {{'Q', kCtrl}}},
         {Action::JumpTo0, "playback.jump_0", L"Jump to 0%", L"Jump to position", {}},
         {Action::JumpTo10, "playback.jump_10", L"Jump to 10%", L"Jump to position", {}},
@@ -524,6 +527,8 @@ bool Enabled(Action a) {
         case Action::JumpTo80: case Action::JumpTo90: return s.fileLoaded && s.seekable && s.duration > 0;
         case Action::ColoristScopes:
         case Action::ColoristGrade:
+        case Action::ColoristGradeUndo:
+        case Action::ColoristGradeRedo:
         case Action::ColoristGradeBypass: return Colorist::Get().Enabled();
         case Action::ColoristCompare: return Colorist::Get().HasPicture();
         case Action::ColoristViewOff: return Colorist::Get().Enabled() && Colorist::Get().View() != ColoristView::None;
@@ -846,6 +851,12 @@ void Run(Action a) {
             }
             break;
         case Action::ColoristCompare: Colorist::Get().SetCompare(!Colorist::Get().Compare()); break;
+        case Action::ColoristGradeUndo:
+            if (Colorist::Get().Enabled() && !GradeUndo()) Toast(Tr(L"Nothing to undo"), "colorist");
+            break;
+        case Action::ColoristGradeRedo:
+            if (Colorist::Get().Enabled() && !GradeRedo()) Toast(Tr(L"Nothing to redo"), "colorist");
+            break;
         case Action::ColoristViewOff: Colorist::Get().SetView(ColoristView::None); break;
         case Action::ColoristFalseColor: Colorist::Get().ToggleView(ColoristView::FalseColor); break;
         case Action::ColoristZebras: Colorist::Get().ToggleView(ColoristView::Zebra); break;

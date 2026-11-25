@@ -37,8 +37,8 @@ enum class Action : int {
     // Settings > Colorist (colorist.enabled): the scopes window, the views over the picture, the
     // frame guides and the colour picker (app/player/Colorist.h).
     ColoristScopes, ColoristViewOff, ColoristFalseColor, ColoristZebras, ColoristClipping, ColoristGuides, ColoristPicker,
-    // The Color grading window, the grade on or off (bypass), before / after.
-    ColoristGrade, ColoristGradeBypass, ColoristCompare,
+    // The Color grading window, the grade on or off (bypass), before / after, its undo history.
+    ColoristGrade, ColoristGradeBypass, ColoristCompare, ColoristGradeUndo, ColoristGradeRedo,
     Count,
 };
 

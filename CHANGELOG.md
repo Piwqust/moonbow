@@ -47,6 +47,11 @@ The day-by-day development journal (in Russian) is in [`changelog/`](changelog/R
 - **Before / after** (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd>): the picture as it was on the left of a line you
   drag across the video. <kbd>Shift</kbd>+<kbd>D</kbd> turns the grade off and on. The grade applies to every video
   until you reset it; a small note over the video says it is on while the controls show.
+- **White balance** in the grading window: press it, then click something in the video that should be grey or white.
+  The gain wheel takes the tint away and the spot keeps its brightness, whatever the rest of the grade does.
+- **Undo and redo** in the grade (<kbd>Ctrl</kbd>+<kbd>Z</kbd>, <kbd>Ctrl</kbd>+<kbd>Y</kbd>, also in the window's
+  right-click menu): one step for each drag, reset, LUT or white balance.
+- The video scopes take about half the processor time they did during playback.
 
 ### A simpler interface
 - **Settings** have one switch for how much they show: **Basic / All** in the header. The "Show all settings" link

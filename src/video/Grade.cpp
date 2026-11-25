@@ -150,6 +150,105 @@ void Apply(const Prepared& p, float rgb[3]) {
     }
 }
 
+namespace {
+
+// Newton steps for x in lo..hi with f(x) = target, the Jacobian by differences.
+template <class F>
+void Solve3(F f, const float target[3], float x[3], float lo, float hi) {
+    auto miss = [&](const float at[3], float y[3]) {
+        f(at, y);
+        return std::fabs(target[0] - y[0]) + std::fabs(target[1] - y[1]) + std::fabs(target[2] - y[2]);
+    };
+    float y[3];
+    float err = miss(x, y);
+    for (int it = 0; it < 40 && err > 1e-6f; ++it) {
+        float j[3][3];  // j[row][col] = d y[row] / d x[col]
+        for (int c = 0; c < 3; ++c) {
+            float x2[3] = {x[0], x[1], x[2]}, y2[3];
+            const float h = x[c] + 1e-3f <= hi ? 1e-3f : -1e-3f;
+            x2[c] += h;
+            f(x2, y2);
+            for (int r = 0; r < 3; ++r) j[r][c] = (y2[r] - y[r]) / h;
+        }
+        const float det = j[0][0] * (j[1][1] * j[2][2] - j[1][2] * j[2][1]) - j[0][1] * (j[1][0] * j[2][2] - j[1][2] * j[2][0]) +
+                          j[0][2] * (j[1][0] * j[2][1] - j[1][1] * j[2][0]);
+        if (std::fabs(det) < 1e-9f) return;
+        float d[3];
+        for (int c = 0; c < 3; ++c) {  // Cramer: column c replaced by the error
+            float m[3][3];
+            for (int r = 0; r < 3; ++r)
+                for (int k = 0; k < 3; ++k) m[r][k] = k == c ? target[r] - y[r] : j[r][k];
+            d[c] = (m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) +
+                    m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0])) /
+                   det;
+        }
+        // Shorter steps until the miss shrinks: a full one can land where the grade clips and nothing moves.
+        float x2[3], y2[3], err2 = err;
+        for (float k = 1; err2 >= err; k /= 2) {
+            if (k < 1e-3f) return;
+            for (int c = 0; c < 3; ++c) x2[c] = std::clamp(x[c] + k * d[c], lo, hi);
+            err2 = miss(x2, y2);
+        }
+        for (int c = 0; c < 3; ++c) x[c] = x2[c], y[c] = y2[c];
+        err = err2;
+    }
+}
+
+}  // namespace
+
+bool BalanceGain(const Grade& g, const float picked[3], bool graded, Wheel* out) {
+    const float kg = 1 - g.kr - g.kb;
+    auto luma = [&](const float c[3]) { return g.kr * c[0] + kg * c[1] + g.kb * c[2]; };
+    if (luma(picked) < 0.02f || std::max({picked[0], picked[1], picked[2]}) > 0.995f) return false;
+    const Prepared p = Prepare(g);
+    // The picture before the grade under the point.
+    float src[3] = {picked[0], picked[1], picked[2]};
+    float now[3] = {src[0], src[1], src[2]};
+    Apply(p, now);
+    if (graded) {
+        auto apply = [&p](const float x[3], float y[3]) { y[0] = x[0], y[1] = x[1], y[2] = x[2], Apply(p, y); };
+        // Newton from the nearest point of a coarse grid that the grade does not clip: on a clipped
+        // channel nothing moves, and the picked colour itself can start there.
+        float best = 1e9f;
+        for (int i = 0; i < 9 * 9 * 9; ++i) {
+            const float x[3] = {(i % 9) / 8.0f, (i / 9 % 9) / 8.0f, (i / 81) / 8.0f};
+            float y[3];
+            apply(x, y);
+            if (std::min({y[0], y[1], y[2]}) <= 0 || std::max({y[0], y[1], y[2]}) >= 1) continue;
+            const float d = std::fabs(y[0] - picked[0]) + std::fabs(y[1] - picked[1]) + std::fabs(y[2] - picked[2]);
+            if (d < best) best = d, src[0] = x[0], src[1] = x[1], src[2] = x[2];
+        }
+        Solve3(apply, picked, src, 0, 1);
+        apply(src, now);
+        // No colour the grade turns into this one (a stale frame of another grade).
+        if (std::fabs(now[0] - picked[0]) + std::fabs(now[1] - picked[1]) + std::fabs(now[2] - picked[2]) > 0.02f) return false;
+    }
+    const float t = luma(now), target[3] = {t, t, t};
+    // The gain of each channel (1 + gain) that lands the point on grey at that luma.
+    float m[3] = {1 + g.gain.R(), 1 + g.gain.G(), 1 + g.gain.B()};
+    Grade trial = g;
+    Solve3(
+        [&](const float x[3], float y[3]) {
+            trial.gain = {x[0] - 1, x[1] - 1, x[2] - 1, 0};
+            Prepared q = Prepare(trial);
+            y[0] = src[0], y[1] = src[1], y[2] = src[2];
+            Apply(q, y);
+        },
+        target, m, 0.05f, 8.0f);
+    trial.gain = {m[0] - 1, m[1] - 1, m[2] - 1, 0};
+    float check[3] = {src[0], src[1], src[2]};
+    Apply(Prepare(trial), check);
+    if (std::fabs(check[0] - check[1]) > 0.01f || std::fabs(check[2] - check[1]) > 0.01f) return false;
+    // The colour part's luma (BT.709, as the wheels draw it) moved into the master.
+    Wheel w;
+    w.y = g.gain.y;
+    w.r = m[0] - 1 - w.y, w.g = m[1] - 1 - w.y, w.b = m[2] - 1 - w.y;
+    const float l = 0.2126f * w.r + 0.7152f * w.g + 0.0722f * w.b;
+    w.r -= l, w.g -= l, w.b -= l, w.y += l;
+    *out = w;
+    return true;
+}
+
 std::string FormatWheel(const Wheel& w) {
     return Num(w.r) + "," + Num(w.g) + "," + Num(w.b) + "," + Num(w.y);
 }

@@ -67,18 +67,28 @@ Color HueColor(float cb, float cr) {
     return {(r - lo) / span * 0.85f + 0.1f, (g - lo) / span * 0.85f + 0.1f, (b - lo) / span * 0.85f + 0.1f, 1};
 }
 
-// A drag in the grade remembers where it began, so a lost capture (Alt+Tab) puts it back.
+// A drag in the grade remembers where it began, so a lost capture (Alt+Tab) puts it back; its start
+// is a step of the undo history.
 struct DragStart {
     std::string key;
-    std::string value;
+    json::Value value;
     void Take(const char* k) {
+        GradeCheckpoint();
         key = k;
-        value = Settings().GetString(k);
+        value = Settings().Get(k);
     }
     void Restore() const {
-        if (!key.empty()) Settings().SetString(key, value);
+        if (!key.empty()) Settings().Set(key, value);
     }
 };
+
+// A turn of the mouse wheel is one step of the history, not one for each notch.
+void WheelCheckpoint() {
+    static ULONGLONG last = 0;
+    const ULONGLONG now = GetTickCount64();
+    if (now - last > 600) GradeCheckpoint();
+    last = now;
+}
 
 void Write(const char* key, const grade::Wheel& w) {
     if (w.Neutral()) Settings().Reset(key);
@@ -159,11 +169,11 @@ public:
     bool OnMouseDown(const MouseEvent& e) override {
         if (e.button != MouseButton::Left) return false;
         Layout();
+        start_.Take(key_);
         if (reset_.Inset(-4).Contains(e.x, e.y)) {
             Settings().Reset(key_);
             return true;
         }
-        start_.Take(key_);
         lastX_ = e.x, lastY_ = e.y;
         const float dx = e.x - disc_.Cx(), dy = e.y - disc_.Cy();
         if (std::sqrt(dx * dx + dy * dy) <= disc_.w / 2) drag_ = Drag::Puck;
@@ -210,6 +220,7 @@ public:
     }
 
     bool OnWheel(const WheelEvent& e) override {
+        WheelCheckpoint();
         grade::Wheel w = grade::ParseWheel(Settings().GetString(key_));
         w.y = std::clamp(w.y + e.delta * masterPer100_ * (e.mods.shift ? 0.01f : 0.05f), -2.0f, 2.0f);
         Write(key_, w);
@@ -330,6 +341,7 @@ public:
         return true;
     }
     bool OnWheel(const WheelEvent& e) override {
+        WheelCheckpoint();
         Change(e.delta * def_.perDip * (e.mods.shift ? 2 : 10));
         return true;
     }
@@ -419,6 +431,7 @@ public:
                 Invalidate();
                 return true;
             }
+        GradeCheckpoint();
         if (reset_.Inset(-4).Contains(e.x, e.y)) {
             Settings().Reset(kCurveKeys[channel_]);
             return true;
@@ -586,8 +599,13 @@ public:
         compare_->tooltip = WithKey(Tr(L"The picture as it was on the left, graded on the right; drag the line on the video"),
                                     Action::ColoristCompare);
         compare_->onClick = [] { Run(Action::ColoristCompare); };
+        balance_ = bar->Add<Button>(Tr(L"White balance"), ButtonKind::Outline);
+        balance_->tooltip = Tr(L"Then click something on the video that should be grey or white: the gain wheel takes its tint away");
+        balance_->onClick = [] { Colorist::Get().SetBalancePick(!Colorist::Get().BalancePick()); };
         auto* reset = bar->Add<Button>(Tr(L"Reset all"), ButtonKind::Ghost, "refresh");
+        reset->tooltip = Tr(L"Every wheel, value and curve back to neutral");
         reset->onClick = [] {
+            GradeCheckpoint();
             for (const char* k : kGradeKeys) Settings().Reset(k);
         };
         bar->Add<Spacer>();
@@ -596,10 +614,15 @@ public:
         choose->tooltip = Tr(L"A .cube LUT applied before the grade (camera log to Rec.709 and the like)");
         choose->onClick = [this] {
             const std::wstring path = PickCube(GetHost() ? GetHost()->Hwnd() : nullptr, false, {});
-            if (!path.empty()) Settings().SetWString("colorist.lut", path);
+            if (path.empty()) return;
+            GradeCheckpoint();
+            Settings().SetWString("colorist.lut", path);
         };
         clearLut_ = bar->Add<IconButton>("close", Tr(L"No LUT"), 32, 18);
-        clearLut_->onClick = [] { Settings().Reset("colorist.lut"); };
+        clearLut_->onClick = [] {
+            GradeCheckpoint();
+            Settings().Reset("colorist.lut");
+        };
         auto* save = bar->Add<Button>(Tr(L"Save as LUT…"), ButtonKind::Secondary, "save");
         save->tooltip = Tr(L"The grade as a 33-point .cube LUT, for an editor, a camera monitor or another player");
         save->onClick = [this] { SaveLut(); };
@@ -649,6 +672,12 @@ public:
         Sync();
         onContextMenu = [this](const MouseEvent& e) {
             std::vector<MenuItem> items;
+            for (Action a : {Action::ColoristGradeUndo, Action::ColoristGradeRedo}) {
+                MenuItem m{Tr(Info(a).label), ShortcutText(a)};
+                m.action = [a] { Run(a); };
+                items.push_back(std::move(m));
+            }
+            items.push_back(MenuItem::Separator());
             AppendPanelWindowMenu(GetHost(), items);
             if (!items.empty()) ShowContextMenu(GetHost(), {e.x, e.y}, std::move(items));
         };
@@ -677,6 +706,7 @@ private:
         if (lut_->Text() != name) lut_->SetText(name);
         clearLut_->visible = !lut.empty();
         compare_->kind = Colorist::Get().Compare() ? ButtonKind::Primary : ButtonKind::Outline;
+        balance_->kind = Colorist::Get().BalancePick() ? ButtonKind::Primary : ButtonKind::Outline;
         InvalidateLayout();
         Invalidate();
     }
@@ -701,6 +731,7 @@ private:
 
     Toggle* on_ = nullptr;
     Button* compare_ = nullptr;
+    Button* balance_ = nullptr;
     Label* lut_ = nullptr;
     IconButton* clearLut_ = nullptr;
     Widget* curves_ = nullptr;
@@ -708,7 +739,61 @@ private:
     ScopedConnection coloristConn_;
 };
 
+// --- the undo history -----------------------------------------------------------------------------
+
+// Everything a step puts back: the grade's values and the input LUT.
+using Snapshot = std::vector<json::Value>;
+
+Snapshot TakeSnapshot() {
+    Snapshot s;
+    for (const char* k : kGradeKeys) s.push_back(Settings().Get(k));
+    s.push_back(Settings().Get("colorist.lut"));
+    return s;
+}
+
+void PutSnapshot(const Snapshot& s) {
+    size_t i = 0;
+    for (const char* k : kGradeKeys) Settings().Set(k, s[i++]);
+    Settings().Set("colorist.lut", s[i]);
+}
+
+std::vector<Snapshot> g_undo, g_redo;
+Snapshot g_redoFrom;  // the grade as the last undo left it: redo continues only from there
+
 }  // namespace
+
+void GradeCheckpoint() {
+    Snapshot now = TakeSnapshot();
+    if (!g_undo.empty() && g_undo.back() == now) return;
+    if (g_undo.size() >= 200) g_undo.erase(g_undo.begin());
+    g_undo.push_back(std::move(now));
+}
+
+bool GradeUndo() {
+    const Snapshot now = TakeSnapshot();
+    // A press that changed nothing left a step equal to the grade as it is.
+    while (!g_undo.empty() && g_undo.back() == now) g_undo.pop_back();
+    if (g_undo.empty()) return false;
+    if (now != g_redoFrom) g_redo.clear();
+    g_redo.push_back(now);
+    PutSnapshot(g_undo.back());
+    g_undo.pop_back();
+    g_redoFrom = TakeSnapshot();
+    return true;
+}
+
+bool GradeRedo() {
+    const Snapshot now = TakeSnapshot();
+    if (g_redo.empty() || now != g_redoFrom) {
+        g_redo.clear();
+        return false;
+    }
+    g_undo.push_back(now);
+    PutSnapshot(g_redo.back());
+    g_redo.pop_back();
+    g_redoFrom = TakeSnapshot();
+    return true;
+}
 
 Widget* AddGradeView(Widget* parent) {
     return parent->Add<GradeView>();

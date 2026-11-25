@@ -4707,6 +4707,42 @@ void TestGradeMath() {
     CHECK(Graded(g, 1, 1, 1)[0] == 1);
 }
 
+// White balance from a picked point: the point comes out grey at the luma it had, whatever the rest
+// of the grade does, picked before the grade or after it.
+void TestGradeBalance() {
+    grade::Grade plain;
+    grade::Grade heavy;
+    heavy.lift = {0.01f, 0, -0.01f, 0.03f};
+    heavy.gamma = {0, 0, 0, 0.1f};
+    heavy.gain = {0.05f, 0, -0.05f, 0.1f};
+    heavy.contrast = 1.3f;
+    heavy.saturation = 1.4f;
+    heavy.hue = 12;
+    heavy.temperature = 20;
+    heavy.curves[grade::kCurveR] = {{0, 0}, {0.5f, 0.56f}, {1, 1}};
+    const float src[3] = {0.62f, 0.55f, 0.43f};  // a warm grey card
+    for (const grade::Grade& g : {plain, heavy})
+        for (bool graded : {false, true}) {
+            const auto seen = Graded(g, src[0], src[1], src[2]);
+            const float picked[3] = {graded ? seen[0] : src[0], graded ? seen[1] : src[1], graded ? seen[2] : src[2]};
+            grade::Grade fixed = g;
+            CHECK(grade::BalanceGain(g, picked, graded, &fixed.gain));
+            const auto out = Graded(fixed, src[0], src[1], src[2]);
+            CHECK_MSG(Near(out[0], out[1], 0.004) && Near(out[2], out[1], 0.004), "not grey: %.4f %.4f %.4f", out[0], out[1], out[2]);
+            const float kg = 1 - g.kr - g.kb;
+            CHECK(Near(out[1], g.kr * seen[0] + kg * seen[1] + g.kb * seen[2], 0.004));
+            // The wheel's colour part carries no luma: the point shows only the tint.
+            CHECK(Near(0.2126f * fixed.gain.r + 0.7152f * fixed.gain.g + 0.0722f * fixed.gain.b, 0, 1e-4));
+        }
+    // The card was warm: the gain takes red down and blue up.
+    grade::Wheel w;
+    CHECK(grade::BalanceGain(plain, src, false, &w) && w.R() < w.G() && w.G() < w.B());
+    // A grey point asks for nothing; black and a clipped point say nothing about the light.
+    const float grey[3] = {0.5f, 0.5f, 0.5f}, black[3] = {0.01f, 0.01f, 0.01f}, burnt[3] = {1, 0.9f, 0.7f};
+    CHECK(grade::BalanceGain(plain, grey, false, &w) && Near(w.r, 0, 1e-4) && Near(w.b, 0, 1e-4) && Near(w.y, 0, 1e-4));
+    CHECK(!grade::BalanceGain(plain, black, false, &w) && !grade::BalanceGain(plain, burnt, false, &w));
+}
+
 void TestGradeCurves() {
     // No points, two points on the diagonal: no change.
     CHECK(grade::CurveIsIdentity({}));
@@ -4918,6 +4954,7 @@ const TestCase kTests[] = {
     {"scopes_analyze", TestScopesAnalyze},
     {"colorist_shaders", TestColoristShaders},
     {"grade_math", TestGradeMath},
+    {"grade_balance", TestGradeBalance},
     {"grade_curves", TestGradeCurves},
     {"grade_shader", TestGradeShader},
     {"grade_cube", TestGradeCube},

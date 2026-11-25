@@ -6,10 +6,12 @@
 #include "app/I18n.h"
 #include "app/MainWindow.h"
 #include "app/player/DetachedWindows.h"
+#include "app/player/GradeView.h"
 #include "app/player/VideoFeed.h"
 #include "core/Config.h"
 #include "core/Log.h"
 #include "core/SettingsSchema.h"
+#include "video/Grade.h"
 
 #include <algorithm>
 #include <cmath>
@@ -148,6 +150,7 @@ void Colorist::OnEnabled() {
     view_ = ColoristView::None;
     guides_ = false;
     compare_ = false;
+    balance_ = false;
     settings::SetGradeSplit(0);
     if (picker_) {
         picker_ = false;
@@ -319,9 +322,54 @@ void Colorist::SetPicker(bool on) {
     if (picker_ == on) return;
     picker_ = on;
     VideoFeed::Get().SetPicker(on);
-    if (!on) sample_ = {};
+    if (!on) sample_ = {}, balance_ = false;
     changed.Emit();
     if (MainWindow* w = TheApp().main()) w->RequestRender();
+}
+
+void Colorist::SetBalancePick(bool on) {
+    if (!HasPicture()) on = false;
+    if (balance_ == on) return;
+    balance_ = on;
+    if (on) {
+        pickerBefore_ = picker_;
+        SetPicker(true);
+        if (MainWindow* w = TheApp().main()) ShowToast(w, Tr(L"Click something that should be grey or white"), "colorist", 4000);
+    } else if (!pickerBefore_) {
+        SetPicker(false);
+    }
+    changed.Emit();
+}
+
+void Colorist::Balance() {
+    MainWindow* win = TheApp().main();
+    // A wider spot than the readout's: grain has a colour of its own.
+    const int size = std::atoi(Cfg().GetString("colorist.pickerSize").c_str());
+    scopes::Rgb c;
+    if (!sample_.valid || !VideoFeed::Get().Sample(sample_.fx, sample_.fy, std::max(4, size / 2), &c)) return;
+    const grade::Grade g = settings::GradeOf(Cfg());
+    // The feed reads the graded picture, except: the grade off or doing nothing (vo=gpu runs no
+    // shaders), a view on (the feed reads the decoded frame), the "before" side of the compare line.
+    // shortcut: under a view the decoded frame is also before the input LUT, so with a LUT the balance
+    // is approximate there; read the frame after the LUT if that matters.
+    const bool graded = Cfg().GetBool("colorist.gradeOn") && !g.Neutral() && Cfg().GetString("performance.vo") != "gpu" &&
+                        view_ == ColoristView::None && !(compare_ && sample_.fx < split_);
+    const float picked[3] = {c.r, c.g, c.b};
+    grade::Wheel gain;
+    if (!grade::BalanceGain(g, picked, graded, &gain)) {
+        // The mode stays: another spot may do.
+        if (win) ShowToast(win, Tr(L"Too dark or too bright to tell its colour: try another spot"), "colorist", 3000);
+        return;
+    }
+    GradeCheckpoint();
+    if (gain.Neutral()) Cfg().Reset("colorist.gradeGain");
+    else Cfg().SetString("colorist.gradeGain", grade::FormatWheel(gain));
+    if (!Cfg().GetBool("colorist.gradeOn")) Cfg().SetBool("colorist.gradeOn", true);
+    SetBalancePick(false);
+    const std::wstring key = ShortcutText(Action::ColoristGradeUndo);
+    if (win)
+        ShowToast(win, std::wstring(Tr(L"White balance set")) + (key.empty() ? std::wstring() : std::wstring(L" · ") + Tr(L"undo:") + L" " + key), "colorist",
+                  3000);
 }
 
 void Colorist::SetCompare(bool on) {
@@ -405,6 +453,10 @@ void Colorist::RefreshSample() {
 
 bool Colorist::PickerClick() {
     if (!picker_) return false;
+    if (balance_) {
+        Balance();
+        return true;
+    }
     if (!sample_.valid) return true;  // the click is the picker's, even off the picture
     const int units = VideoFeed::Get().Opt().units;
     const scopes::Ycc y = scopes::ToYcc(sample_.rgb.r, sample_.rgb.g, sample_.rgb.b, scopes::CoeffsOf(ScopeMatrix()));
