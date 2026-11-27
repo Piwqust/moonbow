@@ -115,6 +115,16 @@ MediaKind KindFromName(std::string_view name) {
 
 std::wstring NormalizePath(std::wstring_view path) {
     std::wstring out(path);
+    // A URL keeps its slashes (a drive letter's ':' is at 1, a scheme's further on). "https:\\host\a"
+    // is a URL an earlier version saved with its slashes turned: put back.
+    if (const size_t colon = out.find(L':');
+        colon != std::wstring::npos && colon > 1 &&
+        (out.compare(colon, 3, L"://") == 0 || out.compare(colon, 3, L":\\\\") == 0)) {
+        if (out[colon + 1] == L'\\')
+            for (wchar_t& c : out)
+                if (c == L'\\') c = L'/';
+        return out;
+    }
     for (wchar_t& c : out)
         if (c == L'/') c = L'\\';
     while (out.size() > 1 && out.back() == L'\\') {

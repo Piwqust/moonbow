@@ -38,7 +38,7 @@ bool History::Load() {
     if (!items) return true;
     for (const json::Value& v : items->AsArray()) {
         HistoryEntry e;
-        e.path = v.GetWString("path");
+        e.path = NormalizePath(v.GetWString("path"));  // also repairs URLs older versions broke
         if (e.path.empty()) continue;
         e.title = v.GetWString("title");
         e.kind = KindFromName(v.GetString("kind"));
