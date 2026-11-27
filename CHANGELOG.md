@@ -5,6 +5,17 @@ The day-by-day development journal (in Russian) is in [`changelog/`](changelog/R
 
 ## Unreleased
 
+### Torrent streaming
+- **Add a torrent and it plays.** Drop a `.torrent` file or a magnet link on the window, press
+  <kbd>Ctrl</kbd>+<kbd>V</kbd> on a library page, use **Add torrent** in the sidebar or the menu, or open one like any
+  file. Nothing of its content is saved to your drive: what plays is held in memory and goes when you stop watching.
+- A **Torrents** section lists what you added. A torrent with one video plays on a click; a season opens its list of
+  episodes, and any of them plays with the rest queued. **Continue Watching** and **History** resume where you stopped.
+- Subtitle files inside the torrent are loaded like files next to a video; separate audio tracks join the audio menu.
+- While it looks for peers or buffers, the player says so, with the number of peers and the speed.
+- **Settings → Network → Torrent streaming:** how much memory it uses (512 MB by default) and how fast it uploads
+  while you watch (2 MB/s by default). Like every torrent client, it shows your IP address to the other peers.
+
 ### Colorist tools
 - **Settings → Colorist** turns on tools for checking a picture the way a grading suite does. They are off until you
   turn them on; then a **Colorist** submenu appears in the video's right-click menu, and the keys below work.

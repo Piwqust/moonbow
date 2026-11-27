@@ -6,6 +6,7 @@
 #include "app/I18n.h"
 #include "app/MainWindow.h"
 #include "app/library/Pages.h"
+#include "torrent/TorrentSource.h"
 #include "ui/Host.h"
 
 #include <shlwapi.h>
@@ -67,47 +68,6 @@ const wchar_t* GroupTitle(const std::wstring& g) {
     if (g == L"podcasts") return L"Podcasts";
     return L"Saved Streams";
 }
-
-// One way in on the Network page (open a link, Radio, Podcasts): an icon, the name and what it
-// holds, as a card like the other library pages have (UX-12), not a bare text row.
-class HubCard : public Widget {
-public:
-    HubCard(const char* icon, std::wstring title, std::function<void()> action) : icon_(icon), title_(std::move(title)) {
-        interactive = true;
-        focusable = true;
-        cursor = IDC_HAND;
-        width = Length::Grow();
-        height = Length::Px(72);
-        // Posted: the action opens a dialog or replaces this page while the card handles its click.
-        onClick = [this, a = std::move(action)] {
-            if (Host* h = GetHost()) h->Post(a);
-        };
-    }
-    std::wstring text;  // the second line: a count or what it is for
-
-    void Paint(Painter& p) override {
-        const Palette& c = P();
-        const bool hot = IsHot();
-        p.Fill(rect, c.bgCard, kRadiusCard);
-        if (hot) p.Fill(rect, IsPressed() ? c.press : c.hover, kRadiusCard);
-        const Rect ic{rect.x + 16, rect.Cy() - 20, 40, 40};
-        p.Fill(ic, c.bgBase, kRadiusCard);
-        p.Icon(icon_, ic.Center(24, 24), hot ? c.textPrimary : c.textSecondary, c.accentMid);
-        const float tx = ic.Right() + 14, tw = std::max(0.0f, rect.Right() - 44 - tx);
-        p.Text(title_, {tx, rect.Cy() - 20, tw, 20}, TextStyle::BodyMedium, c.textPrimary);
-        p.Text(text, {tx, rect.Cy(), tw, 20}, TextStyle::Small, c.textTertiary);
-        p.Icon("chevron_right", {rect.Right() - 36, rect.Cy() - 10, 20, 20}, hot ? c.textPrimary : c.textTertiary);
-        PaintFocusRing(p, rect, kRadiusCard);
-        // A line cut in a narrow window shows whole on hover.
-        auto& t = gfx::Text::Get();
-        const bool cut = t.Measure(title_, TextStyle::BodyMedium).width > tw + 0.5f || t.Measure(text, TextStyle::Small).width > tw + 0.5f;
-        tooltip = cut ? title_ + L"\n" + text : std::wstring();
-    }
-
-private:
-    const char* icon_;
-    std::wstring title_;
-};
 
 class NetworkPage : public Page {
 public:
@@ -324,7 +284,7 @@ private:
             std::count_if(saved.begin(), saved.end(), [this](const SavedStream& s) { return Matches(s.title + L" " + s.url); });
         std::vector<const library::HistoryEntry*> recent;
         for (const library::HistoryEntry& h : TheApp().history().Entries())
-            if (IsUrl(h.path) && Matches(h.title + L" " + h.path)) recent.push_back(&h);
+            if (IsUrl(h.path) && !torrent::IsStreamUrl(h.path) && Matches(h.title + L" " + h.path)) recent.push_back(&h);
         // A single group's count would repeat the page header's (the cards aren't counted there).
         const bool both = radio_ && shown > 0 && !recent.empty();
         auto count = [&](size_t n) { return both || !radio_ ? CountItems(static_cast<long long>(n)) : std::wstring(); };
@@ -344,6 +304,38 @@ private:
 };
 
 }  // namespace
+
+HubCard::HubCard(const char* icon, std::wstring title, std::function<void()> action)
+    : icon_(icon), title_(std::move(title)) {
+    interactive = true;
+    focusable = true;
+    cursor = IDC_HAND;
+    width = Length::Grow();
+    height = Length::Px(72);
+    // Posted: the action opens a dialog or replaces this page while the card handles its click.
+    onClick = [this, a = std::move(action)] {
+        if (Host* h = GetHost()) h->Post(a);
+    };
+}
+
+void HubCard::Paint(Painter& p) {
+    const Palette& c = P();
+    const bool hot = IsHot();
+    p.Fill(rect, c.bgCard, kRadiusCard);
+    if (hot) p.Fill(rect, IsPressed() ? c.press : c.hover, kRadiusCard);
+    const Rect ic{rect.x + 16, rect.Cy() - 20, 40, 40};
+    p.Fill(ic, c.bgBase, kRadiusCard);
+    p.Icon(icon_, ic.Center(24, 24), hot ? c.textPrimary : c.textSecondary, c.accentMid);
+    const float tx = ic.Right() + 14, tw = std::max(0.0f, rect.Right() - 44 - tx);
+    p.Text(title_, {tx, rect.Cy() - 20, tw, 20}, TextStyle::BodyMedium, c.textPrimary);
+    p.Text(text, {tx, rect.Cy(), tw, 20}, TextStyle::Small, c.textTertiary);
+    p.Icon("chevron_right", {rect.Right() - 36, rect.Cy() - 10, 20, 20}, hot ? c.textPrimary : c.textTertiary);
+    PaintFocusRing(p, rect, kRadiusCard);
+    // A line cut in a narrow window shows whole on hover.
+    auto& t = gfx::Text::Get();
+    const bool cut = t.Measure(title_, TextStyle::BodyMedium).width > tw + 0.5f || t.Measure(text, TextStyle::Small).width > tw + 0.5f;
+    tooltip = cut ? title_ + L"\n" + text : std::wstring();
+}
 
 std::unique_ptr<LibraryView> MakeNetworkPage(const Route& route, bool compact) {
     return std::make_unique<NetworkPage>(route, compact);

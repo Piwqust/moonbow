@@ -22,7 +22,7 @@ enum class Action : int {
     Fullscreen, ExitFullscreen, HideUI, PictureInPicture, Snapshot, Record, ZoomIn, ZoomOut, ZoomReset,
     CycleAspect, Rotate, Deinterlace, ToggleStats,
     // Media & navigation
-    OpenFile, OpenFolder, OpenNetwork, OpenSubtitles, CloseMedia, GoHome, ToggleSidebar, TogglePlaylist,
+    OpenFile, OpenFolder, OpenNetwork, PasteLink, OpenSubtitles, CloseMedia, GoHome, ToggleSidebar, TogglePlaylist,
     Search, Back, Forward, AddBookmark, ToggleFavorite, ShowInfo, ShowInExplorer,
     // App
     Settings, KeyboardShortcuts, CustomizePlayer, Quit,

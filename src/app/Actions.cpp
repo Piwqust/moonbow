@@ -1,5 +1,7 @@
 #include "app/Actions.h"
 
+#include "app/Torrents.h"
+
 #include "Util.h"
 #include "app/App.h"
 #include "app/Dialogs.h"
@@ -89,6 +91,7 @@ const std::vector<ActionInfo>& Table() {
         {Action::OpenFile, "media.open_file", L"Open file", L"Media", {{'O', kCtrl}}},
         {Action::OpenFolder, "media.open_folder", L"Open folder", L"Media", {{'O', kCtrlShift}}},
         {Action::OpenNetwork, "media.open_network", L"Open network stream", L"Media", {{'N', kCtrl}}},
+        {Action::PasteLink, "media.paste_link", L"Open the link in the clipboard", L"Media", {{'V', kCtrl}}},
         {Action::OpenSubtitles, "media.open_subtitles", L"Add subtitle file", L"Media", {{'L', kCtrlShift}}},
         {Action::CloseMedia, "media.close", L"Close media", L"Media", {{'W', kCtrl}}},
         {Action::GoHome, "media.home", L"Library", L"Media", {{VK_HOME, kAlt}}},
@@ -786,6 +789,7 @@ void Run(Action a) {
         case Action::OpenFile: app.OpenFileDialog(); break;
         case Action::OpenFolder: app.OpenFolderDialog(); break;
         case Action::OpenNetwork: app.OpenUrl(L""); break;
+        case Action::PasteLink: torrents::PasteFromClipboard(); break;
         case Action::OpenSubtitles: ShowAddSubtitlesDialog(); break;
         case Action::CloseMedia: app.StopPlayback(); break;
         case Action::GoHome: app.ShowPlayer(false); app.Navigate(Route{Section::Home, {}}); break;

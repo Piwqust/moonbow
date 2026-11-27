@@ -6,3 +6,6 @@ third_party/_download/
 *.res
 .claude/
 dist/
+
+third_party/libtorrent/
+third_party/boost/

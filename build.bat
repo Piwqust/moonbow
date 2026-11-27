@@ -10,6 +10,10 @@ if not exist "%ROOT%third_party\mpv\include\mpv\client.h" (
     echo libmpv not found. Run: powershell -ExecutionPolicy Bypass -File tools\fetch-libmpv.ps1
     exit /b 1
 )
+if not exist "%ROOT%third_party\libtorrent\include\libtorrent\session.hpp" (
+    echo libtorrent not found. Run: powershell -ExecutionPolicy Bypass -File tools\fetch-libtorrent.ps1
+    exit /b 1
+)
 
 if not defined VCINSTALLDIR (
     set "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
@@ -20,6 +24,12 @@ if not defined VCINSTALLDIR (
     )
     call "!VSINSTALL!\VC\Auxiliary\Build\vcvars64.bat" >nul 2>&1 || exit /b 1
 )
+
+rem The torrent engine: libtorrent, compiled once per configuration (a few minutes the first time).
+set "LTLIB=%ROOT%third_party\libtorrent\lib\%CONFIG%\torrent.lib"
+if not exist "%LTLIB%" call "%ROOT%tools\build-libtorrent.bat" %CONFIG% || exit /b 1
+rem These change libtorrent's class layouts: tools\build-libtorrent.bat compiles it with the same.
+set "TORRENT=/DBOOST_ALL_NO_LIB /DBOOST_ASIO_ENABLE_CANCELIO /DBOOST_ASIO_NO_DEPRECATED /DTORRENT_DISABLE_LOGGING /external:I"%ROOT%third_party\libtorrent\include" /external:I"%ROOT%third_party\boost" /external:W0"
 
 set "OUT=%ROOT%build"
 if defined MOONBOW_OUT set "OUT=%MOONBOW_OUT%"
@@ -37,10 +47,10 @@ for /r "%ROOT%src" %%f in (*.cpp) do (
     if "!F:\src\thumbs\=!"=="!F!" echo "%%f">>"%RSP%"
 )
 
-set "CFLAGS=/nologo /std:c++20 /utf-8 /EHsc /W4 /permissive- /Zc:__cplusplus /MP /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN /DNOMINMAX /D_WIN32_WINNT=0x0A00 /I"%ROOT%src" /I"%ROOT%third_party\mpv\include""
+set "CFLAGS=/nologo /std:c++20 /utf-8 /EHsc /W4 /permissive- /Zc:__cplusplus /MP /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN /DNOMINMAX /D_WIN32_WINNT=0x0A00 /I"%ROOT%src" /I"%ROOT%third_party\mpv\include" %TORRENT%"
 set "LFLAGS=/SUBSYSTEM:WINDOWS /MANIFEST:NO /DYNAMICBASE /NXCOMPAT"
 rem Graphics, codecs, shell, network and UI Automation DLLs load on first use, not before wWinMain (faster first paint).
-set "LFLAGS=%LFLAGS% /DELAYLOAD:d3d11.dll /DELAYLOAD:d2d1.dll /DELAYLOAD:dwrite.dll /DELAYLOAD:dcomp.dll /DELAYLOAD:propsys.dll /DELAYLOAD:oleaut32.dll /DELAYLOAD:imm32.dll /DELAYLOAD:shlwapi.dll /DELAYLOAD:winhttp.dll /DELAYLOAD:crypt32.dll /DELAYLOAD:uiautomationcore.dll /DELAYLOAD:dbghelp.dll /DELAYLOAD:cabinet.dll /DELAYLOAD:version.dll /DELAYLOAD:bcrypt.dll"
+set "LFLAGS=%LFLAGS% /DELAYLOAD:d3d11.dll /DELAYLOAD:d2d1.dll /DELAYLOAD:dwrite.dll /DELAYLOAD:dcomp.dll /DELAYLOAD:propsys.dll /DELAYLOAD:oleaut32.dll /DELAYLOAD:imm32.dll /DELAYLOAD:shlwapi.dll /DELAYLOAD:winhttp.dll /DELAYLOAD:crypt32.dll /DELAYLOAD:uiautomationcore.dll /DELAYLOAD:dbghelp.dll /DELAYLOAD:cabinet.dll /DELAYLOAD:version.dll /DELAYLOAD:bcrypt.dll /DELAYLOAD:ws2_32.dll /DELAYLOAD:mswsock.dll /DELAYLOAD:iphlpapi.dll"
 if /i "%CONFIG%"=="debug" (
     set "CFLAGS=%CFLAGS% /Od /Zi /MTd /D_DEBUG"
     set "LFLAGS=%LFLAGS% /DEBUG"
@@ -57,10 +67,10 @@ if /i "%CONFIG%"=="debug" (
     set "DLLFLAGS=/LTCG /OPT:REF /OPT:ICF /DEBUG"
 )
 rem uiautomationcore.lib comes before windowsapp.lib, whose API-set imports of it would load at startup.
-set "LIBS=user32.lib gdi32.lib advapi32.lib shell32.lib shlwapi.lib ole32.lib oleaut32.lib uuid.lib dwmapi.lib imm32.lib windowscodecs.lib propsys.lib d3d11.lib dxgi.lib d2d1.lib dwrite.lib dcomp.lib uiautomationcore.lib windowsapp.lib winhttp.lib crypt32.lib bcrypt.lib dbghelp.lib delayimp.lib"
+set "LIBS=user32.lib gdi32.lib advapi32.lib shell32.lib shlwapi.lib ole32.lib oleaut32.lib uuid.lib dwmapi.lib imm32.lib windowscodecs.lib propsys.lib d3d11.lib dxgi.lib d2d1.lib dwrite.lib dcomp.lib uiautomationcore.lib windowsapp.lib winhttp.lib crypt32.lib bcrypt.lib dbghelp.lib ws2_32.lib mswsock.lib iphlpapi.lib delayimp.lib"
 
 rc /nologo /i "%ROOT%res" /fo "%OBJ%\app.res" "%ROOT%res\app.rc" || exit /b 1
-cl %CFLAGS% /Fo"%OBJ%\\" /Fd"%OBJ%\\" @"%RSP%" "%OBJ%\app.res" /Fe"%OUT%\Moonbow.exe" /link %LFLAGS% %LIBS% || exit /b 1
+cl %CFLAGS% /Fo"%OBJ%\\" /Fd"%OBJ%\\" @"%RSP%" "%OBJ%\app.res" /Fe"%OUT%\Moonbow.exe" /link %LFLAGS% "%LTLIB%" %LIBS% || exit /b 1
 
 rem Explorer's thumbnail provider for audio (src\thumbs); it reuses the exe's tag reader objects.
 if not exist "%OBJ%\thumbs" mkdir "%OBJ%\thumbs"

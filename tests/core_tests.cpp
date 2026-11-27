@@ -35,6 +35,7 @@
 #include "../src/setup/Installer.h"
 #include "../src/setup/Package.h"
 #include "../src/setup/UpdateFeed.h"
+#include "../src/torrent/TorrentSource.h"
 #include "../src/video/Grade.h"
 #include "../src/video/Scopes.h"
 
@@ -1233,6 +1234,10 @@ void TestHistory() {
         CHECK(h.Restore(removed, 0) && !h.Restore(removed, 0));
         CHECK(h.Entries().front().path == L"C:\\clip.mkv" && h.Entries().front().position == 30);
         CHECK(h.Remove(L"C:\\clip.mkv"));
+        // A stream's address is kept as it is: with its slashes turned it opened as a missing file.
+        const std::wstring stream = L"torrent://dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c/0/a.mkv";
+        CHECK(h.RecordPlay(stream) && h.Entries().front().path == stream);
+        CHECK(h.Remove(stream));
         CHECK(h.Dirty());
         CHECK(h.Flush());
         CHECK(!h.Dirty());
@@ -1639,6 +1644,10 @@ void TestMediaTypes() {
     CHECK(library::IsSubtitlePath(L"a.ru.srt") && library::IsPlaylistPath(L"a.m3u8"));
     CHECK(library::NormalizePath(L"C:/a/b/") == L"C:\\a\\b");
     CHECK(library::NormalizePath(L"C:\\") == L"C:\\");
+    // URLs keep their slashes, and one an older history saved with backslashes comes back whole.
+    CHECK(library::NormalizePath(L"https://host/a/b.mp4") == L"https://host/a/b.mp4");
+    CHECK(library::NormalizePath(L"https:\\\\host\\a\\b.mp4") == L"https://host/a/b.mp4");
+    CHECK(library::NormalizePath(L"\\\\server\\share/a.mkv") == L"\\\\server\\share\\a.mkv");
     CHECK(library::ParentFolder(L"C:\\a.mkv") == L"C:\\");
     CHECK(library::ParentFolder(L"C:\\d\\a.mkv") == L"C:\\d");
     CHECK(library::StemOf(L"C:\\d\\a.b.mkv") == L"a.b");
@@ -4875,6 +4884,99 @@ void TestGradeSettings() {
     CHECK(FindOption(MpvOptionFor(c, "colorist.enabled"), "lut-type") == "auto");
 }
 
+// --- torrent streaming (the parts without libtorrent) ----------------------------------------
+
+void TestTorrentInput() {
+    const std::wstring hex = L"dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c";
+    CHECK(torrent::AsMagnet(hex) == L"magnet:?xt=urn:btih:" + hex);
+    CHECK(torrent::AsMagnet(L"  \"magnet:?xt=urn:btih:" + hex + L"&dn=Big+Buck+Bunny\"\n") ==
+          L"magnet:?xt=urn:btih:" + hex + L"&dn=Big+Buck+Bunny");
+    CHECK(!torrent::AsMagnet(L"MAGNET:?XT=URN:BTIH:" + hex).empty());
+    CHECK(torrent::AsMagnet(L"magnet:?xt=urn:ed2k:354b15e68fb8f36d7cd88ff94116cdc1").empty());
+    CHECK(torrent::AsMagnet(L"3WBFL3G4PSSV7MF37AJSHWDQMLNR63I4").size() > 32);
+    CHECK(torrent::AsMagnet(L"abcdefghijklmnopqrstuvwxyzabcdef").empty());  // a word, not a hash
+    CHECK(torrent::AsMagnet(L"https://example.com/a.mkv").empty());
+    CHECK(torrent::AsMagnet(hex + L"0").empty());
+    CHECK(torrent::IsTorrentFile(L"C:\\Downloads\\Film.TORRENT"));
+    CHECK(!torrent::IsTorrentFile(L".torrent"));
+    CHECK(!torrent::IsTorrentFile(L"https://example.com/film.torrent"));  // a link, not a file
+    CHECK(!torrent::IsTorrentInput(L"C:\\Video\film.mkv"));
+
+    const std::string hash = "dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c";
+    const std::wstring url = torrent::StreamUrl(hash, 7, L"Season 1\\Show #1? S01E01.mkv");
+    CHECK(url == L"torrent://dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c/7/Show #1? S01E01.mkv");
+    std::string parsed;
+    int file = -1;
+    CHECK(torrent::ParseStreamUrl(url, &parsed, &file) && parsed == hash && file == 7);
+    CHECK(torrent::StreamFileName(url) == L"Show #1? S01E01.mkv");
+    CHECK(!torrent::ParseStreamUrl(L"torrent://nothex/1/a.mkv", nullptr, nullptr));
+    CHECK(!torrent::ParseStreamUrl(L"torrent://" + std::wstring(40, L'a') + L"//a.mkv", nullptr, nullptr));
+    CHECK(!torrent::ParseStreamUrl(L"torrent://" + std::wstring(40, L'a') + L"/-1/a.mkv", nullptr, nullptr));
+    CHECK(!torrent::IsStreamUrl(L"https://example.com/torrent://x"));
+}
+
+void TestTorrentFiles() {
+    torrent::Entry show;
+    show.files = {{0, L"Show\\Show.S01E10.mkv", 900}, {1, L"Show\\Show.S01E2.mkv", 900},
+                  {2, L"Show\\Subs\\Show.S01E2.rus.srt", 5},  {3, L"Show\\Subs\\Show.S01E10.ass", 5},
+                  {4, L"Show\\Rus Sound\\Show.S01E2.mka", 90}, {5, L"Show\\Sample.mkv", 50},
+                  {6, L"Show\\info.nfo", 1}};
+    const auto playable = torrent::PlayableFiles(show);
+    CHECK(playable.size() == 2 && playable[0].index == 1 && playable[1].index == 0);  // E2 before E10
+    const auto subs = torrent::CompanionFiles(show, show.files[1], true);
+    CHECK(subs.size() == 1 && subs[0].index == 2);
+    const auto audio = torrent::CompanionFiles(show, show.files[1], false);
+    CHECK(audio.size() == 1 && audio[0].index == 4);
+    CHECK(torrent::CompanionFiles(show, show.files[0], false).empty());
+
+    torrent::Entry film;
+    film.files = {{0, L"Film\\Film.2020.mkv", 4000}, {1, L"Film\\Subs\\English.srt", 3}};
+    CHECK(torrent::CompanionFiles(film, film.files[0], true).size() == 1);  // the only video takes them
+    torrent::Entry album;
+    album.files = {{0, L"A\02.flac", 10}, {1, L"A\01.flac", 10}, {2, L"A\\cover.jpg", 1}};
+    const auto songs = torrent::PlayableFiles(album);
+    CHECK(songs.size() == 2 && songs[0].index == 1);
+    CHECK(album.TotalSize() == 21 && album.Find(2) && !album.Find(3));
+}
+
+void TestTorrentWindow() {
+    constexpr int64_t kPiece = 1 << 20;
+    constexpr int64_t kBudget = 100 << 20;  // 100 pieces
+    const auto priority = [](const torrent::WindowPlan& p, int piece) {
+        for (const auto& [i, pr] : p.wanted)
+            if (i == piece) return pr;
+        return 0;
+    };
+    torrent::WindowPlan plan = torrent::PlanWindow({{500, 100, 1099}}, {}, kPiece, kBudget);
+    CHECK(priority(plan, 500) == 7 && priority(plan, 507) == 7 && priority(plan, 508) == 4);
+    CHECK(priority(plan, 574) == 4 && priority(plan, 575) == 0);  // three quarters of the budget ahead
+    CHECK(priority(plan, 499) == 0);
+    CHECK(priority(plan, 100) == 6 && priority(plan, 1099) == 6);  // the container's index
+    CHECK(plan.urgent.size() == 8 && plan.urgent.front() == 500 && plan.evict.empty());
+
+    // A full cache: what is far behind goes first, what is just behind stays.
+    std::vector<int> cached;
+    for (int i = 300; i < 520; ++i) cached.push_back(i);
+    plan = torrent::PlanWindow({{500, 100, 1099}}, cached, kPiece, kBudget);
+    size_t wanted = plan.wanted.size(), held = 0;
+    for (const int c : cached)
+        if (!priority(plan, c) && std::find(plan.evict.begin(), plan.evict.end(), c) == plan.evict.end()) ++held;
+    CHECK_MSG(wanted + held <= 100, "wanted %zu + kept %zu", wanted, held);
+    CHECK(std::find(plan.evict.begin(), plan.evict.end(), 300) != plan.evict.end());
+    CHECK(std::find(plan.evict.begin(), plan.evict.end(), 499) == plan.evict.end());
+    for (const int e : plan.evict) CHECK(!priority(plan, e));
+
+    // Two streams share the read-ahead; the window stops at the end of a file.
+    plan = torrent::PlanWindow({{10, 0, 19}, {200, 100, 999}}, {}, kPiece, kBudget);
+    CHECK(priority(plan, 19) != 0 && priority(plan, 20) == 0 && priority(plan, 236) != 0 && priority(plan, 237) == 0);
+    // Huge pieces and a small budget: still a read-ahead.
+    plan = torrent::PlanWindow({{0, 0, 999}}, {}, 16 << 20, 64 << 20);
+    CHECK(priority(plan, 8) != 0);
+    // Nothing reads: nothing is fetched, the cache stays.
+    plan = torrent::PlanWindow({}, {1, 2, 3}, kPiece, kBudget);
+    CHECK(plan.wanted.empty() && plan.evict.empty() && plan.urgent.empty());
+}
+
 struct TestCase {
     const char* name;
     void (*fn)();
@@ -4959,6 +5061,9 @@ const TestCase kTests[] = {
     {"grade_shader", TestGradeShader},
     {"grade_cube", TestGradeCube},
     {"grade_settings", TestGradeSettings},
+    {"torrent_input", TestTorrentInput},
+    {"torrent_files", TestTorrentFiles},
+    {"torrent_window", TestTorrentWindow},
 };
 
 }  // namespace

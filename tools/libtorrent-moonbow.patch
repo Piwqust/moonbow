@@ -1,0 +1,114 @@
+diff --git a/include/libtorrent/torrent.hpp b/include/libtorrent/torrent.hpp
+index 3aa75b7..7af7c95 100644
+--- a/include/libtorrent/torrent.hpp
++++ b/include/libtorrent/torrent.hpp
+@@ -670,6 +670,9 @@ namespace libtorrent {
+ 		void prioritize_files(aux::vector<download_priority_t, file_index_t> files);
+ 		void file_priorities(aux::vector<download_priority_t, file_index_t>*) const;
+ 
++		// Moonbow: forget pieces the disk backend no longer holds
++		void evict_pieces(std::vector<piece_index_t> const& pieces);
++
+ #ifndef TORRENT_DISABLE_STREAMING
+ 		void cancel_non_critical();
+ 		void set_piece_deadline(piece_index_t piece, int t, deadline_flags_t flags);
+diff --git a/include/libtorrent/torrent_handle.hpp b/include/libtorrent/torrent_handle.hpp
+index 8221ed7..344213c 100644
+--- a/include/libtorrent/torrent_handle.hpp
++++ b/include/libtorrent/torrent_handle.hpp
+@@ -439,6 +439,12 @@ namespace aux {
+ 		void reset_piece_deadline(piece_index_t index) const;
+ 		void clear_piece_deadlines() const;
+ 
++		// Moonbow: for a disk backend that keeps pieces in a bounded memory cache.
++		// Tells libtorrent these finished pieces are gone: peers get "don't have"
++		// (BEP 54) and the pieces can be downloaded again. Give them priority 0
++		// first, or they are requested again at once.
++		void evict_pieces(std::vector<piece_index_t> pieces) const;
++
+ #if TORRENT_ABI_VERSION == 1
+ 		// This sets the bandwidth priority of this torrent. The priority of a
+ 		// torrent determines how much bandwidth its peers are assigned when
+diff --git a/src/session_impl.cpp b/src/session_impl.cpp
+index 17ba1e3..88f083f 100644
+--- a/src/session_impl.cpp
++++ b/src/session_impl.cpp
+@@ -2129,7 +2129,12 @@ namespace {
+ 				// IP address or a device name. In case it's a device name, we want to
+ 				// (potentially) end up binding a socket for each IP address associated
+ 				// with that device.
+-				interface_to_endpoints(iface, listen_socket_t::accept_incoming, ifs, eps);
++				// Moonbow: with incoming TCP off, open no TCP listen socket at all
++				// (a listening socket is what raises the Windows Firewall prompt)
++				interface_to_endpoints(iface
++					, m_settings.get_bool(settings_pack::enable_incoming_tcp)
++						? listen_socket_t::accept_incoming : listen_socket_flags_t{}
++					, ifs, eps);
+ 			}
+ 
+ 			if (eps.empty())
+diff --git a/src/torrent.cpp b/src/torrent.cpp
+index ac194ef..d0e9f71 100644
+--- a/src/torrent.cpp
++++ b/src/torrent.cpp
+@@ -5424,6 +5424,44 @@ namespace {
+ 	{
+ 		remove_time_critical_piece(piece);
+ 	}
++#endif // TORRENT_DISABLE_STREAMING
++
++	// Moonbow: the reverse of we_have() for pieces dropped from a memory cache
++	void torrent::evict_pieces(std::vector<piece_index_t> const& pieces)
++	{
++		TORRENT_ASSERT(is_single_thread());
++		if (m_abort || !valid_metadata()) return;
++		// a torrent that had every piece has no picker any more; rebuild it
++		need_picker();
++		set_have_all(false);
++
++		bool const was_finished = is_finished();
++		bool changed = false;
++		for (piece_index_t const index : pieces)
++		{
++			if (index < piece_index_t(0) || index >= m_torrent_file->end_piece()) continue;
++			if (!m_picker->have_piece(index)) continue;
++			for (auto p : m_connections)
++			{
++				TORRENT_INCREMENT(m_iterating_connections);
++				p->reject_piece(index);
++				p->write_dont_have(index);
++			}
++			m_picker->we_dont_have(index);
++			changed = true;
++		}
++		if (!changed) return;
++
++		// rebuilt from the picker when next asked for
++		m_file_progress.clear();
++		update_gauge();
++		state_updated();
++		update_peer_interest(was_finished);
++		update_want_peers();
++		update_want_tick();
++	}
++
++#ifndef TORRENT_DISABLE_STREAMING
+ 
+ 	void torrent::remove_time_critical_piece(piece_index_t const piece, bool const finished)
+ 	{
+diff --git a/src/torrent_handle.cpp b/src/torrent_handle.cpp
+index 5cc3f12..1995c64 100644
+--- a/src/torrent_handle.cpp
++++ b/src/torrent_handle.cpp
+@@ -961,6 +961,11 @@ namespace libtorrent {
+ #endif
+ 	}
+ 
++	void torrent_handle::evict_pieces(std::vector<piece_index_t> pieces) const
++	{
++		async_call(&torrent::evict_pieces, std::move(pieces));
++	}
++
+ 	std::shared_ptr<torrent> torrent_handle::native_handle() const
+ 	{
+ 		return m_torrent.lock();

@@ -5,6 +5,8 @@
 #include "Util.h"
 #include "app/I18n.h"
 #include "app/library/Pages.h"
+#include "app/Torrents.h"
+#include "torrent/TorrentSource.h"
 #include "app/player/Episodes.h"
 #include "library/MediaTypes.h"
 
@@ -83,7 +85,7 @@ private:
         }
         const Entry& e = v[static_cast<size_t>(i)];
         if (e.kind == EntryKind::Media && e.ref >= 0) {
-            PlayQueue(queue_, e.ref, queueName_);
+            if (!torrents::PlayUrl(e.path)) PlayQueue(queue_, e.ref, queueName_);
             return;
         }
         if (i < static_cast<int>(routes_.size()) && routes_[static_cast<size_t>(i)].section != Section::Home)
@@ -305,7 +307,11 @@ private:
         e.title = MediaTitle(path, m, h ? h->title : std::wstring());
         // Untagged songs leave the card's second line empty (G-08): "Unknown artist" under every
         // cover said nothing.
-        if (e.audio) e.subtitle = m ? m->artist : url ? std::wstring(Tr(L"Network stream")) : std::wstring();
+        if (e.audio)
+            e.subtitle = m ? m->artist
+                         : torrent::IsStreamUrl(path) ? torrents::NameOf(path)
+                         : url                        ? std::wstring(Tr(L"Network stream"))
+                                                      : std::wstring();
         if (!url && !(m && m->offline)) e.image = path;
         e.icon = url ? "streaming" : e.audio ? "music" : "video";
         e.duration = m && m->duration > 0 ? m->duration : h ? h->duration : 0;

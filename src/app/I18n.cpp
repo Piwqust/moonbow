@@ -32,6 +32,7 @@ const Pair kRussian[] = {
 #include "app/strings/online.inc"
 #include "app/strings/setup.inc"
 #include "app/strings/updates.inc"
+#include "app/strings/torrents.inc"
     {nullptr, nullptr},
 };
 

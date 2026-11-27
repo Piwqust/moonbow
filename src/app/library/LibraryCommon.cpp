@@ -1,4 +1,7 @@
 #include "app/library/LibraryCommon.h"
+
+#include "app/Torrents.h"
+#include "torrent/TorrentSource.h"
 #include "ui/Host.h"
 
 #include "Util.h"
@@ -250,6 +253,9 @@ std::wstring AlbumRouteArg(const library::MediaItem& m) {
 }
 
 std::wstring MediaTitle(const std::wstring& path, const library::MediaItem* item, const std::wstring& storedTitle) {
+    // A torrent's file reads as a file does, not as mpv's "name.mkv".
+    if (torrent::IsStreamUrl(path) && (storedTitle.empty() || storedTitle == torrent::StreamFileName(path)))
+        return torrents::Title(path);
     if (IsUrl(path)) return storedTitle.empty() ? path : storedTitle;
     if (item) {
         if (item->kind == library::MediaKind::Audio) return item->DisplayTitle();

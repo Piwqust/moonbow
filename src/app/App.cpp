@@ -26,6 +26,7 @@
 #include "app/DiscordPresence.h"
 #include "app/player/IntroFinder.h"
 #include "app/Scrobbler.h"
+#include "app/Torrents.h"
 #include "app/Updater.h"
 #include "app/player/PlayerView.h"
 #include "app/settings/ShortcutStore.h"
@@ -33,6 +34,7 @@
 #include "gfx/Gpu.h"
 #include "net/Http.h"
 #include "setup/Installer.h"
+#include "torrent/TorrentSource.h"
 #include "ui/Controls.h"
 
 #include <exdisp.h>
@@ -61,6 +63,7 @@ const wchar_t* SectionName(Section s) {
         case Section::Network: return L"Network";
         case Section::Playlists: return L"Playlists";
         case Section::Recent: return L"History";
+        case Section::Torrents: return L"Torrents";
     }
     return L"";
 }
@@ -73,6 +76,7 @@ const char* SectionIcon(Section s) {
         case Section::Network: return "streaming";
         case Section::Playlists: return "playlist";
         case Section::Recent: return "recent";
+        case Section::Torrents: return "torrent";
     }
     return "home";
 }
@@ -177,6 +181,7 @@ bool IsPlaylistFile(const std::wstring& path) {
 }
 
 QueueItem ItemFor(const std::wstring& path) {
+    if (torrent::IsStreamUrl(path)) return QueueItem{path, torrents::Title(path), 0};
     return QueueItem{path, IsUrl(path) ? path : FileNameOf(path), 0};
 }
 
@@ -193,7 +198,7 @@ std::vector<std::wstring> FileDialog(HWND owner, bool folders, bool multi, bool 
     const COMDLG_FILTERSPEC media[] = {
         {Tr(L"Video and audio"),
          L"*.mkv;*.mp4;*.m4v;*.avi;*.mov;*.webm;*.wmv;*.flv;*.ts;*.m2ts;*.mts;*.mpg;*.mpeg;*.vob;*.ogv;*.3gp;*.rmvb;"
-         L"*.mp3;*.flac;*.m4a;*.aac;*.ogg;*.opus;*.wav;*.wma;*.ac3;*.dts;*.m3u;*.m3u8;*.pls;*.iso"},
+         L"*.mp3;*.flac;*.m4a;*.aac;*.ogg;*.opus;*.wav;*.wma;*.ac3;*.dts;*.m3u;*.m3u8;*.pls;*.iso;*.torrent"},
         {Tr(L"All files"), L"*.*"},
     };
     const COMDLG_FILTERSPEC subs[] = {
@@ -280,6 +285,7 @@ void App::UpdatePowerSaving() {
 
 void App::OnConfigChanged(const std::string& key) {
     if (key == "video.batteryQuality") UpdatePowerSaving();
+    if (key.rfind("network.torrent", 0) == 0) torrents::ApplySettings();
     if (key == "general.theme" || key == "general.accent") {
         ApplyTheme();
         return;
@@ -501,7 +507,7 @@ int App::Run(HINSTANCE instance, std::vector<std::wstring> args) {
     // The library opens on the section it was left in (only the section: a folder may be gone).
     {
         const std::string section = UiValue("library.section");
-        if (section.size() == 1 && section[0] >= '0' && section[0] <= static_cast<char>('0' + static_cast<int>(Section::Recent)))
+        if (section.size() == 1 && section[0] >= '0' && section[0] <= static_cast<char>('0' + static_cast<int>(Section::Torrents)))
             nav_[0].route.section = static_cast<Section>(section[0] - '0');
         routeChanged.Connect([this] { SetUiValue("library.section", std::to_string(static_cast<int>(route().section))); });
     }
@@ -519,6 +525,7 @@ int App::Run(HINSTANCE instance, std::vector<std::wstring> args) {
 
     main_ = std::make_unique<MainWindow>();
     if (!main_->Create()) return 1;
+    torrents::Start();  // before anything opens: it may be a magnet link
     // From now on other launches find this window: theirs join these files (OnCopyData).
     forwarded_ = pendingOpen_;
     forwardedAt_ = ui::AnimFloat::Now();
@@ -681,6 +688,10 @@ void App::OnPlayerEvents() {
         if (failedPath_.empty()) ShowToast(main_.get(), Fmt(Tr(L"Can't play: {0}"), {s.lastError}), "info", 3000);
     }
     if ((changes & kChangeFile) && s.fileLoaded) failedPath_.clear();
+    if ((changes & kChangeFile) && s.fileLoaded && s.loadSerial != torrentSerial_ && torrent::IsStreamUrl(s.path)) {
+        torrentSerial_ = s.loadSerial;
+        torrents::OnFileLoaded(s.path);
+    }
     // Before CheckPlayerHold: the player it shows has its picture.
     if (openAt_ >= 0 && ((changes & kChangeError) || (s.loadSerial > openSerial_ && s.shownSerial == s.loadSerial))) {
         openAt_ = -1;
@@ -897,6 +908,14 @@ bool ReadPlaylistItems(const std::wstring& path, std::vector<QueueItem>* out) {
 
 void App::Enqueue(const std::vector<std::wstring>& paths) {
     if (paths.empty()) return;
+    if (torrents::Any(paths)) {  // into the torrent list: what plays goes on
+        torrents::AddOnly(paths);
+        std::vector<std::wstring> rest;
+        for (const auto& p : paths)
+            if (!torrent::IsTorrentInput(p)) rest.push_back(p);
+        Enqueue(rest);
+        return;
+    }
     if (AddedAsSubtitles(paths)) return;
     std::vector<QueueItem> items;
     for (const auto& p : ExistingOnly(paths)) {
@@ -986,6 +1005,15 @@ void App::Open(const std::vector<std::wstring>& paths) {
     if (!engineReady_ && !main_) {
         pendingOpen_ = paths;
         pendingIndex_ = -1;  // the newer request wins
+        return;
+    }
+    // Magnet links, info hashes and .torrent files stream (app/Torrents).
+    if (torrents::Any(paths)) {
+        const std::vector<std::wstring> inputs = paths;
+        // A launch's request is taken here: a link waiting for its file list must not open again
+        // once mpv is ready.
+        pendingOpen_.clear();
+        torrents::Open(inputs);
         return;
     }
     if (AddedAsSubtitles(paths)) return;
@@ -1087,7 +1115,8 @@ void App::PlayIndex(int index, bool showPlayer) {
     if (showPlayer && !playerShown_) {
         // At launch there is no screen to keep: the player's frame comes at once (its picture
         // fades in when it is up). Later the current screen stays until the first frame.
-        if (main_ && main_->ContentShown())
+        // A torrent's first picture waits for peers: the player comes at once and says so.
+        if (main_ && main_->ContentShown() && !torrent::IsStreamUrl(item->path))
             HoldPlayer();
         else
             ShowPlayer(true);
@@ -1099,7 +1128,9 @@ void App::SyncNextInPlayer(bool force) {
     // Nothing plays: an entry left in mpv's playlist would wait there for no reason.
     if (!force && player_.State().idle) return;
     // Repeat One: no entry, OnPlaybackEnded seeks back instead.
-    const int i = config_.GetBool("playback.stopAfterEach") || Live().stopAfter ? -1 : queue_.GaplessNextIndex();
+    int i = config_.GetBool("playback.stopAfterEach") || Live().stopAfter ? -1 : queue_.GaplessNextIndex();
+    // mpv would open the next episode of a torrent ahead of time and take bandwidth from this one.
+    if (i >= 0 && torrent::IsStreamUrl(queue_.Items()[static_cast<size_t>(i)].path)) i = -1;
     queuedIndex_ = i;
     player_.QueueNext(i >= 0 ? queue_.Items()[static_cast<size_t>(i)].path : std::wstring());
 }
@@ -1402,6 +1433,7 @@ bool ParseSection(const std::string& name, Section* out) {
     static const std::pair<const char*, Section> kSections[] = {
         {"home", Section::Home},           {"videos", Section::Videos},     {"music", Section::Music},
         {"network", Section::Network},     {"playlists", Section::Playlists}, {"recent", Section::Recent},
+        {"torrents", Section::Torrents},
     };
     for (const auto& [n, s] : kSections)
         if (name == n) {
@@ -1610,7 +1642,8 @@ bool App::AutomationCommand(const std::wstring& command, std::string* reply) {
     }
 
     if (verb == "open" || verb == "queue") {
-        if (warg.empty() || (!IsUrl(warg) && GetFileAttributesW(warg.c_str()) == INVALID_FILE_ATTRIBUTES)) {
+        if (warg.empty() || (!IsUrl(warg) && !torrent::IsTorrentInput(warg) &&
+                             GetFileAttributesW(warg.c_str()) == INVALID_FILE_ATTRIBUTES)) {
             r = "not found: " + arg;
             return false;
         }

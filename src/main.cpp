@@ -12,6 +12,7 @@
 #include "gfx/Text.h"
 #include "net/Http.h"
 #include "setup/SetupMain.h"
+#include "torrent/TorrentSource.h"
 #include "ui/Host.h"
 
 #include <objbase.h>
@@ -35,7 +36,8 @@ std::vector<std::wstring> Arguments() {
         const bool value = i > 1 && (wcscmp(argv[i - 1], L"--scale") == 0 || wcscmp(argv[i - 1], L"--wait-pid") == 0 ||
                                      wcscmp(argv[i - 1], L"--switch-version") == 0 ||
                                      wcscmp(argv[i - 1], L"--setup-page") == 0);
-        if (!a.empty() && a[0] != L'-' && a.find(L"://") == std::wstring::npos && !value) {
+        if (!a.empty() && a[0] != L'-' && a.find(L"://") == std::wstring::npos && !value &&
+            torrent::AsMagnet(a).empty()) {  // a magnet link or an info hash is no file name
             wchar_t full[MAX_PATH * 4];
             const DWORD n = GetFullPathNameW(a.c_str(), static_cast<DWORD>(std::size(full)), full, nullptr);
             if (n > 0 && n < std::size(full)) a.assign(full, n);

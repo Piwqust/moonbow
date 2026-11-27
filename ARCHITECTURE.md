@@ -27,6 +27,11 @@ src/video        Scopes: waveform, parade, vectorscope, histogram and frame stat
 src/app/library  library pages (CreateLibraryView)
 src/app/settings settings window
 src/app/dialogs  dialogs, onboarding, customize player
+src/torrent  Torrent streaming (docs/TORRENT-STREAMING.md): TorrentSource (links, torrent:// addresses, the
+             memory window; pure, tested), TorrentEngine (libtorrent session, the saved list, the streams),
+             TorrentDisk (pieces in memory instead of files), TorrentStream (torrent:// for mpv).
+             app/Torrents and app/library/LibTorrents are the UI. libtorrent is third_party, built by
+             tools/build-libtorrent.bat with tools/libtorrent-moonbow.patch applied.
 Player.h/.cpp  libmpv wrapper (all commands async; ProcessEvents → PlayerChange mask)
 ```
 

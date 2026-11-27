@@ -59,6 +59,20 @@ jobs:
         shell: pwsh
         run: ./tools/fetch-libmpv.ps1 -Tag 20261017
 
+      - name: Cache libtorrent and Boost
+        id: libtorrent
+        uses: actions/cache@v6
+        with:
+          path: |
+            third_party/libtorrent
+            third_party/boost
+          key: libtorrent-${{ hashFiles('tools/fetch-libtorrent.ps1', 'tools/libtorrent-moonbow.patch', 'tools/build-libtorrent.bat') }}
+
+      - name: Fetch libtorrent
+        if: steps.libtorrent.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: ./tools/fetch-libtorrent.ps1
+
       # Build (/W4), core tests, installer, zip, symbols and the signed feed.
       - name: Package
         shell: pwsh

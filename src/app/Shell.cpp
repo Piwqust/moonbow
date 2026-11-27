@@ -1,4 +1,7 @@
 #include "app/Shell.h"
+
+#include "app/Torrents.h"
+#include "torrent/TorrentSource.h"
 #include "audio/LoopbackSupport.h"
 #include "library/MediaTypes.h"
 
@@ -87,6 +90,8 @@ public:
                              [] { Run(Action::OpenFolder); }});
             items.push_back({Tr(L"Open network stream"), ShortcutText(Action::OpenNetwork), "streaming", false, true,
                              false, false, [] { Run(Action::OpenNetwork); }});
+            items.push_back({Tr(L"Add torrent"), L"", "torrent", false, true, false, false,
+                             [] { torrents::ShowAddDialog(); }});
             ShowMenu(GetHost(), rect, std::move(items), Place::Below, 220);
         };
     }
@@ -193,7 +198,9 @@ TitleBar::TitleBar(MainWindow* window) : window_(window) {
     crumb_->onClick = [] {
         const QueueItem* item = TheApp().queue().CurrentItem();
         TheApp().ShowPlayer(false);
-        if (item && item->path.find(L"://") == std::wstring::npos) {
+        if (std::string hash; item && torrent::ParseStreamUrl(item->path, &hash, nullptr)) {
+            TheApp().Navigate(Route{Section::Torrents, Utf8ToWide(hash)});
+        } else if (item && item->path.find(L"://") == std::wstring::npos) {
             const size_t slash = item->path.find_last_of(L"\\/");
             const Section section =
                 library::KindOf(item->path) == library::MediaKind::Audio ? Section::Music : Section::Videos;
@@ -243,7 +250,9 @@ void TitleBar::Refresh() {
     // Not while the player waits for the file's first frame: the title changes with the screen.
     // A file opened at launch is named while it opens: the title doesn't change when it loads.
     const bool media = (s.fileLoaded || (app.PlayerShown() && app.OpeningSince() >= 0)) && item && !app.PlayerPending();
-    std::wstring folder = media ? FolderNameOf(item->path) : std::wstring();
+    std::wstring folder = !media ? std::wstring()
+                          : torrent::IsStreamUrl(item->path) ? torrents::NameOf(item->path)
+                                                             : FolderNameOf(item->path);
     // Only what changed is laid out again: this also runs for every size change of the window.
     bool changed = false;
     const bool crumbShown = app.PlayerShown() && !folder.empty();
@@ -307,6 +316,9 @@ void TitleBar::ShowAppMenu() {
     items.push_back(item(L"Open file", "file", Action::OpenFile));
     items.push_back(item(L"Open folder", "folder", Action::OpenFolder));
     items.push_back(item(L"Open network stream", "streaming", Action::OpenNetwork));
+    MenuItem addTorrent{Tr(L"Add torrent"), L"", "torrent"};
+    addTorrent.action = [] { torrents::ShowAddDialog(); };
+    items.push_back(std::move(addTorrent));
     MenuItem addFolder{Tr(L"Add Folder to Library…"), L"", "new-folder"};
     addFolder.action = [] { lib::AddFolderToLibrary(); };
     items.push_back(std::move(addFolder));
@@ -336,8 +348,8 @@ NavSidebar::NavSidebar() {
     dir = Dir::Column;
     pad = {8, 8, 8, 8};
     gap = 6;
-    for (Section s : {Section::Home, Section::Videos, Section::Music, Section::Network, Section::Playlists,
-                      Section::Recent})
+    for (Section s : {Section::Home, Section::Videos, Section::Music, Section::Network, Section::Torrents,
+                      Section::Playlists, Section::Recent})
         Add<NavItem>(s, this);
     Add<AddItem>(this);
     width = Length::Px(200);
@@ -395,6 +407,7 @@ std::wstring SearchHint(const Route& r, const std::vector<Crumb>& crumbs) {
         case Section::Home: break;
         case Section::Recent: return Tr(L"Search history");
         case Section::Network: return Tr(L"Search Network");
+        case Section::Torrents: return Tr(L"Search torrents");
         case Section::Playlists: return Tr(p.empty() ? L"Search playlists" : L"Search this playlist");
         case Section::Videos:
         case Section::Music:

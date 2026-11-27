@@ -7,6 +7,7 @@
 #include "app/I18n.h"
 #include "app/App.h"
 #include "app/Shell.h"
+#include "app/Torrents.h"
 #include "app/player/ControlBar.h"
 #include "app/player/LiveState.h"
 #include "app/library/LibraryCommon.h"
@@ -227,6 +228,7 @@ bool MainWindow::Create() {
         HWND hwnd = Hwnd();
         std::thread([hwnd] {
             TheApp().player().Shutdown();
+            torrents::Shutdown();  // after mpv: its streams are closed
             PostMessageW(hwnd, WM_APP_CLOSED, 0, 0);
         }).detach();
         return false;
@@ -535,6 +537,10 @@ bool MainWindow::HandleMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT* result) 
             return true;
         case kThumbnailsMessage:
             TheApp().OnThumbnails();
+            *result = 0;
+            return true;
+        case kTorrentMessage:
+            if (!TheApp().Quitting()) torrents::OnEngineChanged();
             *result = 0;
             return true;
         case WM_APP_CLOSED:

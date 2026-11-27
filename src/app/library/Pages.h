@@ -69,6 +69,19 @@ private:
     ui::Host* timerHost_ = nullptr;
 };
 
+// One way into a page (open a link, Radio, add a torrent): an icon, the name and what it holds,
+// as a card like the other library pages have (UX-12), not a bare text row.
+class HubCard : public ui::Widget {
+public:
+    HubCard(const char* icon, std::wstring title, std::function<void()> action);
+    std::wstring text;  // the second line: a count or what it is for
+    void Paint(ui::Painter& p) override;
+
+private:
+    const char* icon_;
+    std::wstring title_;
+};
+
 // Section title with a chevron ("Continue Watching ›"), clickable.
 class SectionTitle : public ui::Widget {
 public:
@@ -233,6 +246,8 @@ std::unique_ptr<LibraryView> MakeMusicPage(const Route& route, bool compact);
 std::unique_ptr<LibraryView> MakeNetworkPage(const Route& route, bool compact);
 std::unique_ptr<LibraryView> MakePlaylistsPage(const Route& route, bool compact);
 std::unique_ptr<LibraryView> MakeRecentPage(const Route& route, bool compact);
+// "" lists the torrents; a hash shows that torrent's files.
+std::unique_ptr<LibraryView> MakeTorrentsPage(const Route& route, bool compact);
 
 // "C:\Video\Shows\S01" inside library root "C:\Video" -> crumbs Videos › Video › Shows › S01.
 // With `sectionRoot` = "C:\Video" (the only library folder, shown as the section page itself)

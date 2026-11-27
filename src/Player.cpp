@@ -10,6 +10,9 @@
 #include "core/Paths.h"
 #include "core/SettingsSchema.h"
 #include "library/MediaTypes.h"
+#include "torrent/TorrentEngine.h"
+#include "torrent/TorrentSource.h"
+#include "torrent/TorrentStream.h"
 
 #include <algorithm>
 #include <cmath>
@@ -113,6 +116,24 @@ void InstallBuiltinShaders(const std::wstring& dataDir) {
     }
 }
 
+// The torrent's subtitle files for the video at `url`, as a loadfile option: mpv then treats them
+// as it treats files next to a video (loaded with it, one chosen by the language settings).
+// "%<bytes>%" quotes the list: file names may hold commas.
+std::string TorrentSubtitles(const std::wstring& url) {
+    std::string hash;
+    int index = 0;
+    if (!torrent::ParseStreamUrl(url, &hash, &index)) return {};
+    const auto entry = torrent::Engine::Get().Find(hash);
+    const torrent::File* video = entry ? entry->Find(index) : nullptr;
+    if (!video) return {};
+    std::string list;
+    for (const torrent::File& f : torrent::CompanionFiles(*entry, *video, true)) {
+        if (!list.empty()) list += ';';
+        list += WideToUtf8(torrent::StreamUrl(hash, f.index, f.path));
+    }
+    return list.empty() ? list : "sub-files=%" + std::to_string(list.size()) + "%" + list;
+}
+
 }  // namespace
 
 void SetQuietMpvOptions(const MpvApi& api, mpv_handle* mpv) {
@@ -186,6 +207,9 @@ bool Player::InitOnWorker(int64_t wid) {
     auto opt = [this](const char* name, const std::string& value) {
         api_.mpv_set_option_string(mpv_, name, value.c_str());
     };
+
+    // torrent:// plays from the torrent engine's memory (src/torrent).
+    if (!torrent::RegisterMpvProtocol(api_.module, mpv_)) Log("mpv: torrent:// could not be registered");
 
     api_.mpv_set_option(mpv_, "wid", MPV_FORMAT_INT64, &wid);
     opt("vo", "gpu-next");
@@ -686,6 +710,12 @@ void Player::Open(const std::wstring& path) {
 
 std::string Player::LoadfileOptions(const std::wstring& path) const {
     std::string opts = fileOptions && !path.empty() ? fileOptions(path) : std::string();
+    // mpv does not know a torrent stream is a network one: with its cache on, reads that wait for
+    // peers don't stall playback, and the seek bar shows what is buffered.
+    if (torrent::IsStreamUrl(path)) {
+        opts += opts.empty() ? "cache=yes" : ",cache=yes";
+        if (const std::string subs = TorrentSubtitles(path); !subs.empty()) opts += "," + subs;
+    }
     // Songs always start from the top, also when an older Moonbow saved a position for them. Long
     // audio starts where the history left it (mpv's watch-later can't tell a song from a podcast
     // before the file is open).

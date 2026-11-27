@@ -19,6 +19,45 @@ libplacebo, FreeType, HarfBuzz and others.
   and the build scripts are in shinchiro/mpv-winbuild-cmake at the
   [`20261017`](https://github.com/shinchiro/mpv-winbuild-cmake/releases/tag/20261017) release.
 
+### libtorrent and Boost
+
+Torrent streaming uses [libtorrent](https://libtorrent.org) 2.0.16 (BSD 3-Clause License), built into `Moonbow.exe`
+from the [release sources](https://github.com/arvidn/libtorrent/releases/tag/v2.0.16) with
+[`tools/libtorrent-moonbow.patch`](tools/libtorrent-moonbow.patch). It uses headers of
+[Boost](https://www.boost.org) 1.92.0 ([Boost Software License 1.0](https://www.boost.org/LICENSE_1_0.txt)). libtorrent
+includes an ed25519 implementation by Orson Peters (zlib License), `puff.c` by Mark Adler (zlib License) and
+public-domain SHA-1 and SHA-256 code.
+
+```
+libtorrent: Copyright (c) 2003-2020, Arvid Norberg
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+    * Redistributions of source code must retain the above copyright
+      notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above copyright
+      notice, this list of conditions and the following disclaimer in
+      the documentation and/or other materials provided with the distribution.
+    * Neither the name of the author nor the names of its
+      contributors may be used to endorse or promote products derived
+      from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
+```
+
 ### Fonts
 
 | Font | Files | License |

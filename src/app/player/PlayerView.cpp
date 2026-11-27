@@ -7,6 +7,7 @@
 #include "app/MainWindow.h"
 #include "app/Shell.h"
 #include "app/StandInArt.h"
+#include "app/Torrents.h"
 #include "app/library/LibraryCommon.h"
 #include "app/player/Colorist.h"
 #include "app/player/ControlBar.h"
@@ -21,6 +22,7 @@
 #include "audio/LoopbackSupport.h"
 #include "gfx/Text.h"
 #include "library/MediaTypes.h"
+#include "torrent/TorrentSource.h"
 
 #include <algorithm>
 #include <cmath>
@@ -576,6 +578,8 @@ public:
         // send the person to look for another player.
         const bool empty = !stream && !missing && lib::IsEmptyLocalFile(path);
         body_->SetText(missing  ? Tr(L"The file was moved or deleted.")
+                       : torrent::IsStreamUrl(path)
+                           ? Tr(L"This torrent couldn't be opened. It may no longer be in Torrents: add it again.")
                        : stream ? Tr(L"The stream is unavailable. Check the link and your connection.")
                        : empty  ? Tr(L"The file is empty: it was probably not fully downloaded or copied.")
                                 : Tr(L"The file is damaged or its format isn't supported."));
@@ -691,6 +695,7 @@ PlayerView::PlayerView(MainWindow* window) : window_(window) {
 
 PlayerView::~PlayerView() {
     TheApp().config().Unsubscribe(configToken_);
+    if (torrentTimer_) window_->CancelTimer(torrentTimer_);
 }
 
 void PlayerView::UpdateStats() {
@@ -749,8 +754,12 @@ void PlayerView::OnLayout() {
         layoutMode_ = mode;
     }
     // A song opened at launch has the music view before it loads: no video layout in between.
-    const QueueItem* opening = !s.fileLoaded && TheApp().OpeningSince() >= 0 ? TheApp().queue().CurrentItem() : nullptr;
-    const bool audioOnly = s.fileLoaded ? !s.hasVideo : opening && library::KindOf(opening->path) == library::MediaKind::Audio;
+    const QueueItem* opening = TheApp().OpeningSince() >= 0 ? TheApp().queue().CurrentItem() : nullptr;
+    // A torrent can take long to open, and until then the state is still the previous file's (loaded,
+    // without tracks): its name says what is coming.
+    if (opening && s.fileLoaded && !torrent::IsStreamUrl(opening->path)) opening = nullptr;
+    const bool audioOnly = opening ? library::KindOf(opening->path) == library::MediaKind::Audio
+                                   : s.fileLoaded && !s.hasVideo;
     const float barH = bar_->BarHeight(rect.w);
     const bool pip = window_->PictureInPicture();
 
@@ -904,7 +913,8 @@ float PlayerView::PaintTopInfo(Painter& p) {
     std::wstring title = !tagTitle.empty() ? tagTitle : item ? FileNameOf(item->path) : std::wstring();
     // Untagged, mpv's media-title is the file name: shown without its extension, as the title
     // bar and the queue show it (VF-06).
-    if (item && item->path.find(L"://") == std::wstring::npos && _wcsicmp(title.c_str(), FileNameOf(item->path).c_str()) == 0) {
+    if (item && (item->path.find(L"://") == std::wstring::npos || torrent::IsStreamUrl(item->path)) &&
+        _wcsicmp(title.c_str(), FileNameOf(item->path).c_str()) == 0) {
         const size_t dot = title.find_last_of(L'.');
         if (dot != std::wstring::npos && dot > 0) title.resize(dot);
     }
@@ -975,12 +985,34 @@ void PlayerView::PaintOver(Painter& p) {
         p.Fill({track.x, track.y, static_cast<float>(thinPx_) / scale, track.h}, P().accent.Fade(0.9f * hidden));
     }
 
-    if (s.buffering || (s.fileLoaded && s.bufferPercent > 0 && s.bufferPercent < 100 && s.paused && !s.eof)) {
+    const bool buffering =
+        s.buffering || (s.fileLoaded && s.bufferPercent > 0 && s.bufferPercent < 100 && s.paused && !s.eof);
+    // A torrent also says how its peers are doing, and while it waits for its first data, which
+    // can take a while: after the delay of the loading line, so a quick open shows nothing.
+    const double opening = TheApp().OpeningSince();
+    const bool starting = opening >= 0 && ui::AnimFloat::Now() - opening >= App::kLoadingLineMs;
+    const QueueItem* current = TheApp().queue().CurrentItem();
+    const std::wstring peers =
+        (buffering || starting) && current ? torrents::StatusLine(current->path) : std::wstring();
+    if (buffering || !peers.empty()) {
         const Rect v = video_->Inner(window_->IsFullscreen() || window_->UiHidden());
-        const std::wstring text = Fmt(Tr(L"Buffering {0}%"), static_cast<long long>(s.bufferPercent));
-        const Rect box = v.Center(gfx::Text::Get().Measure(text, TextStyle::Body).width + 32, 36);
+        std::wstring text = buffering ? Fmt(Tr(L"Buffering {0}%"), static_cast<long long>(s.bufferPercent)) : peers;
+        const std::wstring detail = buffering ? peers : std::wstring();
+        float w = gfx::Text::Get().Measure(text, TextStyle::Body).width;
+        if (!detail.empty()) w = std::max(w, gfx::Text::Get().Measure(detail, TextStyle::Small).width);
+        const Rect box = v.Center(std::min(w + 32, v.w - 16), detail.empty() ? 36.0f : 56.0f);
         p.Fill(box, P().bgMenu.Fade(0.92f), 6);
-        p.Text(text, box, TextStyle::Body, P().textPrimary, HAlign::Center);
+        if (detail.empty()) {
+            p.Text(text, box, TextStyle::Body, P().textPrimary, HAlign::Center);
+        } else {
+            p.Text(text, {box.x, box.y + 8, box.w, 20}, TextStyle::Body, P().textPrimary, HAlign::Center);
+            p.Text(detail, {box.x, box.y + 30, box.w, 18}, TextStyle::Small, P().textSecondary, HAlign::Center);
+        }
+        if (!peers.empty() && !torrentTimer_)
+            torrentTimer_ = window_->StartTimer(500, [this] {
+                torrentTimer_ = 0;
+                Invalidate();
+            });
     }
 }
 

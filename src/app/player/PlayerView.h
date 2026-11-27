@@ -70,6 +70,7 @@ private:
     std::unique_ptr<StatsOverlay> stats_;
     // Thin progress line: shown on the last paint, its width and filled part in pixels.
     bool menuPaused_ = false;  // play/pause as last seen (PV-17: the video menu closes on a change)
+    UINT_PTR torrentTimer_ = 0;  // repaints the torrent's waiting line: no player events come then
     int layoutMode_ = -1;      // fullscreen | hide-UI | PiP bits of the last layout
     bool thinShown_ = false;
     bool covered_ = false;          // CoverPicture: waiting for the first frame

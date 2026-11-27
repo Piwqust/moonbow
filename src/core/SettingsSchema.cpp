@@ -2689,6 +2689,27 @@ void BuildSystem(Builder& b) {
         .When("network.buffering", "custom")
         .Hidden();  // not implemented yet
 
+    b.Sec("torrents", L"Torrent streaming", L"Стриминг торрентов");
+    b.Pick("network.torrentMemory", L"Memory for streaming", L"Память для стриминга",
+           {{"256", L"256 MB", L"256 МБ"}, {"512", L"512 MB", L"512 МБ"}, {"1024", L"1 GB", L"1 ГБ"},
+            {"2048", L"2 GB", L"2 ГБ"}},
+           "512")
+        .Basic("torrent", L"How much of a torrent stays in memory.", L"Сколько торрента держать в памяти.")
+        .Desc(L"What plays is kept in memory, never on the drive: part ahead of you, part behind for seeking back. "
+              L"More memory survives a slow or uneven connection better.",
+              L"То, что играет, лежит в оперативной памяти и не пишется на диск: часть впереди, часть позади, "
+              L"чтобы перемотать назад. Чем больше памяти, тем легче переживается медленная сеть.");
+    b.Pick("network.torrentUpload", L"Upload to others", L"Раздача другим",
+           {{"0", L"No limit", L"Без ограничения"}, {"10240", L"10 MB/s", L"10 МБ/с"},
+            {"2048", L"2 MB/s", L"2 МБ/с"}, {"256", L"256 KB/s", L"256 КБ/с"}},
+           "2048")
+        .Basic("arrow_up", L"How fast to share while watching.", L"С какой скоростью раздавать во время просмотра.")
+        .Desc(L"Torrents work by sharing: while one plays, Moonbow sends other people the parts it has in memory. "
+              L"They see your IP address, as with any torrent client. It stops when you stop watching.",
+              L"Торренты работают на обмене: пока торрент играет, Moonbow отдаёт другим то, что есть в памяти. "
+              L"Они видят ваш IP-адрес, как с любым торрент-клиентом. Когда вы перестаёте смотреть, раздача "
+              L"прекращается.");
+
     // On the main page: people who paste a YouTube link look here first.
     b.Sec("web", L"Web videos", L"Видео с сайтов");
     b.inferred = true;

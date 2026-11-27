@@ -12,6 +12,7 @@
 #include "app/MainWindow.h"
 #include "app/Updater.h"
 #include "app/dialogs/DialogKit.h"
+#include "torrent/TorrentSource.h"
 #include "gfx/Text.h"
 #include "library/MediaTypes.h"
 #include "net/Online.h"
@@ -312,7 +313,9 @@ std::vector<std::wstring> ParseLinks(const std::wstring& text, int* badLine) {
             // "www.site/..." and pasted "youtube.com/watch?v=..." come without a scheme.
             if (l.rfind(L"www.", 0) == 0 || (l.find(L"://") == std::wstring::npos && IsSiteLink(l)))
                 l = L"https://" + l;
-            if (LooksLikeUrl(l))
+            if (const std::wstring magnet = torrent::AsMagnet(l); !magnet.empty())
+                out.push_back(magnet);  // a torrent: it streams (app/Torrents)
+            else if (LooksLikeUrl(l))
                 out.push_back(l);
             else if (!*badLine)
                 *badLine = line;
@@ -1031,7 +1034,9 @@ void ShowNetworkStreamDialog() {
     // Prefill a link from the clipboard.
     if (!ui::Host::Automation()) {
         const std::wstring clip = Trim(ClipboardText(w->Hwnd()));
-        if (LooksLikeUrl(clip) && clip.size() < 2048 && LooksLikeMediaUrl(clip)) {
+        if (clip.size() < 8192 && !torrent::AsMagnet(clip).empty()) {
+            urls->SetText(clip);
+        } else if (LooksLikeUrl(clip) && clip.size() < 2048 && LooksLikeMediaUrl(clip)) {
             urls->SetText(clip);
         }
     }

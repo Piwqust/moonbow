@@ -4,6 +4,8 @@
 #include "app/Dialogs.h"
 #include "app/I18n.h"
 #include "app/library/Pages.h"
+#include "app/Torrents.h"
+#include "torrent/TorrentSource.h"
 #include "library/MediaTypes.h"
 
 #include <shlwapi.h>
@@ -354,6 +356,8 @@ protected:
             e.icon = url ? "streaming" : e.audio ? "music" : "video";
             if (m && e.audio)
                 e.subtitle = ArtistLabel(m->artist);
+            else if (torrent::IsStreamUrl(it.path))
+                e.subtitle = torrents::NameOf(it.path);
             else if (url)
                 e.subtitle = Tr(L"Network stream");
             else

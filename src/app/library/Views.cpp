@@ -7,6 +7,8 @@
 #include "app/MainWindow.h"
 #include "app/Shell.h"
 #include "app/library/Pages.h"
+#include "app/Torrents.h"
+#include "torrent/TorrentSource.h"
 #include "library/MediaTypes.h"
 
 #include <shellapi.h>
@@ -1211,6 +1213,11 @@ public:
         Refresh();
     }
 
+    void Activate(int index) override {
+        const Entry* e = EntryAt(index);
+        if (!e || e->kind != EntryKind::Media || !torrents::PlayUrl(e->path)) Page::Activate(index);
+    }
+
     std::vector<Crumb> Breadcrumbs() const override {
         auto c = Page::Breadcrumbs();
         if (route_.path == L"continue") c.push_back({Tr(L"Continue Watching"), route_});
@@ -1311,6 +1318,8 @@ protected:
             e.subtitle = Fmt(Tr(L"{0} left"), {FormatDuration(he->duration - he->position)});
         else if (m && e.audio)
             e.subtitle = ArtistLabel(m->artist);
+        else if (torrent::IsStreamUrl(path))
+            e.subtitle = torrents::NameOf(path);
         else if (url)
             e.subtitle = Tr(L"Network stream");
         else
@@ -1411,6 +1420,7 @@ std::unique_ptr<LibraryView> CreateLibraryView(const Route& route, bool compact)
             if (route.path == L"favorites") return lib::MakeRecentPage(route, compact);  // the pinned Favorites (UX-17)
             return lib::MakePlaylistsPage(route, compact);
         case Section::Recent: return lib::MakeRecentPage(route, compact);
+        case Section::Torrents: return lib::MakeTorrentsPage(route, compact);
     }
     return lib::MakeHomePage(compact);
 }

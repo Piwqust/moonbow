@@ -190,6 +190,9 @@ from the start and draws every frame with its own shaders. On 4K the load is the
   AIFF, APE and WavPack; cover thumbnails in File Explorer. Scrobbling to Last.fm and ListenBrainz, what plays on
   your Discord profile, podcasts and audiobooks that go on where you stopped (all off until you turn them on, except
   the last).
+- **Torrents.** Add a `.torrent` file or a magnet link and it plays: nothing is saved to your drive, only what
+  plays is held in memory. Seasons queue their episodes, subtitles inside the torrent load by themselves, and
+  watching resumes where you stopped.
 - **Library.** Recent and frequent folders, next episode, series by season (also anime releases numbered without
   a season), network streams and radio, grid or list, sorting, search
   in any word order, "New" and "Broken file" badges, TMDB posters and descriptions with your own free key.
@@ -258,7 +261,10 @@ features stay off until you turn them on: lyrics from LRCLIB, subtitles from Ope
 scrobbling to Last.fm and ListenBrainz, the status in Discord. All but LRCLIB need your own free key or account; the
 keys, passwords, tokens and sessions you enter are stored encrypted for your Windows account. Intros are found by
 sound on your computer, and nothing about them leaves it. Links to YouTube and other sites play only if you put your
-own `yt-dlp.exe` next to Moonbow; Moonbow itself downloads nothing.
+own `yt-dlp.exe` next to Moonbow; Moonbow itself downloads nothing. Torrents go online only while one you added
+plays or is being looked up: like any torrent client, it then shows your IP address to the other peers and uploads
+parts of what is playing to them. The torrent's content stays in memory; the list and the `.torrent` files are kept in
+the data folder.
 
 ## Questions
 
@@ -337,6 +343,7 @@ You need Visual Studio 2022 with **Desktop development with C++**; CMake is not 
 
 ```bat
 powershell -ExecutionPolicy Bypass -File tools\fetch-libmpv.ps1 -Tag 20261017
+powershell -ExecutionPolicy Bypass -File tools\fetch-libtorrent.ps1
 build.bat
 tests\build-tests.bat
 ```

@@ -25,10 +25,12 @@ class MainWindow;
 
 inline constexpr UINT kLibraryMessage = WM_APP + 80;     // MediaLibrary scan results
 inline constexpr UINT kThumbnailsMessage = WM_APP + 81;  // Thumbnails completions
+inline constexpr UINT kTorrentMessage = WM_APP + 82;     // the torrent list changed (app/Torrents)
 
 // --- navigation --------------------------------------------------------------------
 
-enum class Section : uint8_t { Home, Videos, Music, Network, Playlists, Recent };
+// ui.json keeps the number of the last one: new sections go at the end.
+enum class Section : uint8_t { Home, Videos, Music, Network, Playlists, Recent, Torrents };
 
 // A place in the library. `path` is a folder for Videos/Music, a sub-page key
 // for Music ("songs", "albums", "artists", "genres", "album:<name>",
@@ -253,6 +255,7 @@ private:
     bool quitting_ = false;
     int queuedIndex_ = -1;      // queue index of the file handed to Player::QueueNext
     uint64_t infoSerial_ = 0;   // PlayerState::loadSerial whose title/duration the queue item has
+    uint64_t torrentSerial_ = 0;  // PlayerState::loadSerial whose torrent subtitles and audio were added
     bool settingCurrent_ = false;  // PlayIndex/OnAdvanced move the queue; they sync mpv themselves
 };
 

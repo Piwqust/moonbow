@@ -12,9 +12,13 @@ You need Visual Studio 2022 with **Desktop development with C++**. CMake is not 
 
 ```bat
 powershell -ExecutionPolicy Bypass -File tools\fetch-libmpv.ps1 -Tag 20261017
+powershell -ExecutionPolicy Bypass -File tools\fetch-libtorrent.ps1
 build.bat              & rem build\Moonbow.exe; "build.bat debug" for a debug build
 tests\build-tests.bat  & rem core tests: settings, library, history, playlists, tags, setup
+tests\torrent\build-torrent-test.bat  & rem torrent streaming against a seeder on 127.0.0.1
 ```
+
+The first build compiles libtorrent (a few minutes, once per configuration).
 
 `build.bat` compiles every `.cpp` under `src/` into one exe, so file basenames must be unique, and `/W4` must stay
 free of warnings. After editing `design/icons`, run `tools\gen-icons.ps1`. `Moonbow.exe --gallery` shows every
