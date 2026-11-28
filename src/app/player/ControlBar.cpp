@@ -439,7 +439,7 @@ public:
         else if (e.key == VK_RIGHT || e.key == VK_UP) Run(Action::VolumeUp);
         // Collapsed, the level shows only in the slider: Enter or Space opens it from the keyboard
         // (the arrows keep stepping the volume, and the popup shows the new level).
-        else if (collapsed_ && (e.key == VK_RETURN || e.key == VK_SPACE)) {
+        else if (collapsed_ && ShowFocusRing() && (e.key == VK_RETURN || e.key == VK_SPACE)) {
             if (PopupOpen()) GetHost()->ClosePopup(popup_);
             else OpenPopup();
         } else return false;

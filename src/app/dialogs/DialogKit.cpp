@@ -492,9 +492,11 @@ bool Frame::OnKeyDown(const KeyEvent& e) {
     if (e.key == VK_RETURN && onSubmit && !e.mods.alt) {
         Host* host = GetHost();
         Widget* f = host ? host->Focus() : nullptr;
-        // A focused button handles Enter itself (the host clicks it).
-        if (f && f != this && f->interactive && !f->WantsTextInput()) return false;
-        onSubmit();
+        // A button reached with the keyboard handles Enter itself (the host clicks it); after a
+        // mouse click, Enter still submits the dialog.
+        if (f && f != this && f->interactive && !f->WantsTextInput() && f->ShowFocusRing()) return false;
+        const auto submit = onSubmit;  // a copy: it may close the dialog and destroy this frame
+        submit();
         return true;
     }
     return false;

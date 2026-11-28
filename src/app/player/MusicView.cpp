@@ -167,11 +167,6 @@ public:
         PaintFocusRing(p, rect, 4);
     }
     float Width() const { return std::ceil(gfx::Text::Get().Measure(Tr(L"LRCLIB · Save .lrc"), TextStyle::Small).width) + 44; }
-    bool OnKeyDown(const KeyEvent& e) override {
-        if (e.key != VK_RETURN && e.key != VK_SPACE) return false;
-        OnClick();
-        return true;
-    }
 };
 
 // "Lyrics" and "Queue" under the title: the music view's own way to them, larger than the bar's
@@ -201,11 +196,6 @@ public:
     }
     float Width() const { return std::ceil(gfx::Text::Get().Measure(Tr(label_), TextStyle::BodyMedium).width) + 50; }
     void Describe(A11y& a) override { a.toggle = active ? 1 : 0; }
-    bool OnKeyDown(const KeyEvent& e) override {
-        if (e.key != VK_RETURN && e.key != VK_SPACE) return false;
-        OnClick();
-        return true;
-    }
 
 private:
     const char* icon_;
@@ -1079,14 +1069,17 @@ private:
     // A .lrc picked by hand shows now and is copied next to the song, so it is there next time
     // too (never over a file already there).
     void AddLrcFile() {
+        // Read before the picker: the music goes on while it is open, and the file is for this song.
+        const std::wstring media = CoverPath();
+        const std::shared_ptr<bool> alive = alive_;
         const std::vector<std::wstring> picked = panel::PickFiles(3);
-        const QueueItem* item = TheApp().queue().CurrentItem();
-        const std::wstring media = item ? item->path : TheApp().player().State().path;
-        if (picked.empty() || media.empty()) return;
+        if (!*alive || picked.empty() || media.empty()) return;
         const std::wstring from = picked[0], to = LyricsPathFor(media);
         auto job = std::make_shared<LyricsLoad>();
-        pending_ = job;
-        asked_ = true;
+        if (CoverPath() == media) {  // the song still plays: its lyrics show at once
+            pending_ = job;
+            asked_ = true;
+        }
         const HWND hwnd = GetHost() ? GetHost()->Hwnd() : nullptr;
         std::thread([job, from, to, hwnd] {
             Lyrics l = LoadLyricsFile(from);

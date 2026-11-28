@@ -388,14 +388,6 @@ void ListRow::Paint(Painter& p) {
     p.Text(label, {x, r.y, std::max(0.0f, right - vw - x), r.h}, TextStyle::Body, c.textPrimary);
 }
 
-bool ListRow::OnKeyDown(const KeyEvent& e) {
-    if ((e.key == VK_RETURN || e.key == VK_SPACE) && onClick) {
-        onClick();
-        return true;
-    }
-    return false;
-}
-
 void ListRow::Describe(A11y& a) {
     a.role = Role::Button;
     const std::wstring v = value ? value() : std::wstring();

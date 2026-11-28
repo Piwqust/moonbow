@@ -123,7 +123,6 @@ public:
     bool chevron;
     ui::Size MeasureContent(float availW, float) override { return {availW, 44}; }
     void Paint(ui::Painter& p) override;
-    bool OnKeyDown(const ui::KeyEvent& e) override;
     void Describe(ui::A11y& a) override;
 };
 

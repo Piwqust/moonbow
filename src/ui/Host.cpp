@@ -1799,7 +1799,9 @@ LRESULT Host::WndProc(UINT msg, WPARAM wp, LPARAM lp) {
                 return 0;
             }
             HideTooltip();  // a drag of the window by its title starts
-            if (!popups_.empty()) CloseAllPopups();
+            // Menus, panels and toasts go; a dialog and what it holds (pasted links, a name being
+            // typed) stays while the window is moved or resized.
+            while (!popups_.empty() && !popups_.back().options.modal) ClosePopupAt(popups_.size() - 1);
             break;
 
         case WM_NCLBUTTONUP:
