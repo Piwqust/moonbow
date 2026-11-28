@@ -577,7 +577,7 @@ void NextEpisodeCard::PlayNext() {
 
 bool NextEpisodeCard::AutoNext() const {
     const Config& c = TheApp().config();
-    return c.GetBool("playback.folderAsPlaylist") && !c.GetBool("playback.stopAfterEach");
+    return c.GetBool("playback.folderAsPlaylist") && !c.GetBool("playback.stopAfterEach") && !Live().stopAfter;
 }
 
 void NextEpisodeCard::OnEnded() {

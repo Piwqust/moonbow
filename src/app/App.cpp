@@ -780,6 +780,14 @@ void App::OnPlayerEvents() {
 }
 
 void App::OnPlaybackEnded() {
+    // "Stop after this item" for a file that ends before its stated length runs out (a VBR MP3
+    // without its header): the time-remaining watch never saw it. Nothing is queued now: mpv would
+    // start it at once.
+    if (Live().stopAfter) {
+        Live().SetStopAfter(false, false);
+        ShowToast(main_.get(), Tr(L"Stopped after this item"), "stop", 2000);
+        return;
+    }
     // "Stop after each item" leaves the last frame up (keep-open pauses there).
     if (config_.GetBool("playback.stopAfterEach") && queue_.RepeatMode() != Repeat::One) return;
     // mpv goes on to the queued item by itself (OnAdvanced).

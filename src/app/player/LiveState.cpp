@@ -706,7 +706,7 @@ void LiveState::SetSleepTimer(int minutes) {
     Notify();
 }
 
-void LiveState::SetStopAfter(bool on) {
+void LiveState::SetStopAfter(bool on, bool queueNext) {
     stopAfter = on;
     Player& p = Mpv();
     if (remainingObserver_) p.Unobserve(remainingObserver_);
@@ -721,13 +721,14 @@ void LiveState::SetStopAfter(bool on) {
                 MainWindow* w = TheApp().main();
                 if (w)
                     w->Post([this, w] {
+                        if (!stopAfter) return;  // the file ended meanwhile (App::OnPlaybackEnded)
                         SetStopAfter(false);
                         ui::ShowToast(w, Tr(L"Stopped after this item"), "stop", 2000);
                     });
             }
         });
     }
-    TheApp().SyncNextInPlayer();  // no gapless move to the next item while this is on
+    if (queueNext) TheApp().SyncNextInPlayer();  // no gapless move to the next item while this is on
     Notify();
 }
 

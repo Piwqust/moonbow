@@ -79,7 +79,8 @@ public:
     int sleepMinutes = 0;  // 0 = off
     void SetSleepTimer(int minutes);
     bool stopAfter = false;  // pause at the end of the current item (one-shot)
-    void SetStopAfter(bool on);
+    // `queueNext` off when the item has ended: mpv would start a newly queued one at once.
+    void SetStopAfter(bool on, bool queueNext = true);
 
     // --- presets (ui.json "player.presets") -----------------------------------------------
     struct Preset {
