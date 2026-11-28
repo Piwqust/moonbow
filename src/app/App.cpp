@@ -683,7 +683,10 @@ void App::OnPlayerEvents() {
         lastSecond = sec;
     }
     if (changes & kChangeError) {
-        failedPath_ = queue_.CurrentItem() ? queue_.CurrentItem()->path : std::wstring();
+        // The player's own name for it: in the same batch mpv may have moved on to the queued file.
+        failedPath_ = !s.failedPath.empty() ? s.failedPath
+                      : queue_.CurrentItem() ? queue_.CurrentItem()->path
+                                             : std::wstring();
         failedError_ = s.lastError;
         if (failedPath_.empty()) ShowToast(main_.get(), Fmt(Tr(L"Can't play: {0}"), {s.lastError}), "info", 3000);
     }
@@ -1153,7 +1156,8 @@ void App::RemoveFromQueue(int index) {
 
 void App::OnAdvanced() {
     // The item that just ended gets what Next() saves for it: a finished position, no resume point.
-    if (const QueueItem* prev = queue_.CurrentItem()) {
+    // Not one mpv skipped because it failed (a NAS asleep, a file only in the cloud): not watched.
+    if (const QueueItem* prev = queue_.CurrentItem(); prev && prev->path != player_.State().skippedPath) {
         player_.ForgetPosition(prev->path);
         const double d = player_.AdvancedFromDuration();
         if (d > 0 && config_.GetBool("privacy.saveHistory") && config_.GetBool("privacy.rememberPosition"))
