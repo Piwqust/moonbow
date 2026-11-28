@@ -8,6 +8,7 @@
 
 #include <functional>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace library {
@@ -77,9 +78,14 @@ public:
     std::function<void()> onCleared;
 
 private:
+    static constexpr size_t kNone = static_cast<size_t>(-1);
     HistoryEntry* Touch(const std::wstring& path);  // find or create, move to front
+    size_t IndexOf(const std::wstring& key) const;   // of the first entry with this PathKey, else kNone
 
     std::vector<HistoryEntry> entries_;
+    // PathKey -> index in entries_, built again by the first lookup after a change: pages look up every row.
+    mutable std::unordered_map<std::wstring, size_t> index_;
+    mutable bool indexed_ = false;
     std::wstring exclude_;
     bool dirty_ = false;
     bool loaded_ = false;

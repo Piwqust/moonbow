@@ -1247,6 +1247,11 @@ void TestHistory() {
         CHECK(h.UpdatePosition(L"e:\\music\\B.mp3", 42.4, 200.2) && !h.Dirty());
         CHECK(h.UpdatePosition(L"E:\\Music\\b.mp3", 43.5, 200) && h.Dirty() && h.Flush());
         CHECK(h.Find(L"E:\\Music\\b.mp3")->position == 43.5);
+        // P14: the keyed lookup follows every reorder.
+        h.RecordPlay(L"E:\\Music\\a.flac");
+        for (const library::HistoryEntry& entry : h.Entries()) CHECK(h.Find(entry.path) == &entry);
+        h.RecordPlay(L"e:\\music\\B.MP3");
+        for (const library::HistoryEntry& entry : h.Entries()) CHECK(h.Find(entry.path) == &entry);
     }
     {
         library::History h;

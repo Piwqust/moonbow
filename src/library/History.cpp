@@ -18,6 +18,7 @@ History::~History() {
 
 bool History::Load() {
     loaded_ = true;
+    indexed_ = false;
     entries_.clear();
     dirty_ = false;
     readOnly_ = false;
@@ -82,14 +83,23 @@ bool History::IsExcluded(const std::wstring& path) const {
     return PathMatchSpecExW(path.c_str(), exclude_.c_str(), PMSF_MULTIPLE) == S_OK;
 }
 
+size_t History::IndexOf(const std::wstring& key) const {
+    if (!indexed_) {
+        index_.clear();
+        for (size_t i = 0; i < entries_.size(); ++i) index_.emplace(PathKey(entries_[i].path), i);
+        indexed_ = true;
+    }
+    const auto it = index_.find(key);
+    return it == index_.end() ? kNone : it->second;
+}
+
 HistoryEntry* History::Touch(const std::wstring& path) {
-    std::wstring key = PathKey(path);
-    auto it = std::find_if(entries_.begin(), entries_.end(),
-                           [&](const HistoryEntry& e) { return PathKey(e.path) == key; });
+    const size_t at = IndexOf(PathKey(path));
+    indexed_ = false;
     HistoryEntry entry;
-    if (it != entries_.end()) {
-        entry = std::move(*it);
-        entries_.erase(it);
+    if (at != kNone) {
+        entry = std::move(entries_[at]);
+        entries_.erase(entries_.begin() + static_cast<ptrdiff_t>(at));
     } else {
         entry.path = NormalizePath(path);
         entry.kind = KindOf(path);
@@ -127,10 +137,8 @@ bool History::UpdatePosition(const std::wstring& path, double position, double d
 }
 
 const HistoryEntry* History::Find(const std::wstring& path) const {
-    std::wstring key = PathKey(path);
-    for (const HistoryEntry& e : entries_)
-        if (PathKey(e.path) == key) return &e;
-    return nullptr;
+    const size_t at = IndexOf(PathKey(path));
+    return at == kNone ? nullptr : &entries_[at];
 }
 
 std::vector<HistoryEntry> History::Recent(size_t max, MediaKind kind) const {
@@ -182,6 +190,7 @@ bool History::Remove(const std::wstring& path) {
     size_t before = entries_.size();
     std::erase_if(entries_, [&](const HistoryEntry& e) { return PathKey(e.path) == key; });
     if (entries_.size() == before) return false;
+    indexed_ = false;
     dirty_ = true;
     return true;
 }
@@ -189,6 +198,7 @@ bool History::Remove(const std::wstring& path) {
 bool History::Restore(HistoryEntry e, size_t index) {
     if (Find(e.path)) return false;
     entries_.insert(entries_.begin() + static_cast<ptrdiff_t>(std::min(index, entries_.size())), std::move(e));
+    indexed_ = false;
     dirty_ = true;
     return true;
 }
@@ -196,6 +206,7 @@ bool History::Restore(HistoryEntry e, size_t index) {
 void History::Clear() {
     if (!entries_.empty()) {
         entries_.clear();
+        indexed_ = false;
         dirty_ = true;
     }
     if (onCleared) onCleared();
