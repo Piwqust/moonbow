@@ -48,6 +48,10 @@ public:
     // hwdec-extra-frames for the preset, smooth motion and mpv's deinterlace (settings::
     // HwdecExtraFrames); also App::UpdatePowerSaving.
     void ApplyExtraFrames();
+    // The main window has been minimized a while (MainWindow): decoding the video stops while the
+    // sound plays on, until `off` is false again. Not for music, a video without sound, a finished
+    // file or while recording. A new file comes with its video on; asked again, it goes off too.
+    void SetVideoOff(bool off);
     void RefreshDevices();
 
     // --- Moonbow-managed video tweaks ---------------------------------------------------
@@ -166,6 +170,9 @@ private:
     uintptr_t areaTimer_ = 0;
     std::string appliedHwdec_;     // hwdec mpv runs with (copy-back while CPU filters are on)
     std::string appliedExtraFrames_;  // hwdec-extra-frames mpv has
+    bool videoOff_ = false;        // SetVideoOff: the track offVid_ of load offSerial_ is off
+    int64_t offVid_ = 0;
+    uint64_t offSerial_ = 0;
     bool vfPending_ = false;       // CPU filters wait for the decoder to switch to copy-back
     uintptr_t vfTimer_ = 0;        // applies them anyway if it never reports that
     // Per-file settings of the loaded file.

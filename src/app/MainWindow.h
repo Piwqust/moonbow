@@ -76,6 +76,12 @@ protected:
 private:
     void BuildUi();
     bool Immersive() const;  // fullscreen or hide-UI
+    // WM_SIZE: minimized for kVideoOffMs the video goes off (LiveState::SetVideoOff) until the
+    // window is back. Not while another Moonbow window is up (it may need frames) or in PiP.
+    void WatchMinimized(bool minimized);
+    static constexpr ULONGLONG kVideoOffMs = 8000;
+    UINT_PTR minimizedTimer_ = 0;
+    ULONGLONG minimizedAt_ = 0;
 
     HWND video_ = nullptr;
     ui::Rect videoRect_{};

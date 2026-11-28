@@ -357,6 +357,25 @@ bool FullscreenWithoutControls(const MainWindow* w) {
 
 }  // namespace
 
+void MainWindow::WatchMinimized(bool minimized) {
+    if (!minimized) {
+        if (!minimizedTimer_) return;
+        CancelTimer(minimizedTimer_);
+        minimizedTimer_ = 0;
+        Live().SetVideoOff(false);
+        return;
+    }
+    if (minimizedTimer_) return;
+    minimizedAt_ = GetTickCount64();
+    // Again every second: a recording, another window or the next file can change the answer.
+    minimizedTimer_ = StartTimer(1000, [this] {
+        bool otherWindow = false;  // the separate player windows (the scopes) and Settings
+        for (const Host* h : Host::All())
+            otherWindow |= h != this && h->Hwnd() && IsWindowVisible(h->Hwnd()) && !IsIconic(h->Hwnd());
+        Live().SetVideoOff(GetTickCount64() - minimizedAt_ >= kVideoOffMs && !pip_ && !otherWindow);
+    }, true);
+}
+
 void MainWindow::SetVideoRect(const Rect& r) {
     videoRect_ = r;
     videoWanted_ = !r.Empty();
@@ -663,6 +682,7 @@ bool MainWindow::HandleMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT* result) 
             return false;
         case WM_SIZE:
             if (titleBar_) titleBar_->Refresh();
+            WatchMinimized(wp == SIZE_MINIMIZED);
             return false;
         case WM_WINDOWPOSCHANGED:
             // Dragging the window only moves it (SWP_NOSIZE): nothing to lay out or repaint.

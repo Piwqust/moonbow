@@ -278,6 +278,40 @@ void LiveState::Start() {
     ObserveAll();
 }
 
+void LiveState::SetVideoOff(bool off) {
+    Player& p = Mpv();
+    if (!p.Ready()) return;
+    const PlayerState& s = p.State();
+    // Back on shortly before the end: a file held on its last frame (keep-open) whose video comes
+    // back only then no longer counts as ended, and Play would not start it over.
+    const bool ending = !s.eof && s.duration > 0 && s.duration - s.position < 3 * std::max(1.0, s.speed);
+    off = off && !v_.recording && !ending;  // a recording takes the video too
+    if (videoOff_ && s.loadSerial != offSerial_) videoOff_ = false;  // the new file's video is on
+    if (off == videoOff_) return;
+    if (!off) {
+        videoOff_ = false;
+        for (const Track& t : s.tracks)
+            if (t.type == L"video" && t.selected) return;  // another track was picked meanwhile
+        p.ApplySetting("file-local-options/vid", std::to_string(offVid_));
+        return;
+    }
+    if (!s.fileLoaded || !s.hasVideo || s.eof) return;
+    int64_t video = 0;
+    bool sound = false;
+    for (const Track& t : s.tracks) {
+        if (!t.selected) continue;
+        if (t.type == L"video") video = t.id;
+        if (t.type == L"audio") sound = true;
+    }
+    if (video <= 0 || !sound) return;  // without sound the file would end at once
+    videoOff_ = true;
+    offVid_ = video;
+    offSerial_ = s.loadSerial;
+    // For this file only (and not the user's track choice): the next one opens as usual, so a
+    // video without sound still plays.
+    p.ApplySetting("file-local-options/vid", "no");
+}
+
 void LiveState::ApplyExtraFrames() {
     if (!started_ || !Mpv().Ready()) return;
     const std::string frames = settings::HwdecExtraFrames(Cfg(), deinterlace != "no");
