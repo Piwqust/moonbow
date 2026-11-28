@@ -289,7 +289,7 @@ void Updater::Download(size_t urlIndex, bool user) {
     r.saveTo = SetupPath();
     r.maxBytes = static_cast<size_t>(latest_.setupSize);
     r.timeoutMs = 30000;
-    r.deadlineMs = 30 * 60 * 1000;  // the whole setup: about 100 MB even on a slow line
+    r.deadlineMs = 2 * 60 * 60 * 1000;  // the whole setup: about 100 MB, even at 15 KB/s
     r.bulk = true;
     r.user = user;
     r.allowLoopbackHttp = ui::Host::Automation();

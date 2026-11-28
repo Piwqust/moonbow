@@ -40,6 +40,7 @@
 #include "../src/video/Scopes.h"
 
 #include <windows.h>
+#include <winioctl.h>
 #include <winsock2.h>
 #include <objbase.h>
 #include <shellapi.h>
@@ -2394,6 +2395,95 @@ void TestLibraryLongPaths() {
     CHECK(m && m->path == song && m->size == id3.size() && m->title == L"Deep!" && !m->damaged);
     CHECK(DeleteFileW(library::LongPath(song).c_str()));
     for (; deep != root; deep = library::ParentFolder(deep)) CHECK(RemoveDirectoryW(library::LongPath(deep).c_str()));
+}
+
+// Holds a read/write/handle oplock on a file: any other open of it waits until Release, as a read of a
+// file on a dead share would.
+class StuckFile {
+public:
+    explicit StuckFile(const std::wstring& path) {
+        file_ = CreateFileW(path.c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                            nullptr, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, nullptr);
+        broken_ = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+        ov_.hEvent = broken_;
+        in_ = {REQUEST_OPLOCK_CURRENT_VERSION, sizeof(in_),
+               OPLOCK_LEVEL_CACHE_READ | OPLOCK_LEVEL_CACHE_WRITE | OPLOCK_LEVEL_CACHE_HANDLE,
+               REQUEST_OPLOCK_INPUT_FLAG_REQUEST};
+        const BOOL done = DeviceIoControl(file_, FSCTL_REQUEST_OPLOCK, &in_, sizeof(in_), &out_, sizeof(out_), nullptr, &ov_);
+        granted = !done && GetLastError() == ERROR_IO_PENDING;
+    }
+    // Someone else is opening the file now, and waits.
+    bool Waited(DWORD ms) { return WaitForSingleObject(broken_, ms) == WAIT_OBJECT_0; }
+    void Release() {
+        if (file_ != INVALID_HANDLE_VALUE) CloseHandle(file_);
+        file_ = INVALID_HANDLE_VALUE;
+    }
+    ~StuckFile() {
+        Release();
+        if (broken_) CloseHandle(broken_);
+    }
+    bool granted = false;
+
+private:
+    HANDLE file_ = INVALID_HANDLE_VALUE;
+    HANDLE broken_ = nullptr;
+    OVERLAPPED ov_{};
+    REQUEST_OPLOCK_INPUT_BUFFER in_{};
+    REQUEST_OPLOCK_OUTPUT_BUFFER out_{};
+};
+
+// Destroys `thing` while `stuck` holds its read; how long that took. A regression that waits for the read
+// ends after 15 s (the watchdog lets it go), as a failure instead of a hang.
+template <typename T>
+ULONGLONG TimeDestroy(std::unique_ptr<T>& thing, StuckFile& stuck) {
+    std::atomic<bool> destroyed{false};
+    std::thread watchdog([&] {
+        for (int i = 0; i < 150 && !destroyed; ++i) Sleep(100);
+        if (!destroyed) stuck.Release();
+    });
+    const ULONGLONG from = GetTickCount64();
+    thing.reset();
+    const ULONGLONG took = GetTickCount64() - from;
+    destroyed = true;
+    watchdog.join();
+    return took;
+}
+
+// C19: a read that hangs doesn't keep the closed player alive: the thumbnail workers and the scan are left
+// behind after a few seconds, and the abandoned scan writes nothing.
+void TestExitWithStuckRead() {
+    const std::wstring data = FreshDataDir(L"stuck");
+    const std::wstring root = MakeDir(L"stuck-media");
+    const std::wstring song = root + L"\\Song.mp3";
+    WriteFile(song, std::string(4096, 'x'));
+    {
+        StuckFile stuck(song);
+        if (!stuck.granted) {
+            std::printf("  (no oplock here: skipped)\n");
+            return;
+        }
+        auto thumbs = std::make_unique<library::Thumbnails>(1);
+        thumbs->Request(song, 128, 1);
+        CHECK(stuck.Waited(10000));
+        const ULONGLONG took = TimeDestroy(thumbs, stuck);
+        CHECK_MSG(took >= 2500 && took < 8000, "%llu ms", took);
+        stuck.Release();
+        Sleep(300);  // the worker left behind ends without touching the destroyed object
+    }
+    {
+        StuckFile stuck(song);
+        if (!stuck.granted) return;
+        auto lib = std::make_unique<library::MediaLibrary>();
+        CHECK(lib->AddRoot(root));
+        lib->SetOptions({});
+        lib->Rescan();
+        CHECK(stuck.Waited(10000));
+        const ULONGLONG took = TimeDestroy(lib, stuck);
+        CHECK_MSG(took >= 2500 && took < 8000, "%llu ms", took);
+        stuck.Release();
+        Sleep(500);
+        CHECK(!FileExists(data + L"\\library-cache.json"));
+    }
 }
 
 // Real media from the Windows install, to measure property-store cost and check durations.
@@ -5449,6 +5539,7 @@ const TestCase kTests[] = {
     {"library_cached_start", TestLibraryCachedStart},
     {"library_listing_errors", TestLibraryListingErrors},
     {"library_long_paths", TestLibraryLongPaths},
+    {"exit_with_stuck_read", TestExitWithStuckRead},
     {"tag_reader", TestTagReader},
     {"tag_reader_fuzz", TestTagReaderFuzz},
     {"library_tag_reader", TestLibraryTagReader},

@@ -768,7 +768,7 @@ void MetaStore::Load() {
                 for (const std::wstring& f : {ImageFile("w342", m.poster), ImageFile("w300", m.still),
                                               ImageFile("w780", m.backdrop)})
                     if (!f.empty()) used.insert(library::PathKey(f));
-            const bool prune = out->known && !DataDirReadOnly();
+            const bool prune = out->known && !ImageDir().empty() && !DataDirReadOnly();
             WIN32_FIND_DATAW fd;
             HANDLE h = FindFirstFileExW((ImageDir() + L"\\*").c_str(), FindExInfoBasic, &fd, FindExSearchNameMatch,
                                         nullptr, 0);
