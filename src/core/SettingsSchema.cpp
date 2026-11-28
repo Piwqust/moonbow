@@ -1712,9 +1712,9 @@ void BuildMedia(Builder& b) {
             {"yadif", L"Yadif (CPU-heavy)", L"Yadif (нагружает процессор)"}},
            "auto")
         .Desc(L"The graphics card deinterlaces without extra CPU load. Bwdif and Yadif run on the processor and copy "
-              L"every frame to memory.",
+              L"every frame to memory: they take many times more processor power, most of all on 4K video.",
               L"Видеокарта устраняет чересстрочность без нагрузки на процессор. Bwdif и Yadif работают на процессоре и "
-              L"копируют каждый кадр в память.")
+              L"копируют каждый кадр в память: процессор нагружается в разы сильнее, особенно на видео 4K.")
         .When("video.deinterlace", "off", true)
         .MpvBuild("deinterlace", BuildDeinterlace, "no")
         .MpvBuild("vf", BuildVf);
@@ -2815,8 +2815,10 @@ void BuildSystem(Builder& b) {
            {{"off", L"Off", L"Выкл."}, {"low", L"Low", L"Слабая"}, {"medium", L"Medium", L"Средняя"},
             {"high", L"High", L"Сильная"}},
            "off")
-        .Desc(L"Smooth blocky artifacts in low-bitrate video. Uses the CPU.",
-              L"Сглаживать блочные артефакты в видео с низким битрейтом. Нагружает процессор.")
+        .Desc(L"Smooth blocky artifacts in low-bitrate video. Runs on the processor and copies every frame to memory: "
+              L"it takes many times more processor power, most of all on 4K video.",
+              L"Сглаживать блочные артефакты в видео с низким битрейтом. Работает на процессоре и копирует каждый кадр в "
+              L"память: процессор нагружается в разы сильнее, особенно на видео 4K.")
         .MpvBuild("vf", BuildVf);
     b.Pick("performance.skipLoopFilter", L"Skip the H.264 loop filter", L"Пропускать фильтр H.264",
            {{"never", L"Never", L"Никогда", "default"},
