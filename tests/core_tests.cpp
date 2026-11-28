@@ -4241,6 +4241,23 @@ void TestUserChoiceHash() {
 
 // The async client without the internet: refused URLs, a refused local port (offline state)
 // and an answer from the disk cache, all delivered through the message loop.
+// gzip with stored (uncompressed) deflate blocks: a real gzip body without a compressor.
+std::string GzipStored(const std::string& body) {
+    std::string out("\x1f\x8b\x08\0\0\0\0\0\0\xff", 10);
+    for (size_t at = 0; at < body.size();) {
+        const uint32_t n = static_cast<uint32_t>(std::min<size_t>(body.size() - at, 65535));
+        out += static_cast<char>(at + n == body.size() ? 1 : 0);
+        out += tagbytes::Le16(n) + tagbytes::Le16(~n) + body.substr(at, n);
+        at += n;
+    }
+    uint32_t crc = 0xFFFFFFFF;
+    for (const unsigned char c : body) {
+        crc ^= c;
+        for (int k = 0; k < 8; ++k) crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1)));
+    }
+    return out + tagbytes::Le32(~crc) + tagbytes::Le32(static_cast<uint32_t>(body.size()));
+}
+
 void TestHttpClient() {
     auto wait = [](const std::shared_ptr<bool>& done) {
         const ULONGLONG end = GetTickCount64() + 15000;
@@ -4330,17 +4347,20 @@ void TestHttpClient() {
                            listen(srv, 4) == 0 && getsockname(srv, reinterpret_cast<sockaddr*>(&addr), &addrLen) == 0;
     CHECK(listening);
     if (!listening) return;
-    std::thread server([srv] {
-        for (int served = 0; served < 3; ++served) {
+    const std::string large = "{\"ok\":\"" + std::string(200000, 'z') + "\"}";  // several reads
+    std::thread server([srv, &large] {
+        for (int served = 0; served < 4; ++served) {
             SOCKET c = accept(srv, nullptr, nullptr);
             if (c == INVALID_SOCKET) return;
             std::string req;
             char buf[1024];
             int n = 0;
             while (req.find("\r\n\r\n") == std::string::npos && (n = recv(c, buf, sizeof(buf), 0)) > 0) req.append(buf, n);
-            const std::string body = req.find("/json") != std::string::npos ? "{\"ok\":1}" : "<html>Sign in</html>";
+            const bool gzip = req.find("/gzip") != std::string::npos;
+            const std::string body = gzip ? GzipStored(large)
+                                     : req.find("/json") != std::string::npos ? "{\"ok\":1}" : "<html>Sign in</html>";
             const std::string out = "HTTP/1.1 200 OK\r\nContent-Length: " + std::to_string(body.size()) +
-                                    "\r\nConnection: close\r\n\r\n" + body;
+                                    (gzip ? "\r\nContent-Encoding: gzip" : "") + "\r\nConnection: close\r\n\r\n" + body;
             send(c, out.data(), static_cast<int>(out.size()), 0);
             shutdown(c, SD_SEND);
             closesocket(c);
@@ -4369,6 +4389,8 @@ void TestHttpClient() {
     CHECK(fetch(L"/json", "test:json") && got.Ok() && !got.fromCache);
     CHECK(net::SharedDisk().Get("test:json", &e) && e.body == "{\"ok\":1}");
     CHECK(net::NetworkRequests() == sent + 3);
+    // A gzip answer, larger than one read, arrives decompressed and whole.
+    CHECK(fetch(L"/gzip", "") && got.Ok() && got.body == large);
     server.join();
 
     // P16: a server that trickles runs into the deadline, though no single read takes long.
