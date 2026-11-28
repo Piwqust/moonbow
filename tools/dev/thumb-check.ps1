@@ -1,11 +1,16 @@
 # Renders Explorer thumbnails through MoonbowThumbs.dll without registering it: loads the DLL,
-# asks it for each file's thumbnail and saves <Out>\<name>.png. Fails when any file gets none.
-# Usage: powershell -File tools\dev\thumb-check.ps1 -Dll build\MoonbowThumbs.dll -Out $env:TEMP\thumbs a.mp3 b.aac
+# asks it for each file's thumbnail and saves <Out>\<file name>.png. Fails when any file gets none.
+#   -Own           renders a copy under an unknown extension, so no other handler (Icaros) answers:
+#                  what the DLL reads itself
+#   -RequireCover  also fails when a file gets Moonbow's stand-in record instead of its cover
+# Usage: powershell -File tools\dev\thumb-check.ps1 -Dll build\MoonbowThumbs.dll -Out $env:TEMP\thumbs -Own -RequireCover a.mp3 b.flac
 [CmdletBinding(PositionalBinding = $false)]
 param(
     [Parameter(Mandatory)][string]$Dll,
     [Parameter(Mandatory)][string]$Out,
     [int]$Size = 256,
+    [switch]$Own,
+    [switch]$RequireCover,
     [Parameter(Mandatory, ValueFromRemainingArguments)][string[]]$Files
 )
 $ErrorActionPreference = "Stop"
@@ -46,10 +51,13 @@ public static class ThumbCheck {
         IntPtr bmp; int alpha;
         int hr = ((IThumbnailProvider)o).GetThumbnail(cx, out bmp, out alpha);
         if (hr != 0 || bmp == IntPtr.Zero) return "no thumbnail, hr=0x" + hr.ToString("X8");
-        using (var img = System.Drawing.Image.FromHbitmap(bmp)) {
+        using (var img = System.Drawing.Image.FromHbitmap(bmp))
+        using (var pixels = new System.Drawing.Bitmap(img)) {
             img.Save(png, System.Drawing.Imaging.ImageFormat.Png);
             DeleteObject(bmp);
-            return img.Width + "x" + img.Height;
+            var corner = pixels.GetPixel(2, 2);  // the stand-in record's background is #1C1E24
+            bool standIn = Math.Abs(corner.R - 0x1C) <= 2 && Math.Abs(corner.G - 0x1E) <= 2 && Math.Abs(corner.B - 0x24) <= 2;
+            return img.Width + "x" + img.Height + (standIn ? " stand-in" : "");
         }
     }
 }
@@ -59,9 +67,14 @@ $dllPath = (Resolve-Path $Dll).Path
 $failed = 0
 foreach ($f in $Files) {
     $path = (Resolve-Path -LiteralPath $f).Path
-    $png = Join-Path $Out ([IO.Path]::GetFileNameWithoutExtension($path) + ".png")
-    $result = [ThumbCheck]::Render($dllPath, $path, $png, $Size)
-    if ($result -like "no thumbnail*") { $failed++ }
+    $png = Join-Path $Out ([IO.Path]::GetFileName($path) + ".png")
+    $render = $path
+    if ($Own) {
+        $render = Join-Path $Out ([IO.Path]::GetFileName($path) + ".own")
+        Copy-Item -LiteralPath $path -Destination $render -Force
+    }
+    $result = [ThumbCheck]::Render($dllPath, $render, $png, $Size)
+    if ($result -like "no thumbnail*" -or ($RequireCover -and $result -like "* stand-in")) { $failed++ }
     Write-Host "$result  $([IO.Path]::GetFileName($path))"
 }
-if ($failed) { throw "$failed file(s) got no thumbnail" }
+if ($failed) { throw "$failed file(s) failed" }

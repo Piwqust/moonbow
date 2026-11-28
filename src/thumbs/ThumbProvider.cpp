@@ -124,7 +124,8 @@ HRESULT FromCover(IWICImagingFactory* wic, const std::vector<uint8_t>& cover, UI
         return E_FAIL;
     UINT w = 0, h = 0;
     frame->GetSize(&w, &h);
-    if (!w || !h) return E_FAIL;
+    // A tiny file can claim a huge picture: decoding it would take the thumbnail host's memory.
+    if (!w || !h || w > 16384 || h > 16384 || uint64_t{w} * h > 64'000'000) return E_FAIL;
     // Explorer wants the longer side at most cx.
     const double k = std::min(1.0, double(cx) / std::max(w, h));
     const UINT tw = std::max(1u, UINT(std::lround(w * k))), th = std::max(1u, UINT(std::lround(h * k)));
@@ -245,6 +246,16 @@ public:
         if (!stream_ || !cx) return E_UNEXPECTED;
         *bmp = nullptr;
         *alpha = WTSAT_RGB;
+        // An exception that leaves a COM call takes the thumbnail host down.
+        try {
+            return Draw(cx, bmp, alpha);
+        } catch (...) {
+            return E_FAIL;
+        }
+    }
+
+private:
+    HRESULT Draw(UINT cx, HBITMAP* bmp, WTS_ALPHATYPE* alpha) {
         const wchar_t* dot = PathFindExtensionW(name_.c_str());
         if (SUCCEEDED(FromPrevious(stream_.Get(), dot, cx, bmp, alpha))) return S_OK;
         *alpha = WTSAT_RGB;
@@ -254,14 +265,15 @@ public:
         StreamSource src(stream_.Get());
         library::TagInfo tags;
         library::TagOptions opt;
-        opt.tags = false;
-        opt.cover = true;
-        if (library::ReadTags(src, &tags, opt) && tags.hasCover && !tags.cover.empty() && SUCCEEDED(FromCover(wic.Get(), tags.cover, cx, bmp)))
-            return S_OK;
+        opt.cover = true;  // tags stay on: with them off TagReader skips every cover
+        try {
+            if (library::ReadTags(src, &tags, opt) && !tags.cover.empty() && SUCCEEDED(FromCover(wic.Get(), tags.cover, cx, bmp)))
+                return S_OK;
+        } catch (...) {  // a broken tag: the stand-in record
+        }
         return StandInRecord(wic.Get(), ArtSeed(name_), cx, bmp);
     }
 
-private:
     std::atomic<long> refs_{1};
     ComPtr<IStream> stream_;
     std::wstring name_;

@@ -283,9 +283,12 @@ std::shared_ptr<ThumbnailBitmap> ExtractThumbnail(const std::wstring& path, int 
         if (auto frame = FrameAt(file, _wtof(path.c_str() + bar + 1), size)) return frame;
         return ExtractThumbnail(file, size);
     }
-    std::shared_ptr<ThumbnailBitmap> bmp = FromShell(path, size);
-    if (bmp || KindOf(path) != MediaKind::Audio) return bmp;
-    if ((bmp = FromEmbeddedCover(path, size))) return bmp;
+    if (KindOf(path) != MediaKind::Audio) return FromShell(path, size);
+    // Songs: the cover in the tags, then the folder's art. For the types the tag reader covers the
+    // shell is not asked about the song: its answer comes from MoonbowThumbs.dll, whose stand-in
+    // record would count as a cover.
+    std::shared_ptr<ThumbnailBitmap> bmp = FromEmbeddedCover(path, size);
+    if (bmp) return bmp;
     // No embedded cover: look for the usual album art files next to the song.
     std::wstring folder = ParentFolder(path);
     for (const wchar_t* name : {L"cover.jpg", L"folder.jpg", L"front.jpg", L"cover.png", L"folder.png", L"AlbumArt.jpg"}) {
@@ -294,7 +297,7 @@ std::shared_ptr<ThumbnailBitmap> ExtractThumbnail(const std::wstring& path, int 
         if (attr == INVALID_FILE_ATTRIBUTES || (attr & FILE_ATTRIBUTE_DIRECTORY)) continue;
         if ((bmp = FromShell(candidate, size))) return bmp;
     }
-    return nullptr;
+    return ReadsCovers(path) ? nullptr : FromShell(path, size);
 }
 
 Thumbnails::Thumbnails(int workers) : workerCount_(std::clamp(workers, 1, 8)) {}

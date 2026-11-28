@@ -318,6 +318,16 @@ int MetadataThreads() {
     return static_cast<int>(std::clamp(cores / 2, 1u, 4u));
 }
 
+// An item's metadata and search key. One broken file must not end the scan, let alone the app: the
+// scan threads have nothing above them to catch an exception.
+void ReadItem(MediaItem& it) {
+    try {
+        ReadMetadata(it);
+    } catch (...) {
+    }
+    FillSearchKey(it);
+}
+
 // Reads metadata for items[pending[first..last)] on `threads` worker threads.
 void ReadMetadataParallel(Snapshot& snap, const std::vector<size_t>& pending, size_t first, size_t last, int threads,
                           const std::atomic<bool>& cancel, std::atomic<size_t>& progress) {
@@ -326,9 +336,7 @@ void ReadMetadataParallel(Snapshot& snap, const std::vector<size_t>& pending, si
         HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED | COINIT_DISABLE_OLE1DDE);
         SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN);
         for (size_t i; !cancel && (i = next++) < last;) {
-            MediaItem& it = snap.items[pending[i]];
-            ReadMetadata(it);
-            FillSearchKey(it);
+            ReadItem(snap.items[pending[i]]);
             progress.fetch_add(1, std::memory_order_relaxed);
         }
         SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_END);
@@ -867,8 +875,7 @@ void MediaLibrary::ScanThread(uint64_t generation, std::vector<std::wstring> roo
     size_t done = 0;
     auto tm = Clock::now();
     while (done < pending.size() && done < kProbeFiles && !cancel) {
-        ReadMetadata(snap->items[pending[done]]);
-        FillSearchKey(snap->items[pending[done]]);
+        ReadItem(snap->items[pending[done]]);
         ++done;
         ++progressDone_;
         announce();

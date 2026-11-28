@@ -128,16 +128,20 @@ bool EqualsNoCaseA(std::string_view a, std::string_view b) {
     return true;
 }
 
+// ASCII 0-9 only: iswdigit also takes superscripts and other scripts' digits, which are no
+// numbers here and make std::stoi throw.
+bool IsDigit(wchar_t c) { return c >= L'0' && c <= L'9'; }
+
 // "3", "03/12", " 7 of 9" -> 3 / 12, 7 / 9. Leading number only for the first.
 void ParseNumberPair(const std::wstring& s, int* first, int* second) {
     size_t i = 0;
-    while (i < s.size() && !std::iswdigit(s[i])) {
+    while (i < s.size() && !IsDigit(s[i])) {
         if (!std::iswspace(s[i])) return;  // "A1" (vinyl sides) is no track number
         ++i;
     }
     long long a = 0;
     size_t digits = 0;
-    while (i < s.size() && std::iswdigit(s[i]) && digits < 9) a = a * 10 + (s[i++] - L'0'), ++digits;
+    while (i < s.size() && IsDigit(s[i]) && digits < 9) a = a * 10 + (s[i++] - L'0'), ++digits;
     if (digits == 0) return;
     if (first && *first <= 0 && a > 0) *first = static_cast<int>(a);
     const size_t slash = s.find(L'/', i);
@@ -146,16 +150,16 @@ void ParseNumberPair(const std::wstring& s, int* first, int* second) {
     while (i < s.size() && std::iswspace(s[i])) ++i;
     long long b = 0;
     digits = 0;
-    while (i < s.size() && std::iswdigit(s[i]) && digits < 9) b = b * 10 + (s[i++] - L'0'), ++digits;
+    while (i < s.size() && IsDigit(s[i]) && digits < 9) b = b * 10 + (s[i++] - L'0'), ++digits;
     if (digits && *second <= 0 && b > 0) *second = static_cast<int>(b);
 }
 
 int ParseYear(const std::wstring& s) {
     // "2004", "2004-05-01", "2004-05-01T12:00": the first run of four digits.
     for (size_t i = 0; i + 4 <= s.size(); ++i) {
-        if (!std::iswdigit(s[i])) continue;
+        if (!IsDigit(s[i])) continue;
         size_t j = i;
-        while (j < s.size() && std::iswdigit(s[j])) ++j;
+        while (j < s.size() && IsDigit(s[j])) ++j;
         if (j - i == 4) {
             const int y = std::stoi(s.substr(i, 4));
             return y > 0 ? y : 0;
@@ -206,12 +210,12 @@ std::wstring ResolveId3Genre(const std::wstring& raw) {
             const std::wstring ref = s.substr(1, close - 1);
             if (ref == L"RX") return L"Remix";
             if (ref == L"CR") return L"Cover";
-            if (!ref.empty() && ref.size() <= 3 && std::all_of(ref.begin(), ref.end(), [](wchar_t c) { return std::iswdigit(c); }))
+            if (!ref.empty() && ref.size() <= 3 && std::all_of(ref.begin(), ref.end(), [](wchar_t c) { return IsDigit(c); }))
                 return Id3GenreName(std::stoi(ref));
             return s;
         }
     }
-    if (!s.empty() && s.size() <= 3 && std::all_of(s.begin(), s.end(), [](wchar_t c) { return std::iswdigit(c); })) {
+    if (!s.empty() && s.size() <= 3 && std::all_of(s.begin(), s.end(), [](wchar_t c) { return IsDigit(c); })) {
         std::wstring name = Id3GenreName(std::stoi(s));
         return name.empty() ? s : name;
     }
@@ -1413,6 +1417,16 @@ std::wstring DecodeLegacyText(const uint8_t* data, size_t size, unsigned codePag
     if (!w.empty()) return w;
     // Not CP_ACP: the manifest makes that UTF-8 inside Moonbow.exe.
     return Widen(data, size, codePage ? codePage : SystemCodePage(), 0);
+}
+
+bool ReadsCovers(std::wstring_view path) {
+    const size_t dot = path.find_last_of(L".\\/");
+    if (dot == std::wstring_view::npos || path[dot] != L'.') return false;
+    const std::wstring ext(path.substr(dot));
+    for (const wchar_t* known : {L".mp3", L".flac", L".m4a", L".m4b", L".aac", L".ogg", L".oga", L".opus", L".wav", L".aiff",
+                                 L".aif", L".ape", L".wv"})
+        if (_wcsicmp(ext.c_str(), known) == 0) return true;
+    return false;
 }
 
 bool ReadTags(ByteSource& src, TagInfo* out, const TagOptions& opt) {

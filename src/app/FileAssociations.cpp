@@ -1,6 +1,7 @@
 #include "app/FileAssociations.h"
 #include "app/I18n.h"
 #include "core/UserChoice.h"
+#include "library/TagReader.h"
 #include "thumbs/ThumbsClsid.h"
 #include "ui/Host.h"
 
@@ -163,6 +164,18 @@ std::wstring ThumbHandlerKey(const wchar_t* ext) {
     return std::wstring(L"Software\\Classes\\") + ext + L"\\ShellEx\\" SHELL_THUMBNAIL_HANDLER_STR;
 }
 
+// Only an entry that is still Moonbow's: another app may have taken the type since.
+bool RemoveThumbHandler(const wchar_t* ext) {
+    wchar_t value[64];
+    DWORD n = sizeof(value);
+    if (RegGetValueW(HKEY_CURRENT_USER, ThumbHandlerKey(ext).c_str(), nullptr, RRF_RT_REG_SZ, nullptr, value, &n) !=
+            ERROR_SUCCESS ||
+        _wcsicmp(value, MOONBOW_THUMBS_CLSID_STR) != 0)
+        return true;
+    const LSTATUS s = RegDeleteKeyW(HKEY_CURRENT_USER, ThumbHandlerKey(ext).c_str());
+    return s == ERROR_SUCCESS || s == ERROR_FILE_NOT_FOUND;
+}
+
 // Explorer thumbnails for audio from MoonbowThumbs.dll next to the exe: the cover, else the stand-in
 // record. The DLL hands each file to the type's machine-wide handler first (Icaros, say), so this
 // HKCU entry only adds what that one could not draw. Without the DLL (a dev build) nothing is written.
@@ -172,7 +185,12 @@ bool WriteThumbnailHandler(const std::wstring& exe) {
     const std::wstring clsid = kThumbsClsidKey;
     bool ok = SetValue(clsid, nullptr, L"Moonbow thumbnails") && SetValue(clsid + L"\\InprocServer32", nullptr, dll) &&
               SetValue(clsid + L"\\InprocServer32", L"ThreadingModel", L"Apartment");
-    for (const wchar_t* ext : kAudio) ok &= SetValue(ThumbHandlerKey(ext), nullptr, MOONBOW_THUMBS_CLSID_STR);
+    for (const wchar_t* ext : kAudio) {
+        if (library::ReadsCovers(ext))
+            ok &= SetValue(ThumbHandlerKey(ext), nullptr, MOONBOW_THUMBS_CLSID_STR);
+        else  // earlier versions registered every type, which hid Windows' own covers (WMA)
+            ok &= RemoveThumbHandler(ext);
+    }
     return ok;
 }
 
@@ -231,14 +249,7 @@ bool UnregisterFileAssociations() {
         ok &= gone(RegDeleteKeyValueW(HKEY_CURRENT_USER, (std::wstring(L"Software\\Classes\\") + ext + L"\\OpenWithProgids").c_str(), progId));
     });
     ok &= gone(RegDeleteKeyValueW(HKEY_CURRENT_USER, L"Software\\RegisteredApplications", L"Moonbow"));
-    // Only a handler entry that is still Moonbow's: another app may have taken the type since.
-    for (const wchar_t* ext : kAudio) {
-        wchar_t value[64];
-        DWORD n = sizeof(value);
-        if (RegGetValueW(HKEY_CURRENT_USER, ThumbHandlerKey(ext).c_str(), nullptr, RRF_RT_REG_SZ, nullptr, value, &n) == ERROR_SUCCESS &&
-            _wcsicmp(value, MOONBOW_THUMBS_CLSID_STR) == 0)
-            ok &= gone(RegDeleteKeyW(HKEY_CURRENT_USER, ThumbHandlerKey(ext).c_str()));
-    }
+    for (const wchar_t* ext : kAudio) ok &= RemoveThumbHandler(ext);
     ok &= removeTree(kThumbsClsidKey);
     SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
     return ok;

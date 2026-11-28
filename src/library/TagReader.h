@@ -106,6 +106,10 @@ struct TagOptions {
     unsigned codePage = 0;  // 8-bit legacy text (ID3v1, Latin-1 ID3v2 frames, RIFF INFO); 0 = the system's
 };
 
+// Whether covers of this type (by extension) are read here: the types MoonbowThumbs.dll is
+// registered for, and the songs Moonbow does not ask the shell about.
+bool ReadsCovers(std::wstring_view path);
+
 // True when the content is a format above (`out->format` says which), even if it has no tags.
 bool ReadTags(ByteSource& src, TagInfo* out, const TagOptions& opt = {});
 bool ReadTagsFromFile(const std::wstring& path, TagInfo* out, const TagOptions& opt = {});
