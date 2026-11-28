@@ -149,7 +149,9 @@ WindowPlan PlanWindow(const std::vector<ReadPos>& readers, const std::vector<int
     const auto piecesFor = [pieceBytes](int64_t bytes) {
         return static_cast<int>((bytes + pieceBytes - 1) / pieceBytes);
     };
-    const int ahead = readers.empty() ? 0 : std::max(4, capacity * 3 / 4 / static_cast<int>(readers.size()));
+    const int reading = static_cast<int>(std::count_if(readers.begin(), readers.end(),
+                                                       [](const ReadPos& r) { return r.reading; }));
+    const int ahead = reading == 0 ? 0 : std::max(4, capacity * 3 / 4 / reading);
     const int urgent = std::clamp(piecesFor(8 << 20), 4, 24);
     const int pin = std::clamp(piecesFor(2 << 20), 1, 4);
 
@@ -159,6 +161,7 @@ WindowPlan PlanWindow(const std::vector<ReadPos>& readers, const std::vector<int
         p = std::max(p, priority);
     };
     for (const ReadPos& r : readers) {
+        if (!r.reading) continue;
         const int end = std::min(r.last, r.piece + ahead - 1);
         for (int i = std::max(r.first, r.piece); i <= end; ++i) {
             const bool soon = i < r.piece + urgent;
@@ -181,7 +184,7 @@ WindowPlan PlanWindow(const std::vector<ReadPos>& readers, const std::vector<int
         ++total;
         int64_t distance = INT64_MAX / 2;
         for (const ReadPos& r : readers) {
-            if (c < r.first || c > r.last) continue;
+            if (!r.reading || c < r.first || c > r.last) continue;
             // What lies behind counts twice: playback goes forward.
             const int64_t d = c < r.piece ? 2ll * (r.piece - c) : c - r.piece;
             distance = std::min(distance, d);

@@ -45,6 +45,14 @@ std::vector<int> PieceStore::Ready() {
     return out;
 }
 
+std::vector<int> PieceStore::Unfinished() {
+    std::lock_guard lock(mutex);
+    std::vector<int> out;
+    for (const auto& [index, p] : pieces)
+        if (!p.ready) out.push_back(index);
+    return out;
+}
+
 int64_t PieceStore::Bytes() {
     std::lock_guard lock(mutex);
     return bytes;
@@ -231,7 +239,8 @@ public:
     }
     void async_clear_piece(lt::storage_index_t idx, lt::piece_index_t piece,
                            std::function<void(lt::piece_index_t)> handler) override {
-        torrents_[Slot(idx)]->store->Drop(static_cast<int>(piece));  // it failed its hash check
+        // It failed its hash check, or was evicted (Moonbow's evict_pieces).
+        torrents_[Slot(idx)]->store->Drop(static_cast<int>(piece));
         boost::asio::post(io_, [handler = std::move(handler), piece] { handler(piece); });
     }
     void update_stats_counters(lt::counters&) const override {}

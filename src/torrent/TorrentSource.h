@@ -65,11 +65,13 @@ std::vector<File> CompanionFiles(const Entry& entry, const File& video, bool sub
 
 // --- what to keep in memory ---------------------------------------------------------------
 
-// One open stream: the piece it reads now and its file's pieces (inclusive).
+// One open stream: the piece it reads now and its file's pieces (inclusive). One not being read gets
+// nothing: a player keeps every separate dub of a video open, but reads only the one that plays.
 struct ReadPos {
     int piece = 0;
     int first = 0;
     int last = 0;
+    bool reading = true;
 };
 
 struct WindowPlan {

@@ -13,16 +13,18 @@ index 3aa75b7..7af7c95 100644
  		void cancel_non_critical();
  		void set_piece_deadline(piece_index_t piece, int t, deadline_flags_t flags);
 diff --git a/include/libtorrent/torrent_handle.hpp b/include/libtorrent/torrent_handle.hpp
-index 8221ed7..344213c 100644
+index 8221ed7..22c791a 100644
 --- a/include/libtorrent/torrent_handle.hpp
 +++ b/include/libtorrent/torrent_handle.hpp
-@@ -439,6 +439,12 @@ namespace aux {
+@@ -439,6 +439,14 @@ namespace aux {
  		void reset_piece_deadline(piece_index_t index) const;
  		void clear_piece_deadlines() const;
  
 +		// Moonbow: for a disk backend that keeps pieces in a bounded memory cache.
-+		// Tells libtorrent these finished pieces are gone: peers get "don't have"
-+		// (BEP 54) and the pieces can be downloaded again. Give them priority 0
++		// Tells libtorrent these pieces are gone: finished ones get "don't have"
++		// (BEP 54), half-downloaded ones at priority 0 forget their blocks and
++		// cancel what is still requested. The disk gets async_clear_piece() for
++		// each, and the pieces can be downloaded again. Give them priority 0
 +		// first, or they are requested again at once.
 +		void evict_pieces(std::vector<piece_index_t> pieces) const;
 +
@@ -48,16 +50,17 @@ index 17ba1e3..88f083f 100644
  
  			if (eps.empty())
 diff --git a/src/torrent.cpp b/src/torrent.cpp
-index ac194ef..d0e9f71 100644
+index ac194ef..57764d9 100644
 --- a/src/torrent.cpp
 +++ b/src/torrent.cpp
-@@ -5424,6 +5424,44 @@ namespace {
+@@ -5424,6 +5424,73 @@ namespace {
  	{
  		remove_time_critical_piece(piece);
  	}
 +#endif // TORRENT_DISABLE_STREAMING
 +
-+	// Moonbow: the reverse of we_have() for pieces dropped from a memory cache
++	// Moonbow: the reverse of we_have() for pieces dropped from a memory cache,
++	// and of a partial download for pieces nothing wants any more
 +	void torrent::evict_pieces(std::vector<piece_index_t> const& pieces)
 +	{
 +		TORRENT_ASSERT(is_single_thread());
@@ -71,17 +74,45 @@ index ac194ef..d0e9f71 100644
 +		for (piece_index_t const index : pieces)
 +		{
 +			if (index < piece_index_t(0) || index >= m_torrent_file->end_piece()) continue;
-+			if (!m_picker->have_piece(index)) continue;
-+			for (auto p : m_connections)
++			if (m_picker->have_piece(index))
 +			{
-+				TORRENT_INCREMENT(m_iterating_connections);
-+				p->reject_piece(index);
-+				p->write_dont_have(index);
++				for (auto p : m_connections)
++				{
++					TORRENT_INCREMENT(m_iterating_connections);
++					p->reject_piece(index);
++					p->write_dont_have(index);
++				}
++				m_picker->we_dont_have(index);
 +			}
-+			m_picker->we_dont_have(index);
++			else
++			{
++				// a half-downloaded piece at priority 0 would stay forever. Its
++				// blocks are forgotten, unless one is being written or hashed:
++				// then the next call gets it.
++				if (m_picker->piece_priority(index) != dont_download) continue;
++				piece_picker::downloading_piece st;
++				m_picker->piece_info(index, st);
++				if (st.writing > 0 || st.hashing || st.locked) continue;
++				// requests still out for it are cancelled; a block that arrives
++				// anyway starts the piece again, for the next call
++				for (auto p : m_connections)
++				{
++					TORRENT_INCREMENT(m_iterating_connections);
++					std::vector<piece_block> out;
++					for (auto const* queue : {&p->download_queue(), &p->request_queue()})
++						for (pending_block const& b : *queue)
++							if (b.block.piece_index == index) out.push_back(b.block);
++					for (piece_block const& b : out) p->cancel_request(b, true);
++				}
++				m_picker->restore_piece(index);
++			}
++			// the memory disk drops what it still holds of the piece
++			if (m_storage)
++				m_ses.disk_thread().async_clear_piece(m_storage, index, [](piece_index_t) {});
 +			changed = true;
 +		}
 +		if (!changed) return;
++		m_ses.deferred_submit_jobs();
 +
 +		// rebuilt from the picker when next asked for
 +		m_file_progress.clear();

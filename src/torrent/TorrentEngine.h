@@ -26,6 +26,7 @@ struct Status {
     int64_t downloaded = 0;  // bytes since it went online
     int activeSeconds = 0;   // online this long
     int64_t memory = 0;    // bytes in the cache
+    int64_t unfinished = 0;  // of them, in pieces not complete yet
     int64_t ahead = 0;     // bytes ready ahead of the newest stream's position
     bool waiting = false;  // a stream waits for data right now
     std::wstring error;

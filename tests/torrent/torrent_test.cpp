@@ -336,6 +336,21 @@ int wmain(int argc, wchar_t** argv) {
     char one = 0;
     Check(stream->Read(&one, 1) == 0, "reading past the end returns 0");
 
+    // Seek after seek over a slow seeder leaves half-downloaded pieces behind: they must go with the window,
+    // or memory grows past the budget with every one (C02).
+    seeder.handle.set_upload_limit(4 << 20);
+    bool hopped = true;
+    for (int i = 0; i < 30 && hopped; ++i)
+        hopped = ReadMatches(*stream, video, (static_cast<int64_t>(i * 37 % 80) << 21) + 1, 1);
+    seeder.handle.set_upload_limit(0);
+    std::this_thread::sleep_for(3s);
+    const torrent::Status settled = engine.StatusOf(hash);
+    std::printf("        after 30 seeks and 3 s: %.1f MB in memory, %.1f MB of it in unfinished pieces\n",
+                settled.memory / 1048576.0, settled.unfinished / 1048576.0);
+    Check(hopped, "30 seeks over a slow seeder read the right bytes");
+    Check(settled.unfinished == 0 && settled.memory <= kBudget + 2 * kPiece,
+          "half-downloaded pieces don't pile up past the budget");
+
     // A second stream (the subtitles) next to the first.
     std::unique_ptr<torrent::Stream> second = engine.OpenStream(hash, subs[0].index);
     Check(second && ReadMatches(*second, subtitle, 0, static_cast<int64_t>(subtitle.size())),

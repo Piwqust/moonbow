@@ -5232,6 +5232,17 @@ void TestTorrentWindow() {
     // Huge pieces and a small budget: still a read-ahead.
     plan = torrent::PlanWindow({{0, 0, 999}}, {}, 16 << 20, 64 << 20);
     CHECK(priority(plan, 8) != 0);
+    // C03: dubs a player keeps open but doesn't read get nothing and don't shrink the film's read-ahead;
+    // what is cached of them goes first.
+    std::vector<torrent::ReadPos> dubbed{{500, 100, 1099}};
+    for (int i = 0; i < 24; ++i) dubbed.push_back({1100 + 10 * i, 1100 + 10 * i, 1109 + 10 * i, false});
+    const torrent::WindowPlan alone = torrent::PlanWindow({{500, 100, 1099}}, {}, kPiece, kBudget);
+    plan = torrent::PlanWindow(dubbed, {}, kPiece, kBudget);
+    CHECK(plan.wanted == alone.wanted && plan.urgent == alone.urgent);
+    cached.assign({1101});
+    for (int i = 470; i < 505; ++i) cached.push_back(i);  // over the 100 pieces that fit
+    plan = torrent::PlanWindow(dubbed, cached, kPiece, kBudget);
+    CHECK(!plan.evict.empty() && plan.evict.front() == 1101);
     // Nothing reads: nothing is fetched, the cache stays.
     plan = torrent::PlanWindow({}, {1, 2, 3}, kPiece, kBudget);
     CHECK(plan.wanted.empty() && plan.evict.empty() && plan.urgent.empty());

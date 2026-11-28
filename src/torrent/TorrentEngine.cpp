@@ -35,8 +35,14 @@ using Clock = std::chrono::steady_clock;
 namespace {
 
 constexpr auto kIdleKeep = std::chrono::seconds(45);     // a torrent nothing reads stays this long
+// A stream read this long before the newest read (of any stream) is not being read: no read-ahead for it.
+constexpr int64_t kReadingMs = 10000;
 constexpr auto kSessionKeep = std::chrono::seconds(60);  // and the session this long after the last one
 constexpr int64_t kMaxTorrentFile = 16 << 20;
+
+int64_t NowMs() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count();
+}
 
 std::string Hex(const lt::sha1_hash& h) {
     static const char* digits = "0123456789abcdef";
@@ -382,6 +388,7 @@ public:
         first = static_cast<int>(offset_ / pieceLength_);
         last = static_cast<int>((offset_ + std::max<int64_t>(size_, 1) - 1) / pieceLength_);
         piece = first;
+        readAt = NowMs();
     }
 
     ~StreamImpl() override {
@@ -398,6 +405,7 @@ public:
         const int64_t at = offset_ + position_;
         const int want = static_cast<int>(at / pieceLength_);
         const int64_t within = at % pieceLength_;
+        readAt = NowMs();
         {
             std::lock_guard lock(engine_->mutex);
             if (a_->dead) return -1;
@@ -425,6 +433,7 @@ public:
                 if (n <= 0) return -1;
                 std::memcpy(buffer, data.data() + within, static_cast<size_t>(n));
                 position_ += n;
+                readAt = NowMs();
                 return n;
             }
             waiting = true;
@@ -449,6 +458,7 @@ public:
     int first = 0, last = 0;
     int piece = 0;
     std::atomic<bool> waiting{false};
+    std::atomic<int64_t> readAt{0};  // NowMs of the last read
     int64_t FileOffset() const { return offset_; }
 
 private:
@@ -466,8 +476,12 @@ void Engine::Impl::Plan(Active& a) {
     if (a.dead || !a.info || !a.handle.is_valid()) return;
     const int count = a.info->num_pieces();
     const int64_t pieceBytes = a.info->piece_length();
+    // Relative to the newest read, so a paused film keeps filling its window.
+    int64_t newest = 0;
+    for (const StreamImpl* s : a.streams) newest = std::max<int64_t>(newest, s->readAt);
     std::vector<ReadPos> readers;
-    for (const StreamImpl* s : a.streams) readers.push_back({s->piece, s->first, s->last});
+    for (const StreamImpl* s : a.streams)
+        readers.push_back({s->piece, s->first, s->last, s->waiting || newest - s->readAt <= kReadingMs});
     int64_t budget = options.memoryBytes;
     if (readers.empty() && a.holds > 0) {
         // The UI is waiting to play it: fetch the start of what will play, a few pieces only.
@@ -491,20 +505,24 @@ void Engine::Impl::Plan(Active& a) {
     for (const auto& [piece, priority] : plan.wanted)
         if (piece >= 0 && piece < count)
             priorities[static_cast<size_t>(piece)] = lt::download_priority_t(static_cast<uint8_t>(priority));
+    // Half-downloaded pieces that left the window (a seek) would keep their memory for good. libtorrent
+    // forgets their blocks and then has the disk drop them: dropped here first, a block still on its way
+    // would leave a piece with holes that fails its hash.
+    std::vector<lt::piece_index_t> gone;
+    for (const int piece : a.store->Unfinished())
+        if (piece >= 0 && piece < count && priorities[static_cast<size_t>(piece)] == lt::dont_download)
+            gone.push_back(lt::piece_index_t(piece));
     // After an eviction libtorrent may rebuild its piece table from the file priorities, so the
     // priorities are sent again then.
-    if (priorities != a.sent || !plan.evict.empty()) {
+    if (priorities != a.sent || !plan.evict.empty() || !gone.empty()) {
         a.handle.prioritize_pieces(priorities);
         a.sent = std::move(priorities);
     }
-    if (!plan.evict.empty()) {
-        std::vector<lt::piece_index_t> gone;
-        for (const int piece : plan.evict) {
-            a.store->Drop(piece);
-            gone.push_back(lt::piece_index_t(piece));
-        }
-        a.handle.evict_pieces(std::move(gone));
+    for (const int piece : plan.evict) {
+        a.store->Drop(piece);
+        gone.push_back(lt::piece_index_t(piece));
     }
+    if (!gone.empty()) a.handle.evict_pieces(std::move(gone));
     std::set<int> deadlines;
     int order = 0;
     for (const int piece : plan.urgent) {
@@ -811,6 +829,11 @@ Status Engine::StatusOf(const std::string& hash) const {
     Status s = a.status;
     s.online = true;
     s.memory = a.store->Bytes();
+    {
+        std::lock_guard storeLock(a.store->mutex);
+        for (const auto& [index, piece] : a.store->pieces)
+            if (!piece.ready) s.unfinished += static_cast<int64_t>(piece.data.size());
+    }
     for (const StreamImpl* stream : a.streams) s.waiting = s.waiting || stream->waiting;
     if (a.info && !a.streams.empty()) {
         const StreamImpl& newest = *a.streams.front();
