@@ -1559,6 +1559,23 @@ void TestPlaylists() {
           items[0].path == sub + L"\\Привет.mkv");
     if (GetACP() != CP_UTF8) CHECK(json::LegacyCodePage() == GetACP());  // no manifest: the legacy one
     CHECK(!library::ReadM3u(sub + L"\\missing.m3u", &items));
+
+    // A downloaded playlist opens streams and files, nothing that can write files, open cameras or
+    // sign in to someone else's server (audit K01).
+    WriteFile(sub + L"\\evil.m3u",
+              "av://lavfi:color=d=1,metadata=mode=print:file=x.txt\nav:\\\\lavfi:testsrc\nAV://dshow:video=cam\n"
+              "lavfi://testsrc\nedl://!no_chapters\nmemory://abc\nfile://evil/share/a.mkv\n\\\\evil\\share\\a.mkv\n"
+              "//evil/share/b.mkv\n\\\\.\\PhysicalDrive0\n\\\\?\\UNC\\evil\\s\\c.mkv\n\\\\?\\GLOBALROOT\\x\n"
+              "https://ok.example/a.m3u8\nRTSP://cam/1\ntorrent://abcd/0/x.mkv\nudp://@239.0.0.1:1234\nlocal.mkv\n");
+    size_t blocked = 0;
+    CHECK(library::ReadM3u(sub + L"\\evil.m3u", &items, 0, &blocked));
+    CHECK_MSG(blocked == 12 && items.size() == 5, "blocked %zu, kept %zu", blocked, items.size());
+    if (items.size() == 5)
+        CHECK(items[0].path == L"https://ok.example/a.m3u8" && items[4].path == sub + L"\\local.mkv");
+    CHECK(library::PlaylistMayOpen(L"\\\\NAS\\music\\a.flac", L"\\\\nas\\lists"));
+    CHECK(!library::PlaylistMayOpen(L"\\\\other\\music\\a.flac", L"\\\\nas\\lists"));
+    CHECK(!library::PlaylistMayOpen(L"\\\\nas2\\a.flac", L"\\\\nas\\lists"));
+    CHECK(library::PlaylistMayOpen(L"\\\\?\\C:\\long\\a.mkv", L"D:\\lists"));
 }
 
 void TestBookmarksFavorites() {
@@ -2472,6 +2489,17 @@ void TestTagReader() {
     const auto s = TagSamples();
     library::TagInfo t;
 
+    // Digits other than 0-9 are no numbers; they used to make std::stoi throw and end the app (K03).
+    {
+        using namespace tagbytes;
+        const std::string sup = "\xC2\xB2\xC2\xB2\xC2\xB2\xC2\xB2";  // "²²²²" in UTF-8
+        CHECK(ParseBytes(Tag(4, Frame("TIT2", Text(3, "T"), 4) + Frame("TDRC", Text(3, sup), 4) +
+                                    Frame("TCON", Text(3, "(\xC2\xB2)"), 4) + Frame("TRCK", Text(3, "\xC2\xB2"), 4)) +
+                             Mpeg(40, false),
+                         &t));
+        CHECK(t.title == L"T" && t.year == 0 && t.track == 0 && t.genre == L"(²)");
+    }
+
     CHECK(ParseBytes(s[0], &t) && t.format == library::TagFormat::Mp3);
     CHECK(t.title == L"Песня" && t.artist == L"Кино" && t.album == L"Альбом");
     CHECK(t.track == 3 && t.trackTotal == 12 && t.disc == 2 && t.discTotal == 3);
@@ -2824,6 +2852,18 @@ void TestThumbnails() {
         auto smaller = library::ExtractThumbnail(opus, 16);  // scaled to fit
         CHECK(smaller && smaller->width == 16 && smaller->height == 8);
     }
+    // A song without a cover shows the folder's art, also with MoonbowThumbs.dll registered for
+    // its type on this PC (audit K02).
+    {
+        const std::wstring album = MakeDir(L"thumbs\\folder-art");
+        WriteBmp(album + L"\\cover.jpg", 40, 20);
+        WriteFile(album + L"\\song.opus", tagbytes::Opus({"title=No cover"}));
+        auto art = library::ExtractThumbnail(album + L"\\song.opus", 40);
+        CHECK_MSG(art && art->width == 40 && art->height == 20, "folder art %ux%u", art ? art->width : 0,
+                  art ? art->height : 0);
+    }
+    CHECK(library::ReadsCovers(L"a.MP3") && library::ReadsCovers(L".flac") && library::ReadsCovers(L"C:\\x.y\\b.m4b"));
+    CHECK(!library::ReadsCovers(L"a.wma") && !library::ReadsCovers(L"a.mka") && !library::ReadsCovers(L"C:\\a.mp3\\b"));
     if (SUCCEEDED(com)) CoUninitialize();
 }
 
@@ -4268,10 +4308,25 @@ void TestSetupInstallSwitch() {
         CHECK(setup::InstalledVersion(dir) == L"0.1.0" && ReadAll(dir + L"\\libmpv-2.dll") == mpv);
     }
 
+    // Other programs' files in the folder outlive the uninstall, DLLs and leftover names too (K06).
+    for (const wchar_t* other : {L"\\someone.dll", L"\\readme-mine.txt", L"\\notes.del", L"\\data.new"})
+        WriteFile(dir + other, "theirs");
+    WriteFile(dir + L"\\libmpv-2.dll.new", "left over");
+
     CHECK_MSG(setup::Uninstall(target, false, &error), "%s", U8(error).c_str());
     CHECK(!FileExists(dir + L"\\Moonbow.exe") && !FileExists(dir + L"\\libmpv-2.dll") && !FileExists(dir + L"\\versions"));
+    CHECK(!FileExists(dir + L"\\libmpv-2.dll.new"));
+    for (const wchar_t* other : {L"\\someone.dll", L"\\readme-mine.txt", L"\\notes.del", L"\\data.new"})
+        CHECK_MSG(ReadAll(dir + other) == "theirs", "%s", U8(other).c_str());
     CHECK(ReadAll(dir + L"\\yt-dlp.exe") == "mine");
     CHECK(FileExists(data + L"\\settings.json"));
+
+    // A folder with other things, or a drive root, gets a Moonbow folder inside.
+    CHECK(setup::SafeInstallFolder(dir) == dir + L"\\Moonbow");
+    const std::wstring empty = MakeDir(L"install-empty");
+    CHECK(setup::SafeInstallFolder(empty) == empty);
+    CHECK(setup::SafeInstallFolder(empty + L"\\new") == empty + L"\\new");
+    CHECK(setup::SafeInstallFolder(g_temp.substr(0, 3)) == g_temp.substr(0, 3) + L"Moonbow");
 }
 
 // --- update feed (src/setup/UpdateFeed.cpp) --------------------------------------------------
