@@ -8,6 +8,8 @@
 //   size, so a replaced file is looked at again); "no intro" is kept too.
 // - One comparison at a time, at below-normal priority; a file's print is reused for the next
 //   episode's comparison.
+// - A scan starts only after two minutes of playback without a stall, or on a pause; never for
+//   files on the network.
 //
 // UI thread only (the worker is internal).
 #include <optional>
