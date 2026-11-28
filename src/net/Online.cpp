@@ -193,6 +193,7 @@ uint64_t FetchLyrics(const TrackInfo& t, std::function<void(const LyricsAnswer&)
     if (t.path.find(L"://") != std::wstring::npos) return 0;  // streams: their tags change per song
     Request r = Base(LrclibBase() + LrclibGetPath(t.artist, t.title, t.album, t.duration));
     r.timeoutMs = 20000;  // /api/get may look the song up elsewhere before it answers
+    r.maxBytes = 1u << 20;  // a song's lyrics are a few KB; the answer is parsed on the UI thread
     r.cacheKey = "lrclib:get:" + json::ToUtf8(r.url);
     r.cacheTtl = 30 * 86400;
     r.cache404 = 3 * 86400;
@@ -213,6 +214,7 @@ uint64_t FetchLyrics(const TrackInfo& t, std::function<void(const LyricsAnswer&)
                          UrlEncode(track.artist));
         s.cacheKey = "lrclib:search:" + json::ToUtf8(s.url);
         s.cacheTtl = 30 * 86400;
+        s.maxBytes = 1u << 20;
         Send(std::move(s), [track, done](const Response& sr) {
             LyricsAnswer a;
             if (sr.Ok())

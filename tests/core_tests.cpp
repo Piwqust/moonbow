@@ -3107,6 +3107,50 @@ void TestLyricsWords() {
     CHECK(l.lines[5].words.empty() && l.SungChars(5, 60) == -1);
 }
 
+// C08: crafted lyrics and tags parse quickly into bounded results.
+void TestLyricsLimits() {
+    const ULONGLONG from = GetTickCount64();
+    // One line with thousands of stamps and a long text: copied at most 64 times, cut short.
+    std::wstring stamped;
+    for (int i = 0; i < 20000; ++i) stamped += L"[00:01.00]";
+    app::Lyrics l = app::ParseLyrics(stamped + std::wstring(100000, L'x'));
+    CHECK(l.lines.size() <= 64);
+    l = app::ParseLyrics(L"[00:01.00][00:02.00]" + std::wstring(100000, L'y'));
+    CHECK(l.lines.size() == 2 && l.lines[0].text.size() <= 2000);
+    // Megabytes of '<' with one '>' at the end: each looks only a few characters ahead.
+    l = app::ParseLyrics(L"[00:01.00]" + std::wstring(1 << 20, L'<') + L">");
+    CHECK(l.lines.size() == 1 && l.lines[0].text.size() <= 2000);
+    // A hundred thousand lines, and long ones: the number of lines and of characters are capped.
+    std::wstring many;
+    for (int i = 0; i < 100000; ++i) many += L"[00:01.00]line\n";
+    l = app::ParseLyrics(many);
+    CHECK(l.synced && l.lines.size() == 4000);
+    std::wstring longLines;
+    for (int i = 0; i < 3000; ++i) longLines += std::wstring(1500, L'z') + L"\n";
+    l = app::ParseLyrics(longLines);
+    size_t chars = 0;
+    for (const app::LyricLine& line : l.lines) chars += line.text.size();
+    CHECK(!l.synced && chars <= 201500);
+    // A lone "\r" ends a line too (iTunes writes lyrics tags so).
+    l = app::ParseLyrics(L"One\rTwo\r\nThree");
+    CHECK(l.lines.size() == 3 && l.lines[1].text == L"Two");
+    // An SYLT frame with a hundred thousand blank entries before its words, and a megabyte title.
+    namespace tb = tagbytes;
+    std::string sylt = std::string("\0eng\x02\x01\0", 7);
+    for (int i = 0; i < 100000; ++i) sylt += std::string(1, '\0') + tb::Be32(static_cast<uint32_t>(i));
+    sylt += std::string("words\0", 6) + tb::Be32(200000);
+    const std::string file = tb::Tag(3, tb::Frame("TIT2", tb::Text(0, std::string(300000, 't'))) +
+                                            tb::Frame("SYLT", sylt)) +
+                             tb::Mpeg(1, false);
+    const std::wstring path = FreshDataDir(L"lyrics-limits") + L"\\crafted.mp3";
+    WriteFile(path, file);
+    l = app::LoadEmbeddedLyrics(path);
+    CHECK(l.lines.size() <= 4000);
+    library::TagInfo tags;
+    CHECK(library::ReadTagsFromFile(path, &tags) && tags.title.size() == 4096);
+    CHECK_MSG(GetTickCount64() - from < 3000, "%llu ms", GetTickCount64() - from);
+}
+
 void TestLyricsLrc() {
     // Several stamps per line, offset, ID tags, word stamps, CRLF, out-of-order lines.
     const app::Lyrics l = app::ParseLyrics(
@@ -5370,6 +5414,7 @@ const TestCase kTests[] = {
     {"lyrics_fill", TestLyricsFill},
     {"lyrics_words", TestLyricsWords},
     {"lyrics_lrc", TestLyricsLrc},
+    {"lyrics_limits", TestLyricsLimits},
     {"play_queue", TestPlayQueue},
     {"queue_folder_order", TestQueueFolderOrder},
     {"shell_text", TestShellText},

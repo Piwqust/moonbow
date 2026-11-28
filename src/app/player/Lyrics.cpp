@@ -14,6 +14,14 @@ namespace app {
 
 namespace {
 
+// Limits for lyrics from a .lrc, a tag or LRCLIB, far above any real song: a crafted one must neither
+// freeze nor exhaust the player (it is parsed, laid out and painted).
+constexpr size_t kMaxLines = 4000;       // lines kept
+constexpr size_t kMaxText = 200000;      // characters in all of them
+constexpr size_t kMaxLineLength = 2000;  // characters of one line, its stamps included
+constexpr size_t kMaxStamps = 64;        // times one line is sung
+constexpr size_t kMaxWordStamp = 24;     // "<1:00:00.123>" with room for spaces
+
 std::wstring_view Trim(std::wstring_view s) {
     while (!s.empty() && std::iswspace(s.front())) s.remove_prefix(1);
     while (!s.empty() && std::iswspace(s.back())) s.remove_suffix(1);
@@ -79,7 +87,8 @@ std::wstring TakeWordStamps(std::wstring_view s, double start, std::vector<std::
     words->clear();
     for (size_t i = 0; i < s.size(); ++i) {
         if (s[i] == L'<') {
-            const size_t close = s.find(L'>', i);
+            const size_t end = s.substr(i, kMaxWordStamp).find(L'>');
+            const size_t close = end == std::wstring_view::npos ? end : i + end;
             double t = 0;
             if (close != std::wstring_view::npos && ParseStamp(s.substr(i + 1, close - i - 1), &t)) {
                 words->push_back({static_cast<uint32_t>(out.size()), t});
@@ -167,25 +176,26 @@ Lyrics ParseLyrics(std::wstring_view text) {
     std::vector<LyricLine> timed;
     std::vector<std::wstring> plain;
     double offset = 0;  // seconds; "+" shows lines earlier
+    size_t kept = 0;    // characters
 
     size_t pos = 0;
-    while (pos <= text.size()) {
-        size_t end = text.find(L'\n', pos);
+    while (pos <= text.size() && timed.size() < kMaxLines && plain.size() < kMaxLines && kept < kMaxText) {
+        // "\n", "\r\n" or a lone "\r" (old Mac tools, iTunes lyrics tags).
+        size_t end = text.find_first_of(L"\r\n", pos);
         if (end == std::wstring_view::npos) end = text.size();
-        std::wstring_view line = text.substr(pos, end - pos);
-        pos = end + 1;
-        if (!line.empty() && line.back() == L'\r') line.remove_suffix(1);
+        const std::wstring_view line = Trim(text.substr(pos, end - pos)).substr(0, kMaxLineLength);
+        pos = end + (text.substr(end, 2) == L"\r\n" ? 2 : 1);
 
         std::vector<double> stamps;
         bool idTag = false;
-        std::wstring_view rest = Trim(line);
+        std::wstring_view rest = line;
         while (!rest.empty() && rest.front() == L'[') {
             const size_t close = rest.find(L']');
             if (close == std::wstring_view::npos) break;
             const std::wstring_view tag = rest.substr(1, close - 1);
             double t = 0;
             if (ParseStamp(tag, &t)) {
-                stamps.push_back(t);
+                if (stamps.size() < kMaxStamps) stamps.push_back(t);
             } else if (IsIdTag(tag)) {
                 idTag = true;
                 const std::wstring_view name = Trim(tag.substr(0, tag.find(L':')));
@@ -202,13 +212,16 @@ Lyrics ParseLyrics(std::wstring_view text) {
             std::vector<std::pair<uint32_t, double>> stamped;
             const std::wstring words = TakeWordStamps(rest, stamps.front(), &stamped);
             for (double t : stamps) {
+                if (timed.size() >= kMaxLines || kept >= kMaxText) break;
                 // A line sung again ("[00:12.00][01:30.00]"): its words move with it.
                 LyricLine l{t, words, stamped};
                 for (auto& w : l.words) w.second += t - stamps.front();
+                kept += l.text.size();
                 timed.push_back(std::move(l));
             }
         } else if (!idTag || !rest.empty()) {
-            plain.emplace_back(Trim(line));
+            kept += line.size();
+            plain.emplace_back(line);
         }
         if (end == text.size()) break;
     }
@@ -309,10 +322,17 @@ Lyrics LoadEmbeddedLyrics(const std::wstring& mediaPath) {
     opt.lyrics = true;
     if (!library::ReadTagsFromFile(mediaPath, &tags, opt)) return {};
     Lyrics out;
-    for (library::SyncedLyric& l : tags.syncedLyrics) out.lines.push_back({l.time, std::move(l.text)});
+    size_t kept = 0;
+    for (library::SyncedLyric& l : tags.syncedLyrics) {
+        if (out.lines.size() >= kMaxLines || kept >= kMaxText) break;
+        if (l.text.size() > kMaxLineLength) l.text.resize(kMaxLineLength);
+        kept += l.text.size();
+        out.lines.push_back({l.time, std::move(l.text)});
+    }
     std::stable_sort(out.lines.begin(), out.lines.end(), [](const LyricLine& a, const LyricLine& b) { return a.time < b.time; });
     // Leading blanks only mark silence, as in ParseLyrics.
-    while (!out.lines.empty() && out.lines.front().text.empty()) out.lines.erase(out.lines.begin());
+    out.lines.erase(out.lines.begin(), std::find_if(out.lines.begin(), out.lines.end(),
+                                                    [](const LyricLine& l) { return !l.text.empty(); }));
     while (!out.lines.empty() && out.lines.back().text.empty()) out.lines.pop_back();
     if (!out.lines.empty()) {
         out.synced = true;
