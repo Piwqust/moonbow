@@ -5,6 +5,21 @@ The day-by-day development journal (in Russian) is in [`changelog/`](changelog/R
 
 ## Unreleased
 
+### Security
+- A downloaded playlist (`.m3u`) now opens only streams, torrents and files. Before, a line in one could make
+  Moonbow write a file on your computer; other lines could have opened a camera or sent your Windows sign-in to a
+  server. Moonbow says how many lines it skipped. A network folder opens only from a playlist on the same server.
+- The setup no longer loads system libraries from the folder it runs in: a file left in Downloads could have run
+  with it.
+- Uninstalling removes only Moonbow's own files; before, it deleted every `.dll` in its folder. A folder that holds
+  other files, a drive root too, now gets a Moonbow folder inside.
+
+### Fixes
+- **Album covers.** `cover.jpg` or `folder.jpg` next to your songs shows again, and covers inside MP3, FLAC, M4A and
+  other songs show in Explorer and in Moonbow without other codec packs. Explorer draws WMA covers itself again.
+- A song with unusual digits in its year or genre tag no longer closes Moonbow while it scans your library.
+- Clicking the button of a notification (**Show**) could crash Moonbow.
+
 ### Torrent streaming
 - **Add a torrent and it plays.** Drop a `.torrent` file or a magnet link on the window, press
   <kbd>Ctrl</kbd>+<kbd>V</kbd> on a library page, use **Add torrent** in the sidebar or the menu, or open one like any
