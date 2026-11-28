@@ -291,7 +291,8 @@ public:
             // Run after the drag source returns (opening files may show dialogs).
             Host* host = host_;
             host->Post([host, files = std::move(files)]() mutable {
-                if (host->onDropFiles) host->onDropFiles(std::move(files));
+                // A copy: a dialog the drop closes puts the window's own handler back while this runs.
+                if (const auto fn = host->onDropFiles) fn(std::move(files));
             });
         }
         return S_OK;
@@ -934,8 +935,10 @@ void Host::Render() {
     // layout then runs with the first frame, not inside ShowWindow, where it waited for the fonts.
     if (!gfx::Gpu::Get().Ready()) return;
     const double t0 = AnimFloat::Now();
-    const bool animating = AnimFloat::TickAll(t0);
-    if (layoutDirty_ || animating) DoLayout();
+    const uint64_t steps = AnimFloat::TickAll(t0);
+    const bool animating = AnimFloat::AnyActive();
+    if (layoutDirty_ || steps != laidOutSteps_) DoLayout();
+    laidOutSteps_ = steps;
     if (wheeled_) {
         // Rows scrolled by the wheel move under a pointer that stays put: hover and the tooltip
         // follow the row now under it (no WM_MOUSEMOVE comes), until the smooth scroll ends.
@@ -1195,7 +1198,9 @@ void Host::OnMouseButton(UINT msg, WPARAM wp, LPARAM lp) {
             ::SetCapture(hwnd_);
             if (target) {
                 if (dbl) {
-                    if (!target->OnDoubleClick(e) && target->onDoubleClick) target->onDoubleClick();
+                    // Like Widget::OnClick: a copy, for a callback may destroy its widget (so below).
+                    if (!target->OnDoubleClick(e))
+                        if (const auto fn = target->onDoubleClick) fn();
                 } else {
                     target->OnMouseDown(e);
                 }
@@ -1203,7 +1208,8 @@ void Host::OnMouseButton(UINT msg, WPARAM wp, LPARAM lp) {
         } else if (e.button == MouseButton::Right) {
             for (Widget* w = hit; w; w = w->Parent()) {
                 if (w->onContextMenu && w->IsEnabled()) {
-                    w->onContextMenu(e);
+                    const auto menu = w->onContextMenu;
+                    menu(e);
                     break;
                 }
                 if (w->interactive && w->IsEnabled() && w->OnMouseDown(e)) break;
@@ -1372,7 +1378,10 @@ bool Host::OpenContextMenu() {
     for (Widget* w = focus_; w; w = w->Parent())
         if (w->onContextMenu && w->IsEnabled()) {
             Point at;
-            if (focus_->MenuPoint(at)) w->onContextMenu({at.x, at.y, MouseButton::Right, CurrentMods()});
+            if (focus_->MenuPoint(at)) {
+                const auto menu = w->onContextMenu;
+                menu({at.x, at.y, MouseButton::Right, CurrentMods()});
+            }
             RequestRender();
             return true;
         }
@@ -1799,7 +1808,9 @@ LRESULT Host::WndProc(UINT msg, WPARAM wp, LPARAM lp) {
                 return 0;
             }
             HideTooltip();  // a drag of the window by its title starts
-            if (!popups_.empty()) CloseAllPopups();
+            // Menus, panels and toasts go; a dialog and what it holds (pasted links, a name being
+            // typed) stays while the window is moved or resized.
+            while (!popups_.empty() && !popups_.back().options.modal) ClosePopupAt(popups_.size() - 1);
             break;
 
         case WM_NCLBUTTONUP:
@@ -1941,7 +1952,9 @@ LRESULT Host::WndProc(UINT msg, WPARAM wp, LPARAM lp) {
             break;
 
         case WM_SIZE:
-            if (wp != SIZE_MINIMIZED) {
+            if (wp == SIZE_MINIMIZED) {
+                if (onMinimized) onMinimized();
+            } else {
                 const bool drawnAhead = surface_.Resize(LOWORD(lp), HIWORD(lp));
                 layoutDirty_ = true;
                 OnResize();
@@ -2061,7 +2074,7 @@ LRESULT Host::WndProc(UINT msg, WPARAM wp, LPARAM lp) {
                 files.push_back(std::move(path));
             }
             DragFinish(drop);
-            if (onDropFiles && !files.empty()) onDropFiles(std::move(files));
+            if (const auto fn = onDropFiles; fn && !files.empty()) fn(std::move(files));
             return 0;
         }
 

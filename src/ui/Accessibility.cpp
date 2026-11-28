@@ -6,6 +6,7 @@
 #include <ole2.h>
 #include <uiautomation.h>
 
+#include <algorithm>
 #include <typeinfo>
 #include <unordered_map>
 #include <utility>
@@ -143,8 +144,10 @@ A11y Describe(Widget* w) {
         if (s->format) a.value = s->format(s->Value());
         a.setRange = [s](double v) {  // like the arrow keys
             s->SetValue(static_cast<float>(v));
-            if (s->onChange) s->onChange(s->Value());
-            if (s->onCommit) s->onCommit(s->Value());
+            const float value = s->Value();
+            const auto change = s->onChange, commit = s->onCommit;  // copies: either may destroy it
+            if (change) change(value);
+            if (commit) commit(value);
         };
     } else if (auto* tb = dynamic_cast<TextBox*>(w)) {
         a.role = Role::Edit;
@@ -275,7 +278,9 @@ void Collect(Widget* w, std::vector<Ref>& out) {
     }
 }
 
-std::vector<Ref> ChildrenOf(Host* h, const Ref& r) {
+// The widgets directly under `r` (the window: its tree and the popups). A leaf control has none: it
+// swallows the widgets it is drawn with.
+std::vector<Ref> WidgetChildren(Host* h, const Ref& r) {
     std::vector<Ref> out;
     if (!r.w) {
         if (h->Root()) Collect(h->Root(), out);
@@ -283,15 +288,20 @@ std::vector<Ref> ChildrenOf(Host* h, const Ref& r) {
             if (Widget* p = h->PopupAt(i); p && p->visible) out.push_back({p, -1});
         return out;
     }
-    if (r.item >= 0) return out;
-    const A11y a = Describe(r.w);
-    for (int i = 0; i < a.items && a.item; ++i) {
+    if (r.item < 0 && !IsLeaf(RoleOf(r.w))) Collect(r.w, out);
+    return out;
+}
+
+// The first painted entry from `from` on, forwards (`step` 1) or backwards (-1), that is not Skip;
+// -1: none. Only the entries on the way are built: a screen reader walks a 10 000-row list one step
+// at a time, and building every row at every step froze the player.
+int EntryFrom(const A11y& a, int from, int step) {
+    for (int i = from; a.item && i >= 0 && i < a.items; i += step) {
         A11y::Item it;
         a.item(i, it);
-        if (it.role != Role::Skip) out.push_back({r.w, i});
+        if (it.role != Role::Skip) return i;
     }
-    if (!IsLeaf(a.role)) Collect(r.w, out);
-    return out;
+    return -1;
 }
 
 Ref ParentOf(Host* h, const Ref& r) {
@@ -300,6 +310,56 @@ Ref ParentOf(Host* h, const Ref& r) {
     for (Widget* p = r.w->Parent(); p && p != h->Root(); p = p->Parent())
         if (RoleOf(p) != Role::Skip) return {p, -1};
     return {};
+}
+
+// The children of an element are its painted entries, then its child widgets: the first or last.
+bool EndChild(Host* h, const Ref& r, bool first, Ref& out) {
+    if (r.item >= 0) return false;
+    int entry = -1;
+    if (r.w) {
+        const A11y a = Describe(r.w);
+        entry = EntryFrom(a, first ? 0 : a.items - 1, first ? 1 : -1);
+    }
+    if (!first || entry < 0) {
+        const std::vector<Ref> kids = WidgetChildren(h, r);
+        if (!kids.empty()) {
+            out = first ? kids.front() : kids.back();
+            return true;
+        }
+    }
+    if (entry < 0) return false;
+    out = {r.w, entry};
+    return true;
+}
+
+// The element after (or before) `self` among its parent's children, in the same order.
+bool Sibling(Host* h, const Ref& self, bool next, Ref& out) {
+    const Ref parent = ParentOf(h, self);
+    const int step = next ? 1 : -1;
+    if (self.item >= 0) {  // an entry: after the last one come the child widgets
+        const int i = EntryFrom(Describe(self.w), self.item + step, step);
+        if (i >= 0) {
+            out = {self.w, i};
+            return true;
+        }
+        const std::vector<Ref> kids = next ? WidgetChildren(h, parent) : std::vector<Ref>{};
+        if (kids.empty()) return false;
+        out = kids.front();
+        return true;
+    }
+    const std::vector<Ref> kids = WidgetChildren(h, parent);
+    const auto at = std::find(kids.begin(), kids.end(), self);
+    if (at == kids.end()) return false;
+    if (next ? at + 1 != kids.end() : at != kids.begin()) {
+        out = *(at + step);
+        return true;
+    }
+    if (next || !parent.w) return false;
+    const A11y a = Describe(parent.w);  // before the first child widget: the parent's last entry
+    const int i = EntryFrom(a, a.items - 1, -1);
+    if (i < 0) return false;
+    out = {parent.w, i};
+    return true;
 }
 
 // The element that stands for widget `w`: a control swallows the widgets it is drawn with.
@@ -623,7 +683,9 @@ public:
     // IRawElementProviderSimple
     HRESULT STDMETHODCALLTYPE get_ProviderOptions(ProviderOptions* out) override {
         if (!out) return E_POINTER;
-        *out = ProviderOptions_ServerSideProvider;
+        // UseComThreading: calls come on the UI thread (STA, OleInitialize), not on RPC threads while
+        // it rebuilds the widgets they read.
+        *out = static_cast<ProviderOptions>(ProviderOptions_ServerSideProvider | ProviderOptions_UseComThreading);
         return S_OK;
     }
 
@@ -734,18 +796,9 @@ public:
             to = ParentOf(c.host, self);
             found = true;
         } else if (dir == NavigateDirection_FirstChild || dir == NavigateDirection_LastChild) {
-            const std::vector<Ref> kids = ChildrenOf(c.host, self);
-            if (kids.empty()) return S_OK;
-            to = dir == NavigateDirection_FirstChild ? kids.front() : kids.back();
-            found = true;
+            found = EndChild(c.host, self, dir == NavigateDirection_FirstChild, to);
         } else if (c.w) {
-            const std::vector<Ref> sibs = ChildrenOf(c.host, ParentOf(c.host, self));
-            for (size_t i = 0; i < sibs.size(); ++i) {
-                if (!(sibs[i] == self)) continue;
-                if (dir == NavigateDirection_NextSibling && i + 1 < sibs.size()) to = sibs[i + 1], found = true;
-                if (dir == NavigateDirection_PreviousSibling && i > 0) to = sibs[i - 1], found = true;
-                break;
-            }
+            found = Sibling(c.host, self, dir == NavigateDirection_NextSibling, to);
         }
         if (found) *out = Make(hwnd_, to);
         return S_OK;

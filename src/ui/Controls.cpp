@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cwctype>
 #include <map>
+#include <utility>
 
 namespace ui {
 
@@ -23,6 +24,13 @@ float MenuItemH() {
 }
 constexpr float kMenuSepH = 9;
 constexpr float kMenuPad = 6;
+
+// A control's callback may destroy the control (it closes a dialog, rebuilds a page): it runs as a
+// copy, with copies of its arguments, and the control is not touched after it (as Widget::OnClick).
+template <class F, class... A>
+void Fire(F callback, A... args) {
+    if (callback) callback(args...);
+}
 
 // DebugInfo helpers (tree dumps only).
 void AppendNumber(std::string& out, const char* key, double v) {
@@ -302,7 +310,7 @@ void Toggle::SetValue(bool on, bool animate) {
 
 void Toggle::OnClick() {
     SetValue(!on_);
-    if (onChange) onChange(on_);
+    Fire(onChange, on_);
 }
 
 namespace {
@@ -374,8 +382,8 @@ Size Checkbox::MeasureContent(float availW, float) {
 
 void Checkbox::OnClick() {
     checked_ = !checked_;
-    if (onChange) onChange(checked_);
     Invalidate();
+    Fire(onChange, checked_);
 }
 
 void Checkbox::Paint(Painter& p) {
@@ -432,8 +440,8 @@ bool Segmented::OnMouseDown(const MouseEvent& e) {
     int i = IndexAt(e.x);
     if (i >= 0 && i != selected_) {
         selected_ = i;
-        if (onChange) onChange(i);
         Invalidate();
+        Fire(onChange, i);
     }
     return true;
 }
@@ -443,8 +451,9 @@ bool Segmented::OnKeyDown(const KeyEvent& e) {
     int i = std::clamp(selected_ + (e.key == VK_LEFT ? -1 : 1), 0, static_cast<int>(choices_.size()) - 1);
     if (i != selected_) {
         selected_ = i;
-        if (onChange) onChange(i);
-        a11y::FocusChanged(GetHost());
+        Host* host = GetHost();
+        Fire(onChange, i);
+        if (host) a11y::FocusChanged(host);
     }
     return true;
 }
@@ -467,8 +476,8 @@ void Segmented::Describe(A11y& a) {
     a.selectItem = [this](int i) {
         if (i == selected_) return;
         selected_ = i;
-        if (onChange) onChange(i);
         Invalidate();
+        Fire(onChange, i);
     };
     a.focusedItem = selected_;
 }
@@ -578,8 +587,8 @@ void Dropdown::OnClick() {
         m.action = [this, i] {
             if (static_cast<int>(i) == selected_) return;
             selected_ = static_cast<int>(i);
-            if (onChange) onChange(selected_);
             Invalidate();
+            Fire(onChange, selected_);
         };
         items.push_back(std::move(m));
     }
@@ -591,8 +600,8 @@ bool Dropdown::OnKeyDown(const KeyEvent& e) {
     int i = std::clamp(selected_ + (e.key == VK_UP ? -1 : 1), 0, static_cast<int>(choices_.size()) - 1);
     if (i != selected_) {
         selected_ = i;
-        if (onChange) onChange(i);
         Invalidate();
+        Fire(onChange, i);
     }
     return true;
 }
@@ -611,11 +620,19 @@ void Slider::SetValue(float v) {
     Invalidate();
 }
 
+// A key or wheel step: a change and its commit in one. The change may destroy the slider.
+void Slider::ChangeAndCommit() {
+    const float value = value_;
+    const auto commit = onCommit;
+    Fire(onChange, value);
+    Fire(commit, value);
+}
+
 void Slider::SetFromX(float x) {
     const float t = std::clamp((x - rect.x - 6) / std::max(1.0f, rect.w - 12), 0.0f, 1.0f);
     const float old = value_;
     SetValue(min + (max - min) * t);
-    if (value_ != old && onChange) onChange(value_);
+    if (value_ != old) Fire(onChange, value_);
 }
 
 bool Slider::OnMouseDown(const MouseEvent& e) {
@@ -631,17 +648,17 @@ bool Slider::OnMouseMove(const MouseEvent& e) {
 }
 
 bool Slider::OnMouseUp(const MouseEvent& e) {
-    if (dragging_ && e.cancelled) {
+    const bool dragged = std::exchange(dragging_, false);
+    Invalidate();
+    if (dragged && e.cancelled) {
         // Capture lost mid-drag (Alt+Tab, a dialog): back to where the drag started, uncommitted.
         if (value_ != dragFrom_) {
             SetValue(dragFrom_);
-            if (onChange) onChange(value_);
+            Fire(onChange, value_);
         }
-    } else if (dragging_ && onCommit) {
-        onCommit(value_);
+    } else if (dragged) {
+        Fire(onCommit, value_);
     }
-    dragging_ = false;
-    Invalidate();
     return true;
 }
 
@@ -654,8 +671,7 @@ bool Slider::OnKeyDown(const KeyEvent& e) {
     else if (e.key == VK_END) v = max;
     else return false;
     SetValue(v);
-    if (onChange) onChange(value_);
-    if (onCommit) onCommit(value_);
+    ChangeAndCommit();
     return true;
 }
 
@@ -663,8 +679,7 @@ bool Slider::OnWheel(const WheelEvent& e) {
     if (!IsFocused()) return false;
     const float d = step > 0 ? step : (max - min) / 20;
     SetValue(value_ + d * e.delta);
-    if (onChange) onChange(value_);
-    if (onCommit) onCommit(value_);
+    ChangeAndCommit();
     return true;
 }
 
@@ -700,8 +715,8 @@ TextBox::TextBox(std::wstring ph, std::string icon) : placeholder(std::move(ph))
         const bool sel = caret_ != anchor_ && !password;
         auto key = [this](UINT vk) {
             return [this, vk] {
-                OnKeyDown({vk, {true, false, false}});
                 Invalidate();
+                OnKeyDown({vk, {true, false, false}});  // its onChange may destroy the box
             };
         };
         std::vector<MenuItem> items;
@@ -719,8 +734,8 @@ void TextBox::SetText(std::wstring text, bool notify) {
     text_ = std::move(text);
     caret_ = anchor_ = text_.size();
     scroll_ = 0;
-    if (notify && onChange) onChange(text_);
     Invalidate();
+    if (notify) Fire(onChange, text_);
 }
 
 void TextBox::SelectAll() {
@@ -842,7 +857,7 @@ void TextBox::MoveCaret(size_t pos, bool extend) {
 }
 
 void TextBox::Changed() {
-    if (onChange) onChange(text_);
+    Fire(onChange, text_);
 }
 
 void TextBox::DeleteSelection() {
@@ -946,11 +961,9 @@ bool TextBox::OnKeyDown(const KeyEvent& e) {
             return true;
         }
         case VK_ESCAPE:
-            if (onEscape) {
-                onEscape();
-                return true;
-            }
-            return false;
+            if (!onEscape) return false;
+            Fire(onEscape);
+            return true;
         default: break;
     }
     if (ctrl) {
@@ -1050,8 +1063,8 @@ bool AccentPicker::OnMouseDown(const MouseEvent& e) {
     const int i = IndexAt(e.x);
     if (i >= 0 && i != selected_) {
         selected_ = i;
-        if (onChange) onChange(i);
         Invalidate();
+        Fire(onChange, i);
     }
     return true;
 }

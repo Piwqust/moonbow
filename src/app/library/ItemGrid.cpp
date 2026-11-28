@@ -247,7 +247,7 @@ void ItemGrid::Describe(ui::A11y& a) {
     a.invokeItem = [this](int i) {  // as a double click (Enter) would
         if (!Selectable(i)) return;
         Select(i, false);
-        if (onActivate) onActivate(i);
+        Activate(i);
     };
     a.focusedItem = selected_;
 }
@@ -1151,8 +1151,17 @@ void ItemGrid::OnClick() {
     const bool play = pressPlay_;
     pressPlay_ = false;
     if (pressMods_) return;  // Ctrl/Shift+click only selects: it must not open or play
-    if (play && onPlay && entries_[static_cast<size_t>(i)].kind != EntryKind::Media) onPlay(i);  // may destroy this grid
-    else if ((OpensOnClick(entries_[static_cast<size_t>(i)].kind) || play) && onActivate) onActivate(i);  // may destroy this grid
+    if (play && onPlay && entries_[static_cast<size_t>(i)].kind != EntryKind::Media) {
+        const auto run = onPlay;  // a copy: it may destroy this grid
+        run(i);
+    } else if (OpensOnClick(entries_[static_cast<size_t>(i)].kind) || play) {
+        Activate(i);
+    }
+}
+
+void ItemGrid::Activate(int i) {
+    const auto run = onActivate;  // a copy: opening may destroy this grid (navigation)
+    if (run) run(i);
 }
 
 bool ItemGrid::OnDoubleClick(const MouseEvent& e) {
@@ -1162,7 +1171,7 @@ bool ItemGrid::OnDoubleClick(const MouseEvent& e) {
     Select(i, false);
     // Already ran on the first click (a container, or the ▶ of a card).
     if (OpensOnClick(entries_[static_cast<size_t>(i)].kind) || OnPlayButton(i, e.x, e.y)) return true;
-    if (onActivate) onActivate(i);
+    Activate(i);
     return true;
 }
 
@@ -1300,7 +1309,7 @@ bool ItemGrid::OnKeyDown(const KeyEvent& e) {
             if (selected_ < 0) return false;  // the page may have a default (Home resumes Continue Watching)
             if (onActivate) {
                 g_keyActivateTick = GetTickCount64();
-                onActivate(selected_);  // may destroy this grid (navigation)
+                Activate(selected_);
             }
             return true;
         case VK_DELETE:

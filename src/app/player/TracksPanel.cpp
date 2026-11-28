@@ -160,7 +160,8 @@ public:
         if (focusRow_ < 0) focusRow_ = 0;
         if (e.key == VK_UP) focusRow_ = std::max(0, focusRow_ - 1);
         else if (e.key == VK_DOWN) focusRow_ = std::min(n - 1, focusRow_ + 1);
-        else if (e.key == VK_RETURN || e.key == VK_SPACE) Activate(focusRow_, false);
+        // As for any control (Host::OnKey): after a mouse click Space stays play/pause.
+        else if ((e.key == VK_RETURN || e.key == VK_SPACE) && ShowFocusRing()) Activate(focusRow_, false);
         else if (e.key == VK_DELETE) Activate(focusRow_, true);
         else return false;
         Invalidate();
@@ -312,7 +313,14 @@ void AddTracksSection(Widget* page, const wchar_t* type) {
     auto* add = page->Add<ListRow>("add", Tr(subs ? L"Add subtitle file…" : L"Add audio file…"), nullptr, false);
     add->onClick = [subs] {
         if (!PS().fileLoaded) return;
-        for (const std::wstring& f : PickFiles(subs ? 2 : 1)) {
+        // The file the tracks are for: playback goes on while the picker is open.
+        const std::wstring media = PS().path;
+        const std::vector<std::wstring> files = PickFiles(subs ? 2 : 1);
+        if (!files.empty() && (!PS().fileLoaded || PS().path != media)) {
+            ShowToast(TheApp().main(), Tr(L"Another file is playing now: nothing was added"), "info", 4000);
+            return;
+        }
+        for (const std::wstring& f : files) {
             if (subs) TheApp().player().AddSubtitle(f);
             else TheApp().player().AddAudio(f);
         }
@@ -325,8 +333,9 @@ void AddTrackLists(Widget* page, const wchar_t* type) {
     AddTracksSection(page, type);
 }
 
+// Read from paint: it must not re-observe the device list (mpv answers at once, a repaint loop);
+// the output page refreshes it once when it opens (SettingsPanel.cpp).
 std::vector<ChoiceRow> OutputDeviceRows() {
-    Live().RefreshDevices();
     return DeviceRows();
 }
 

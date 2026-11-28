@@ -12,6 +12,9 @@ namespace {
 // its own on disk), the GPU copies are what painting uses.
 constexpr size_t kGpuBytes = 128u << 20;
 constexpr size_t kServiceBytes = 48u << 20;
+// Trim: the player screen and a minimized window show few pictures. This much of the GPU copies
+// stays, and none of the decoded pixels.
+constexpr size_t kTrimmedBytes = 32u << 20;
 // Files known to have no picture; forgotten in one go past this (they are then asked again).
 constexpr size_t kMaxMissing = 20000;
 
@@ -28,8 +31,36 @@ int ImageCache::Bucket(int sizePx) {
     return 1024;
 }
 
-std::wstring ImageCache::Key(const std::wstring& path, int bucket) {
-    return std::to_wstring(bucket) + L"|" + path;
+const std::wstring& ImageCache::Key(const std::wstring& path, int bucket) const {
+    key_.assign(std::to_wstring(bucket));
+    key_ += L'|';
+    key_ += path;
+    return key_;
+}
+
+void ImageCache::EvictTo(size_t bytes) {
+    while (bytes_ > bytes && !lru_.empty()) {
+        if (auto old = entries_.find(lru_.back()); old != entries_.end()) {
+            bytes_ -= old->second.bytes;
+            entries_.erase(old);
+        }
+        lru_.pop_back();
+    }
+}
+
+void ImageCache::DropOldDevice() {
+    const uint32_t now = gfx::Gpu::Get().Generation();
+    if (now == generation_) return;
+    generation_ = now;
+    entries_.clear();
+    lru_.clear();
+    bytes_ = 0;
+}
+
+void ImageCache::Trim() {
+    EvictTo(kTrimmedBytes);
+    thumbs_.SetMemoryLimit(0);
+    thumbs_.SetMemoryLimit(kServiceBytes);
 }
 
 bool ImageCache::Missing(const std::wstring& path, int sizePx) const {
@@ -49,7 +80,7 @@ ID2D1Bitmap* ImageCache::OtherSize(const std::wstring& path, int bucket) const {
     for (int b : {1024, 720, 480, 320, 192, 96}) {
         if (b == bucket) continue;
         auto it = entries_.find(Key(path, b));
-        if (it != entries_.end() && it->second.generation == gfx::Gpu::Get().Generation()) return it->second.bitmap.Get();
+        if (it != entries_.end()) return it->second.bitmap.Get();
     }
     return nullptr;
 }
@@ -62,18 +93,12 @@ void ImageCache::NoteMissing(const std::wstring& key) {
 ID2D1Bitmap* ImageCache::Get(const std::wstring& path, int sizePx) {
     if (path.empty() || !TheApp().config().GetBool("library.thumbnails")) return nullptr;
     const int bucket = Bucket(sizePx);
-    const std::wstring key = Key(path, bucket);
+    DropOldDevice();  // rebuilt from the service's pixel cache
+    const std::wstring& key = Key(path, bucket);  // OtherSize reuses the buffer: last
     gfx::Gpu& gpu = gfx::Gpu::Get();
-    auto it = entries_.find(key);
-    if (it != entries_.end()) {
-        if (it->second.generation == gpu.Generation()) {
-            lru_.splice(lru_.begin(), lru_, it->second.lru);
-            return it->second.bitmap.Get();
-        }
-        // Device was recreated: rebuild from the service's pixel cache.
-        bytes_ -= it->second.bytes;
-        lru_.erase(it->second.lru);
-        entries_.erase(it);
+    if (auto it = entries_.find(key); it != entries_.end()) {
+        lru_.splice(lru_.begin(), lru_, it->second.lru);
+        return it->second.bitmap.Get();
     }
     if (missing_.count(key) || !gpu.Ready()) return nullptr;
 
@@ -88,17 +113,9 @@ ID2D1Bitmap* ImageCache::Get(const std::wstring& path, int sizePx) {
             Entry& e = entries_[key];
             e.bitmap = bmp;
             e.bytes = pixels->Bytes();
-            e.generation = gpu.Generation();
             e.lru = lru_.begin();
             bytes_ += e.bytes;
-            while (bytes_ > kGpuBytes && lru_.size() > 1) {
-                auto old = entries_.find(lru_.back());
-                if (old != entries_.end()) {
-                    bytes_ -= old->second.bytes;
-                    entries_.erase(old);
-                }
-                lru_.pop_back();
-            }
+            EvictTo(std::max(kGpuBytes, e.bytes));  // never the one just made
             return bmp.Get();
         }
     }

@@ -153,6 +153,7 @@ private:
     void ResetTip();
     // Which columns a list row shows at this width (narrow lists drop the album, then the artist).
     unsigned RowColumnsFor(float flex) const;
+    void Activate(int index);  // onActivate, as a copy: it may destroy this grid
 
     std::vector<Entry> entries_;
     std::vector<ui::Rect> slots_;  // relative to the widget origin; empty rect = hidden

@@ -42,6 +42,9 @@ public:
     // New image files appeared outside the thumbnail service (online posters): views repaint
     // and ask Get() again.
     void Refresh() { ready.Emit(); }
+    // The player screen came up or the window was minimized: keeps only a little, the pictures used
+    // last (what is on screen) among it.
+    void Trim();
 
     Signal<> ready;
 
@@ -49,11 +52,16 @@ private:
     struct Entry {
         gfx::ComPtr<ID2D1Bitmap> bitmap;
         size_t bytes = 0;
-        uint32_t generation = 0;
         std::list<std::wstring>::iterator lru;
     };
     static int Bucket(int sizePx);
-    static std::wstring Key(const std::wstring& path, int bucket);
+    // In a buffer kept between calls (Get runs for every picture of every frame, with no
+    // allocation): valid until the next Key.
+    const std::wstring& Key(const std::wstring& path, int bucket) const;
+    // Drops the least recently used GPU copies past `bytes`.
+    void EvictTo(size_t bytes);
+    // A new device: every GPU copy is the old one's (and would keep it alive).
+    void DropOldDevice();
     void NoteMissing(const std::wstring& key);
     // The file's picture already decoded at another bucket, or nullptr.
     ID2D1Bitmap* OtherSize(const std::wstring& path, int bucket) const;
@@ -67,6 +75,8 @@ private:
     std::unordered_map<std::wstring, std::unique_ptr<ui::AnimFloat>> fades_;  // answered on screen (Appear)
     std::unordered_set<uint64_t> wanted_;  // cookies of pending requests asked for since the last EndFrame
     size_t bytes_ = 0;                     // GPU bitmap pixels
+    uint32_t generation_ = 0;              // the device the GPU copies are on
+    mutable std::wstring key_;             // Key()'s buffer
     uint64_t nextCookie_ = 1;
 };
 

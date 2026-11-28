@@ -34,6 +34,7 @@
 {L"Sound on", L"Звук включён"},
 {L"Add subtitle file…", L"Добавить файл субтитров…"},
 {L"Add subtitle file", L"Добавить файл субтитров"},
+{L"Another file is playing now: nothing was added", L"Уже играет другой файл, ничего не добавлено"},
 {L"Playback settings", L"Настройки воспроизведения"},
 {L"Playback Settings", L"Настройки воспроизведения"},
 {L"Queue", L"Очередь"},

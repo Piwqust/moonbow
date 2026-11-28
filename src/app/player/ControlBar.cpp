@@ -85,12 +85,26 @@ Signal<>& LayoutSignal() {
     return s;
 }
 
+// Whether `w` and everything around it is shown.
+bool Shown(const Widget* w) {
+    for (; w; w = w->Parent())
+        if (!w->visible) return false;
+    return true;
+}
+
+// Whether a player change `m` that `mask` covers repaints `w`. Time alone moves only what is shown:
+// the hidden bar's clock (and the hidden library's mini player) repainted the whole interface over
+// clean fullscreen video several times a second.
+bool Repaints(const Widget* w, unsigned m, unsigned mask) {
+    return (m & mask & ~static_cast<unsigned>(kChangeTime)) != 0 || ((m & mask) != 0 && Shown(w));
+}
+
 // Re-renders when the player state changes in a way `mask` covers.
 class PlayerBound {
 protected:
     void Bind(Widget* self, unsigned mask) {
         conn_ = Connect(TheApp().playerChanged, [self, mask](unsigned m) {
-            if (m & mask) self->Invalidate();
+            if (Repaints(self, m, mask)) self->Invalidate();
         });
     }
     ScopedConnection conn_;
@@ -439,7 +453,7 @@ public:
         else if (e.key == VK_RIGHT || e.key == VK_UP) Run(Action::VolumeUp);
         // Collapsed, the level shows only in the slider: Enter or Space opens it from the keyboard
         // (the arrows keep stepping the volume, and the popup shows the new level).
-        else if (collapsed_ && (e.key == VK_RETURN || e.key == VK_SPACE)) {
+        else if (collapsed_ && ShowFocusRing() && (e.key == VK_RETURN || e.key == VK_SPACE)) {
             if (PopupOpen()) GetHost()->ClosePopup(popup_);
             else OpenPopup();
         } else return false;
@@ -962,7 +976,7 @@ SeekBar::SeekBar() {
     width = Length::Grow();
     height = Length::Px(32);
     conn_ = Connect(TheApp().playerChanged, [this](unsigned m) {
-        if (m & (kChangeTime | kChangeFile | kChangeChapters)) Invalidate();
+        if (Repaints(this, m, kChangeTime | kChangeFile | kChangeChapters)) Invalidate();
     });
     liveConn_ = Connect(LiveState::Get().changed, [this] { Invalidate(); });
 }

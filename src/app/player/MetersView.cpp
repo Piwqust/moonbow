@@ -215,7 +215,10 @@ public:
             Invalidate();
         });
     }
-    ~VuCard() override { Settings().Unsubscribe(token_); }
+    ~VuCard() override {
+        Settings().Unsubscribe(token_);
+        if (Host* h = GetHost()) h->CancelTimer(fall_);
+    }
 
     void OnLayout() override {
         // A narrow single meter: the calibration goes, the menu still has it.
@@ -231,8 +234,9 @@ protected:
     }
     void PaintBody(Painter& p, const Rect& r) override {
         viz_.vuPeak = feed_.Opt().vuPeak;
-        // The needles swing by their own physics; after a pause they fall back to the stop.
-        if (viz_.UpdateNeedles(feed_.Frame(), feed_.IsLive(), feed_.Reference()) && !feed_.IsLive()) Invalidate();
+        // The needles swing by their own physics; after a pause they fall back to the stop, at about
+        // 60 frames a second (a repaint asked for from the paint came at every vsync).
+        if (viz_.UpdateNeedles(feed_.Frame(), feed_.IsLive(), feed_.Reference()) && !feed_.IsLive()) FallOn();
         if (ch_ < 0) viz_.VuPair(p, r, false, P().textPrimary);
         else viz_.VuMeter(p, VizPaint::FitVu(r), ch_, false, P().textPrimary);
     }
@@ -249,9 +253,20 @@ private:
                 calib_->SetSelected(static_cast<int>(i));
     }
 
+    void FallOn() {
+        Host* h = GetHost();
+        if (!h) return;
+        h->CancelTimer(fall_);
+        fall_ = h->StartTimer(15, [this] {
+            fall_ = 0;
+            Invalidate();
+        });
+    }
+
     int ch_;
     Dropdown* calib_ = nullptr;
     Config::Token token_ = 0;
+    UINT_PTR fall_ = 0;  // FallOn's timer
 };
 
 

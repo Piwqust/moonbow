@@ -270,7 +270,7 @@ public:
         ItemGrid* g = continue_->Grid();
         if (g->JustOpened() || g->Entries().empty()) return true;
         g->Select(0, true);
-        if (g->onActivate) g->onActivate(0);
+        if (const auto activate = g->onActivate) activate(0);  // a copy: it may rebuild the page
         return true;
     }
     Widget* HitTest(float x, float y) override {
@@ -336,7 +336,7 @@ private:
         for (HomeSection* s : All()) s->Grid()->highlight = fold;
 
         if (searching) {
-            int n = SearchGroups(*snap);
+            int n = SearchGroups(snap);
             for (int k = 0; k < 2; ++k) {
                 HomeSection* s = results_[2 + k];
                 const library::MediaKind kind = k == 0 ? library::MediaKind::Video : library::MediaKind::Audio;
@@ -623,27 +623,47 @@ private:
         headerChanged.Emit();
     }
 
+    // Each song's artist, and album with its folder (AlbumFolderKey), folded for search: made once
+    // per library snapshot, not again for every song at every key typed.
+    struct SongKeys {
+        std::wstring artist, album;
+    };
+    const std::vector<SongKeys>& KeysFor(const std::shared_ptr<const library::Snapshot>& snap) {
+        if (keysOf_.lock() == snap) return keys_;
+        keysOf_ = snap;
+        keys_.assign(snap->items.size(), {});
+        for (size_t i = 0; i < snap->items.size(); ++i) {
+            const library::MediaItem& m = snap->items[i];
+            if (m.kind != library::MediaKind::Audio) continue;
+            if (!m.artist.empty()) keys_[i].artist = library::SearchFold(m.artist);
+            if (!m.album.empty()) keys_[i].album = library::SearchFold(m.album) + L"\n" + AlbumFolderKey(m);
+        }
+        return keys_;
+    }
+
     // Artists and albums whose names match the search (each one card, opening its page).
     // Returns how many were added.
-    int SearchGroups(const library::Snapshot& snap) {
+    int SearchGroups(const std::shared_ptr<const library::Snapshot>& snap) {
         const std::wstring q = library::SearchFold(filter_);
+        const std::vector<SongKeys>& keys = KeysFor(snap);
         struct Hit {
             std::wstring name, artist, image, route;
             int songs = 0;
             bool mixed = false;
         };
         std::map<std::wstring, Hit> artists, albums;  // folded name (+ album folder) -> hit
-        for (const library::MediaItem& m : snap.items) {
+        for (size_t i = 0; i < snap->items.size(); ++i) {
+            const library::MediaItem& m = snap->items[i];
             if (m.kind != library::MediaKind::Audio) continue;
             if (!m.artist.empty()) {
-                Hit& a = artists[library::SearchFold(m.artist)];
+                Hit& a = artists[keys[i].artist];
                 if (a.name.empty()) a.name = m.artist;
                 if (a.image.empty() && !m.offline) a.image = m.path;
                 ++a.songs;
             }
             if (!m.album.empty()) {
                 // One card per album, as on the Albums page: name and folder (AlbumFolderKey).
-                Hit& b = albums[library::SearchFold(m.album) + L"\n" + AlbumFolderKey(m)];
+                Hit& b = albums[keys[i].album];
                 if (b.name.empty()) {
                     b.name = m.album;
                     b.artist = m.artist;
@@ -703,6 +723,8 @@ private:
     bool stale_ = false;  // a file started or stopped while the player screen hid Home
     std::unordered_set<std::wstring> played_;  // PathKey of every history entry (the "New" chip)
     SearchDebounce searchDebounce_;
+    std::weak_ptr<const library::Snapshot> keysOf_;  // the snapshot keys_ was made from (KeysFor)
+    std::vector<SongKeys> keys_;
     ViewState pendingState_;  // Back/Forward: applied after the first layout
     bool restorePending_ = false;
     ItemGrid* restoreGrid_ = nullptr;  // the row that holds the restored selection

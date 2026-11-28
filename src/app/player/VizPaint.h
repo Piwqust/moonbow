@@ -51,6 +51,19 @@ private:
         float pos = 0;
         double at = 0;
     };
+    // Spectrum's bars with every segment lit, drawn once per place, size and colour, one per side
+    // (the two wings beside the cover): each frame copies each bar's lit part, pixel for pixel.
+    // Some 1500 rectangle fills a frame took most of its time.
+    struct LitBars {
+        ui::Rect r;
+        float scale = 0;
+        uint32_t generation = 0;
+        ui::Color white;
+        bool wing = false;
+        gfx::ComPtr<ID2D1Bitmap> bitmap;  // null: bars too close to copy exactly, drawn directly
+        D2D1_POINT_2F origin{};
+    };
+    LitBars lit_[2];
     audio::VuNeedle needles_[2];  // left, right
     Hold holds_[2];               // the highest needle position of the last moment
     double vuAt_ = 0;             // when the needles last moved (AnimFloat::Now)

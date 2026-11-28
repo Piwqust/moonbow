@@ -179,6 +179,7 @@ public:
     std::function<bool()> onCloseRequest;                     // false cancels closing
     std::function<void()> onDestroyed;
     std::function<void(std::vector<std::wstring>)> onDropFiles;
+    std::function<void()> onMinimized;
     // Top edge (DIPs) for a toast of height h; default 56 (below the title bar).
     std::function<float(float h)> toastTop;
     // The part of the window (x and w) a toast centres in, beside open side panels; default the whole width.
@@ -319,6 +320,7 @@ private:
     UINT_PTR contentTimer_ = 0;    // set on the first show
     AnimFloat contentAppear_{0.0f};
     bool layoutDirty_ = true;
+    uint64_t laidOutSteps_ = 0;  // AnimFloat::TickAll's count at this window's last frame
     bool fullscreen_ = false;
     WINDOWPLACEMENT placement_{sizeof(WINDOWPLACEMENT)};
     RECT windowedRect_{};  // the window's rect before fullscreen (maximized or not)

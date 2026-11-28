@@ -675,7 +675,11 @@ PlayerView::PlayerView(MainWindow* window) : window_(window) {
             if (px != thinPx_) Invalidate();
         }
     });
-    screenConn_ = Connect(TheApp().screenChanged, [this] { UpdateStats(); });
+    screenConn_ = Connect(TheApp().screenChanged, [this] {
+        UpdateStats();
+        if (TheApp().PlayerShown()) TheApp().images().Trim();  // the library's pictures are out of sight
+    });
+    window->onMinimized = [] { TheApp().images().Trim(); };
     coloristConn_ = Connect(Colorist::Get().changed, [this] { Invalidate(); });
     sampleConn_ = Connect(Colorist::Get().sampled, [this] { Invalidate(); });
     // Subtitles shown, moved or resized: the skip / next-episode chips keep clear of them.
@@ -1114,7 +1118,10 @@ MiniPlayer::MiniPlayer(MainWindow*) {
                 if (c->id == "play") static_cast<IconButton*>(c.get())->icon = PS().paused ? "play" : "pause";
             Invalidate();
         } else if ((m & kChangeTime) && next_->visible && next_->enabled != Enabled(Action::Next)) {
-            next_->Invalidate();  // the folder search for the next episode ends after the file loads
+            // The folder search for the next episode ends after the file loads. Set here as in Paint:
+            // hidden, the card never paints, and every time tick repainted the window.
+            next_->enabled = Enabled(Action::Next);
+            next_->Invalidate();
         }
     });
     queueConn_ = Connect(TheApp().queue().changed, [this] { next_->Invalidate(); });
