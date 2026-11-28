@@ -291,7 +291,8 @@ public:
             // Run after the drag source returns (opening files may show dialogs).
             Host* host = host_;
             host->Post([host, files = std::move(files)]() mutable {
-                if (host->onDropFiles) host->onDropFiles(std::move(files));
+                // A copy: a dialog the drop closes puts the window's own handler back while this runs.
+                if (const auto fn = host->onDropFiles) fn(std::move(files));
             });
         }
         return S_OK;
@@ -1197,7 +1198,9 @@ void Host::OnMouseButton(UINT msg, WPARAM wp, LPARAM lp) {
             ::SetCapture(hwnd_);
             if (target) {
                 if (dbl) {
-                    if (!target->OnDoubleClick(e) && target->onDoubleClick) target->onDoubleClick();
+                    // Like Widget::OnClick: a copy, for a callback may destroy its widget (so below).
+                    if (!target->OnDoubleClick(e))
+                        if (const auto fn = target->onDoubleClick) fn();
                 } else {
                     target->OnMouseDown(e);
                 }
@@ -1205,7 +1208,8 @@ void Host::OnMouseButton(UINT msg, WPARAM wp, LPARAM lp) {
         } else if (e.button == MouseButton::Right) {
             for (Widget* w = hit; w; w = w->Parent()) {
                 if (w->onContextMenu && w->IsEnabled()) {
-                    w->onContextMenu(e);
+                    const auto menu = w->onContextMenu;
+                    menu(e);
                     break;
                 }
                 if (w->interactive && w->IsEnabled() && w->OnMouseDown(e)) break;
@@ -1374,7 +1378,10 @@ bool Host::OpenContextMenu() {
     for (Widget* w = focus_; w; w = w->Parent())
         if (w->onContextMenu && w->IsEnabled()) {
             Point at;
-            if (focus_->MenuPoint(at)) w->onContextMenu({at.x, at.y, MouseButton::Right, CurrentMods()});
+            if (focus_->MenuPoint(at)) {
+                const auto menu = w->onContextMenu;
+                menu({at.x, at.y, MouseButton::Right, CurrentMods()});
+            }
             RequestRender();
             return true;
         }
@@ -2065,7 +2072,7 @@ LRESULT Host::WndProc(UINT msg, WPARAM wp, LPARAM lp) {
                 files.push_back(std::move(path));
             }
             DragFinish(drop);
-            if (onDropFiles && !files.empty()) onDropFiles(std::move(files));
+            if (const auto fn = onDropFiles; fn && !files.empty()) fn(std::move(files));
             return 0;
         }
 

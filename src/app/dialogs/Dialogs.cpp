@@ -1412,7 +1412,10 @@ public:
         height = Length::Px(64);
         tooltip = m_.overview.empty() ? m_.title : m_.title + L"\n\n" + m_.overview;
         onClick = [this] {
-            if (pick_) pick_(m_);
+            // Copies: picking closes the dialog, and with it this row and what it holds.
+            const auto pick = pick_;
+            const net::MetaMatch match = m_;
+            if (pick) pick(match);
         };
     }
     void Paint(Painter& p) override {

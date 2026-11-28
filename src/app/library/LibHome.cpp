@@ -270,7 +270,7 @@ public:
         ItemGrid* g = continue_->Grid();
         if (g->JustOpened() || g->Entries().empty()) return true;
         g->Select(0, true);
-        if (g->onActivate) g->onActivate(0);
+        if (const auto activate = g->onActivate) activate(0);  // a copy: it may rebuild the page
         return true;
     }
     Widget* HitTest(float x, float y) override {

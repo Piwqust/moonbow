@@ -355,7 +355,8 @@ bool TextArea::OnKeyDown(const KeyEvent& e) {
             return true;
         case VK_RETURN:
             if (onSubmit && !shift && !ctrl) {
-                onSubmit();
+                const auto submit = onSubmit;  // a copy: it may close the dialog and destroy this box
+                submit();
                 return true;
             }
             Insert(L"\n");

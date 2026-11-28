@@ -144,8 +144,10 @@ A11y Describe(Widget* w) {
         if (s->format) a.value = s->format(s->Value());
         a.setRange = [s](double v) {  // like the arrow keys
             s->SetValue(static_cast<float>(v));
-            if (s->onChange) s->onChange(s->Value());
-            if (s->onCommit) s->onCommit(s->Value());
+            const float value = s->Value();
+            const auto change = s->onChange, commit = s->onCommit;  // copies: either may destroy it
+            if (change) change(value);
+            if (commit) commit(value);
         };
     } else if (auto* tb = dynamic_cast<TextBox*>(w)) {
         a.role = Role::Edit;
