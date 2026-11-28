@@ -30,6 +30,7 @@ label.knob { display: grid; grid-template-columns: 1fr auto; row-gap: 2px; font-
 label.knob output { color: var(--muted); font-variant-numeric: tabular-nums; }
 label.knob input { grid-column: 1 / -1; width: 100%; accent-color: #fff; }
 .status { min-height: 1.45em; color: var(--muted); font-size: 13px; }
+textarea { width: 100%; font: 12px/1.4 ui-monospace, Consolas, monospace; color: var(--ink); background: var(--raised); border: 1px solid var(--line); padding: 6px; }
 .rail { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .rail button { padding: 0; display: grid; text-align: left; }
 .rail canvas { width: 100%; height: auto; display: block; }
@@ -64,6 +65,7 @@ body.bare aside, body.bare .hint { display: none; }
     <fieldset class="wide">
       <div class="row"><button type="button" class="main" id="save">Сохранить</button><button type="button" id="reset">Сбросить</button></div>
       <p class="status" id="status" role="status"></p>
+      <textarea id="json" rows="6" readonly hidden aria-label="Настройки варианта" onfocus="this.select()"></textarea>
       <div class="rail" id="rail"></div>
     </fieldset>
   </aside>
@@ -76,7 +78,10 @@ const canvas = $('photo');
 if (new URLSearchParams(location.search).has('bare')) document.body.classList.add('bare');
 
 let cfg = { ...DEFAULTS };
-const assets = await loadAssets('./');
+const assets = await loadAssets('./', window.PF_ASSETS || null);
+// Opened from disk there is no server: saved variants live in this browser and go to the clipboard.
+const offline = location.protocol === 'file:';
+const STORE = 'moonbow-photofinish-saved';
 const SCALE = 1.5;
 
 let queued = false;
@@ -163,22 +168,35 @@ function rail(saved) {
     return b;
   }));
 }
+const stored = () => { try { return JSON.parse(localStorage.getItem(STORE)) || []; } catch { return []; } };
+async function persist() {
+  if (offline) {
+    const saved = [cfg, ...stored().filter((s) => JSON.stringify(s) !== JSON.stringify(cfg))];
+    localStorage.setItem(STORE, JSON.stringify(saved));
+    return { where: 'этом браузере', saved };
+  }
+  const res = await fetch('/__lab/photofinish/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cfg) });
+  if (!res.ok) throw new Error(`сервер ответил ${res.status}`);
+  const { path, saved } = await res.json();
+  return { where: path, saved };
+}
 $('save').addEventListener('click', async () => {
   try {
-    const res = await fetch('/__lab/photofinish/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cfg) });
-    if (!res.ok) throw new Error(`сервер ответил ${res.status}`);
-    const { path, saved } = await res.json();
+    const { where, saved } = await persist();
     rail(saved);
-    let copied = '';
-    try { await navigator.clipboard.writeText(JSON.stringify(cfg, null, 2)); copied = ' и скопировано в буфер'; } catch { /* clipboard needs a focused page */ }
-    $('status').textContent = `Сохранено в ${path}${copied}.`;
+    const json = JSON.stringify(cfg, null, 2);
+    let copied = false;
+    try { await navigator.clipboard.writeText(json); copied = true; } catch { /* clipboard needs a focused page */ }
+    $('status').textContent = `Сохранено в ${where}${copied ? ' и скопировано в буфер' : ''}.${offline ? ' Чтобы поставить на сайт, пришлите настройки из буфера.' : ''}`;
+    $('json').hidden = !offline || copied;
+    $('json').value = json;
   } catch (err) {
-    $('status').textContent = `Не сохранено: ${err.message}. Запустите страницу через server.py.`;
+    $('status').textContent = `Не сохранено: ${err.message}.`;
   }
 });
 try {
-  const res = await fetch('./saved.json', { cache: 'no-store' });
-  if (res.ok) rail(await res.json());
+  if (offline) rail(stored());
+  else { const res = await fetch('./saved.json', { cache: 'no-store' }); if (res.ok) rail(await res.json()); }
 } catch { /* nothing saved yet */ }
 
 window.lab = { get cfg() { return cfg; }, set, selfCheck: () => selfCheck(assets, 1) };

@@ -297,15 +297,19 @@ export function render(canvas, cfg, assets, scale = 1) {
     44, y1 + 25, { size: 14, color: skin.muted });
 }
 
-/** Loads the font and the film frames once; base is the folder this file is served from. */
-export async function loadAssets(base = './') {
-  const font = new FontFace('OnestPF', `url(${base}../../../res/fonts/Onest-Variable.ttf)`, { weight: '100 900' });
+/**
+ * Loads the font and the film frames once. base is the folder this file is served from; inline holds the same
+ * files as data URIs in the single-file build, which has to open from disk.
+ */
+export async function loadAssets(base = './', inline = null) {
+  const fontUrl = inline ? inline.font : `${base}../../../res/fonts/Onest-Variable.ttf`;
+  const font = new FontFace('OnestPF', `url("${fontUrl}")`, { weight: '100 900' });
   await font.load();
   document.fonts.add(font);
   const frames = {};
   await Promise.all(Object.keys(FRAMES).map(async (key) => {
     const img = new Image();
-    img.src = `${base}frames/${key}.jpg`;
+    img.src = inline ? inline.frames[key] : `${base}frames/${key}.jpg`;
     await img.decode();
     const c = document.createElement('canvas');
     c.width = img.naturalWidth; c.height = img.naturalHeight;
