@@ -734,6 +734,7 @@ void MetaStore::Load() {
         std::vector<std::wstring> paths;
         std::vector<std::wstring> images;
         bool readOnly = false;
+        bool known = false;  // the records were read: they say which pictures are used
     };
     auto out = std::make_shared<Loaded>();
     const uint64_t gen = generation_;
@@ -747,6 +748,7 @@ void MetaStore::Load() {
             } else {
                 const auto doc = json::Parse(text);
                 const json::Value* list = doc && doc->IsObject() ? doc->Find("items") : nullptr;
+                out->known = list && list->IsArray();
                 if (!doc || !doc->IsObject() || (list && !list->IsArray()))
                     BackupCorruptFile(StoreFile());  // the next save would overwrite it
                 else if (list)
@@ -757,13 +759,25 @@ void MetaStore::Load() {
                         out->items.push_back({library::PathKey(path), FromJson(v)});
                     }
             }
+            // Pictures no record refers to (dropped or replaced matches) are deleted, when the records were
+            // read. Not by a window without the data folder: its copy may be old.
+            std::unordered_set<std::wstring> used;
+            for (const auto& [key, m] : out->items)
+                for (const std::wstring& f : {ImageFile("w342", m.poster), ImageFile("w300", m.still),
+                                              ImageFile("w780", m.backdrop)})
+                    if (!f.empty()) used.insert(library::PathKey(f));
+            const bool prune = out->known && !DataDirReadOnly();
             WIN32_FIND_DATAW fd;
             HANDLE h = FindFirstFileExW((ImageDir() + L"\\*").c_str(), FindExInfoBasic, &fd, FindExSearchNameMatch,
                                         nullptr, 0);
             if (h != INVALID_HANDLE_VALUE) {
                 do {
-                    if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && fd.nFileSizeLow > 0)
-                        out->images.push_back(ImageDir() + L"\\" + fd.cFileName);
+                    if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
+                    const std::wstring file = ImageDir() + L"\\" + fd.cFileName;
+                    if (prune && !used.count(library::PathKey(file)) && !file.ends_with(L".part"))
+                        DeleteFileW(file.c_str());
+                    else if (fd.nFileSizeLow > 0)
+                        out->images.push_back(file);
                 } while (FindNextFileW(h, &fd));
                 FindClose(h);
             }

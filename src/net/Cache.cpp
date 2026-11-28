@@ -36,6 +36,19 @@ std::wstring DiskCache::FileFor(const std::string& key) const {
 
 namespace {
 
+// The first bytes of a file: the magic and the expiry fit well within them.
+bool ReadHead(const std::wstring& file, std::string* out) {
+    HANDLE f = CreateFileW(file.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+                           FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (f == INVALID_HANDLE_VALUE) return false;
+    char head[64];
+    DWORD got = 0;
+    const bool ok = ReadFile(f, head, sizeof(head), &got, nullptr) != 0;
+    CloseHandle(f);
+    out->assign(head, got);
+    return ok;
+}
+
 // Splits the header lines off the entry file; false when it is not one of ours.
 bool ParseEntry(const std::string& data, const std::string& key, CacheEntry* out) {
     size_t pos = 0;
@@ -103,16 +116,16 @@ void DiskCache::Clear() {
 
 size_t DiskCache::Prune(int64_t now) {
     if (dir_.empty()) return 0;
-    std::lock_guard lock(mutex_);
     size_t removed = 0;
     WIN32_FIND_DATAW fd;
     HANDLE h = FindFirstFileExW((dir_ + L"\\*.bin").c_str(), FindExInfoBasic, &fd, FindExSearchNameMatch, nullptr, 0);
     if (h == INVALID_HANDLE_VALUE) return 0;
     do {
         if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
+        std::lock_guard lock(mutex_);  // per file: lookups don't wait for the whole sweep
         const std::wstring file = dir_ + L"\\" + fd.cFileName;
         std::string data;
-        if (!json::ReadFileUtf8(file, &data)) continue;
+        if (!ReadHead(file, &data)) continue;
         // The expiry is the second line; the key does not matter here.
         const size_t a = data.find('\n'), b = a == std::string::npos ? a : data.find('\n', a + 1);
         if (data.rfind("MOONBOWCACHE1\n", 0) != 0 || b == std::string::npos ||
@@ -195,14 +208,10 @@ size_t MemoryCache::Count() const {
 }
 
 // The shared instances are never destroyed: detached net workers may still use them while
-// the process exits. The disk cache is first used on a net worker (every feature, not only
-// TMDB): expired answers are deleted then, once per session.
+// the process exits. Expired answers are deleted once a session, after the first requests
+// (net/Http.cpp), so the first lookup doesn't wait for it.
 DiskCache& SharedDisk() {
-    static DiskCache* disk = [] {
-        auto* d = new DiskCache(OnlineDir().empty() ? std::wstring() : OnlineDir() + L"\\cache");
-        d->Prune();
-        return d;
-    }();
+    static DiskCache* disk = new DiskCache(OnlineDir().empty() ? std::wstring() : OnlineDir() + L"\\cache");
     return *disk;
 }
 

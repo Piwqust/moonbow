@@ -240,7 +240,7 @@ bool Config::Flush() {
 // --- Reads ------------------------------------------------------------------------------------
 
 const json::Value& Config::Get(std::string_view key) const {
-    auto it = values_.find(std::string(key));
+    auto it = values_.find(key);
     return it == values_.end() ? kNullValue : it->second;
 }
 

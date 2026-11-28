@@ -46,6 +46,7 @@
 #include <shlobj.h>
 
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -4324,8 +4325,56 @@ void TestHttpClient() {
     CHECK(fetch(L"/json", "test:json") && got.Ok() && !got.fromCache);
     CHECK(net::SharedDisk().Get("test:json", &e) && e.body == "{\"ok\":1}");
     CHECK(net::NetworkRequests() == sent + 3);
-    closesocket(srv);  // ends the server's accept() even when a fetch above never arrived
     server.join();
+
+    // P16: a server that trickles runs into the deadline, though no single read takes long.
+    std::thread slow([srv] {
+        SOCKET c = accept(srv, nullptr, nullptr);
+        if (c == INVALID_SOCKET) return;
+        char buf[1024];
+        recv(c, buf, sizeof(buf), 0);
+        const std::string head = "HTTP/1.1 200 OK\r\nContent-Length: 100\r\nConnection: close\r\n\r\n";
+        send(c, head.data(), static_cast<int>(head.size()), 0);
+        for (int i = 0; i < 60 && send(c, "x", 1, 0) == 1; ++i) Sleep(100);
+        closesocket(c);
+    });
+    {
+        net::Request q;
+        q.url = base + L"/slow";
+        q.allowLoopbackHttp = true;
+        q.user = true;
+        q.deadlineMs = 800;
+        *done = false;
+        const ULONGLONG from = GetTickCount64();
+        net::Send(q, [&, done](const net::Response& resp) {
+            got = resp;
+            *done = true;
+        });
+        CHECK(wait(done) && got.error == net::Error::Timeout && GetTickCount64() - from < 4000);
+    }
+    slow.join();
+
+    // P16: while bulk work (the update's download, hashing) holds its worker, other work goes on.
+    std::atomic<bool> release{false};
+    auto bulkDone = std::make_shared<int>(0);
+    for (int i = 0; i < 2; ++i)
+        net::Async(
+            [&release] {
+                while (!release) Sleep(5);
+            },
+            [bulkDone] { ++*bulkDone; }, true);
+    *done = false;
+    net::Async([] {}, [done] { *done = true; });
+    CHECK(wait(done) && *bulkDone == 0);
+    release = true;
+    const ULONGLONG until = GetTickCount64() + 5000;
+    for (MSG msg; *bulkDone < 2 && GetTickCount64() < until;)
+        if (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE))
+            DispatchMessageW(&msg);
+        else
+            Sleep(5);
+    CHECK(*bulkDone == 2);
+    closesocket(srv);  // ends the server's accept() even when a fetch above never arrived
     WSACleanup();
 }
 

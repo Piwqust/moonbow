@@ -289,6 +289,8 @@ void Updater::Download(size_t urlIndex, bool user) {
     r.saveTo = SetupPath();
     r.maxBytes = static_cast<size_t>(latest_.setupSize);
     r.timeoutMs = 30000;
+    r.deadlineMs = 30 * 60 * 1000;  // the whole setup: about 100 MB even on a slow line
+    r.bulk = true;
     r.user = user;
     r.allowLoopbackHttp = ui::Host::Automation();
     request_ = net::Send(std::move(r), [this, urlIndex, user](const net::Response& resp) {
@@ -325,7 +327,8 @@ void Updater::Verify(bool user, bool downloaded) {
                    error_ = Tr(L"the file did not pass the check");
                    SetStatus(Status::Failed);
                    Report(user, Fmt(Tr(L"Couldn't download Moonbow {0}: {1}"), {latest_.version, error_}), "info");
-               });
+               },
+               true);
 }
 
 void Updater::SetStatus(Status s) {
