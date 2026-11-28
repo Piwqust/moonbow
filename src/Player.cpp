@@ -308,6 +308,8 @@ bool Player::InitOnWorker(int64_t wid) {
         StopLogFile();  // mpv_terminate_destroy waits for every client, and an unstarted core tells none to go
         return false;
     }
+    // client.h allows mpv_create_client only from here on; ours takes it earlier today. A no-op then.
+    SetLogFile(logFile);
     // Warnings and errors go to Moonbow's log. Not verbose: that makes every mpv module format its
     // verbose lines (+2% of a core at 1080p).
     api_.mpv_request_log_messages(mpv_, "warn");
@@ -1127,7 +1129,7 @@ void Player::Shutdown() {
 void Player::SetLogFile(const std::string& path) {
     if (path == logPath_) return;
     StopLogFile();
-    logPath_ = path;
+    logPath_.clear();
     if (path.empty() || !mpv_) return;
     mpv_handle* client = api_.mpv_create_client(mpv_, "moonbow-log");
     if (!client) return;
@@ -1137,6 +1139,7 @@ void Player::SetLogFile(const std::string& path) {
         return;
     }
     api_.mpv_request_log_messages(client, "debug");  // what mpv's own log-file holds
+    logPath_ = path;  // only a log that is open: a failed try is made again
     logClient_ = client;
     logStop_ = false;
     logThread_ = std::thread([this, client, file] {
