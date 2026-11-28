@@ -1,3 +1,4 @@
+#include "library/MediaTypes.h"
 #include "app/player/SeekPreview.h"
 
 #include "Util.h"
@@ -413,7 +414,7 @@ private:
         RenderIfNew();  // a frame left over from an abandoned job
         const unsigned before = updates_.load();
         if (loaded_ != job.path) {
-            const std::string p = WideToUtf8(job.path);
+            const std::string p = WideToUtf8(library::LongPath(job.path));
             const std::string start = "start=" + t + (job.kind == Job::Exact ? ",hr-seek=yes" : ",hr-seek=no");
             const char* cmd[] = {"loadfile", p.c_str(), "replace", "-1", start.c_str(), nullptr};
             started_ = false;

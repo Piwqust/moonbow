@@ -244,7 +244,7 @@ private:
         opt("end", std::to_string(static_cast<int>(kScanSeconds)));
         bool ok = api.mpv_initialize(h) >= 0;
         if (ok) {
-            const std::string file = WideToUtf8(path);
+            const std::string file = WideToUtf8(library::LongPath(path));
             const char* load[] = {"loadfile", file.c_str(), "replace", nullptr};
             ok = api.mpv_command(h, load) >= 0;
         }

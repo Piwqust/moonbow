@@ -2385,6 +2385,8 @@ void TestLibraryLongPaths() {
     CHECK(song.size() > 300);
     CHECK(library::LongPath(song).starts_with(L"\\\\?\\"));
     CHECK(library::LongPath(L"D:\\short.mp3") == L"D:\\short.mp3");
+    for (const std::wstring& p : {L"D:\\a\\" + std::wstring(300, L'x'), L"\\\\server\\share\\" + std::wstring(300, L'y')})
+        CHECK(library::PlainPath(library::LongPath(p)) == p);
     CHECK(library::LongPath(L"\\\\server\\share\\" + std::wstring(300, L'x')).starts_with(L"\\\\?\\UNC\\server\\"));
     std::string id3("ID3\x03\x00\x00\x00\x00\x00\x10" "TIT2\x00\x00\x00\x06\x00\x00\x00" "Deep!", 26);
     id3 += std::string("\xFF\xFB\x90\x00", 4) + std::string(413, '\0');

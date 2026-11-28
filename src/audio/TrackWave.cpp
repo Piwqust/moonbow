@@ -1,3 +1,4 @@
+#include "library/MediaTypes.h"
 #include "audio/TrackWave.h"
 
 #include "MpvApi.h"
@@ -85,7 +86,7 @@ std::vector<float> TrackWave::Scan(const std::wstring& path, double duration) {
     opt("audio-samplerate", std::to_string(rate));
     bool ok = api_.mpv_initialize(h) >= 0;
     if (ok) {
-        const std::string file = WideToUtf8(path);
+        const std::string file = WideToUtf8(library::LongPath(path));
         const char* load[] = {"loadfile", file.c_str(), "replace", nullptr};
         ok = api_.mpv_command(h, load) >= 0;
     }

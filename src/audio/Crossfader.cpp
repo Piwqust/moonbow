@@ -1,3 +1,4 @@
+#include "library/MediaTypes.h"
 #include "audio/Crossfader.h"
 
 #include "Player.h"
@@ -227,7 +228,7 @@ bool Crossfader::PrepareHelper() {
     }
     if (api_.mpv_initialize(helper_) < 0) return false;
     api_.mpv_set_wakeup_callback(helper_, &Crossfader::HelperWakeup, this);
-    const std::string path = WideToUtf8(plan_.outgoing);
+    const std::string path = WideToUtf8(library::LongPath(plan_.outgoing));
     const char* load[] = {"loadfile", path.c_str(), "replace", nullptr};
     if (api_.mpv_command(helper_, load) < 0) return false;
     // Ready once the start position is decoded (MPV_EVENT_PLAYBACK_RESTART).

@@ -572,7 +572,7 @@ unsigned Player::OnProperty(const mpv_event_property* prop, uint64_t id) {
             return kChangeVolume;
         case kPropMute: state_.mute = flag(); SyncCrossfade(); return kChangeVolume;
         case kPropTitle: state_.title = str(); return kChangeMeta;
-        case kPropPath: state_.path = str(); return kChangeFile;
+        case kPropPath: state_.path = library::PlainPath(str()); return kChangeFile;
         case kPropStart: state_.startAt = has ? std::atof(*static_cast<char**>(prop->data)) : 0.0; return 0;
         case kPropIdle:
             state_.idle = flag();
@@ -769,7 +769,8 @@ void Player::Open(const std::wstring& path) {
     appended_.clear();
     ++queueGen_;
     startedPath_ = path;
-    const std::string utf8 = WideToUtf8(path);
+    // libmpv takes a path over 260 characters only in its "\\?\" form (State().path reads it back plain).
+    const std::string utf8 = WideToUtf8(library::LongPath(path));
     const std::string opts = LoadfileOptions(path);
     if (opts.empty())
         Cmd({"loadfile", utf8.c_str(), "replace"});
@@ -827,7 +828,7 @@ void Player::QueueNext(const std::wstring& path) {
     // Everything but the playing entry: the file queued before, or the one that just ended.
     Cmd({"playlist-clear"});
     if (path.empty()) return;
-    const std::string utf8 = WideToUtf8(path);
+    const std::string utf8 = WideToUtf8(library::LongPath(path));
     const std::string opts = LoadfileOptions(path);
     const char* argv[] = {"loadfile", utf8.c_str(), "append", opts.empty() ? nullptr : "-1", opts.c_str(), nullptr};
     api_.mpv_command_async(mpv_, kAppendReply + queueGen_, argv);
@@ -842,7 +843,7 @@ void Player::RequeueNext() {
 
 void Player::ForgetPosition(const std::wstring& path) {
     if (path.empty()) return;
-    const std::string utf8 = WideToUtf8(path);
+    const std::string utf8 = WideToUtf8(library::LongPath(path));  // the name loadfile got
     Cmd({"delete-watch-later-config", utf8.c_str()});
 }
 
@@ -967,13 +968,13 @@ void Player::CycleTrack(const char* prop) {
 
 void Player::AddSubtitle(const std::wstring& path, bool quiet) {
     if (!quiet) CountTrackChoice("sid");
-    const std::string p = WideToUtf8(path);
+    const std::string p = WideToUtf8(library::LongPath(path));
     Cmd({"sub-add", p.c_str(), "select"});
 }
 
 void Player::AddAudio(const std::wstring& path, bool quiet) {
     if (!quiet) CountTrackChoice("aid");
-    const std::string p = WideToUtf8(path);
+    const std::string p = WideToUtf8(library::LongPath(path));
     Cmd({"audio-add", p.c_str(), "select"});
 }
 

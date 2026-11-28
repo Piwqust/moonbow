@@ -43,6 +43,13 @@ inline std::wstring LongPath(std::wstring_view path) {
     return std::wstring(path);
 }
 
+// The path without the "\\?\" form LongPath gives it.
+inline std::wstring PlainPath(std::wstring path) {
+    if (path.starts_with(L"\\\\?\\UNC\\")) return L"\\\\" + path.substr(8);
+    if (path.size() > 6 && path.starts_with(L"\\\\?\\") && path[5] == L':') return path.substr(4);
+    return path;
+}
+
 std::wstring ParentFolder(std::wstring_view path);  // "D:\Video\a.mkv" -> "D:\Video"
 std::wstring FileNameOf(std::wstring_view path);    // "a.mkv"
 std::wstring StemOf(std::wstring_view path);        // "a"

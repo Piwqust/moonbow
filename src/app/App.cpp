@@ -146,7 +146,7 @@ bool IsUrl(const std::wstring& s) {
 }
 
 bool IsDirectory(const std::wstring& path) {
-    const DWORD a = GetFileAttributesW(path.c_str());
+    const DWORD a = GetFileAttributesW(library::LongPath(path).c_str());
     return a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY);
 }
 
@@ -963,7 +963,7 @@ std::vector<std::wstring> ExistingOnly(const std::vector<std::wstring>& paths) {
     std::vector<std::wstring> existing;
     std::wstring missing;
     for (const auto& p : paths) {
-        if (IsUrl(p) || GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES)
+        if (IsUrl(p) || GetFileAttributesW(library::LongPath(p).c_str()) != INVALID_FILE_ATTRIBUTES)
             existing.push_back(p);
         else if (missing.empty())
             missing = p;
@@ -1463,7 +1463,8 @@ void App::OnCopyData(const std::wstring& payload) {
     // The first one plays already: the queue grows around it instead of opening it again.
     const QueueItem* current = queue_.CurrentItem();
     const bool plain = std::all_of(forwarded_.begin(), forwarded_.end(), [](const std::wstring& p) {
-        return !IsUrl(p) && !IsPlaylistFile(p) && library::IsMediaPath(p) && GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES;
+        return !IsUrl(p) && !IsPlaylistFile(p) && library::IsMediaPath(p) &&
+               GetFileAttributesW(library::LongPath(p).c_str()) != INVALID_FILE_ATTRIBUTES;
     });
     if (engineReady_ && plain && current && current->path == forwarded_[0]) {
         std::vector<QueueItem> items;
@@ -1736,7 +1737,7 @@ bool App::AutomationCommand(const std::wstring& command, std::string* reply) {
 
     if (verb == "open" || verb == "queue") {
         if (warg.empty() || (!IsUrl(warg) && !torrent::IsTorrentInput(warg) &&
-                             GetFileAttributesW(warg.c_str()) == INVALID_FILE_ATTRIBUTES)) {
+                             GetFileAttributesW(library::LongPath(warg).c_str()) == INVALID_FILE_ATTRIBUTES)) {
             r = "not found: " + arg;
             return false;
         }
