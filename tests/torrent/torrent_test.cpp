@@ -3,6 +3,8 @@
 // content. Also a hand-run seeder for testing the player itself:
 //   torrent_test.exe <scratch dir>                        the checks
 //   torrent_test.exe <scratch dir> --seed <file>...       seeds the files, prints the magnet, waits
+//   torrent_test.exe <scratch dir> --probe <.torrent> <file index> <MB/s> <seconds> [cache MB]
+//                                                         plays a file of a real swarm, prints stalls
 // Build and run: tests\torrent\build-torrent-test.bat
 #include "torrent/TorrentEngine.h"
 
@@ -141,14 +143,105 @@ bool ReadMatches(torrent::Stream& stream, const std::vector<char>& original, int
     return true;
 }
 
+// A real swarm, played the way mpv plays it: a reader fills a buffer of up to `cacheMb` as fast as
+// the engine allows, and playback drains it at `rate` bytes a second. Prints one line a second and
+// how many times and how long playback would have stopped. Goes online without a listening port.
+int Probe(const fs::path& root, const std::wstring& torrentFile, int fileIndex, double rateMb, int seconds,
+          int cacheMb) {
+    torrent::Options options;
+    options.dir = (root / "probe").wstring();
+    fs::remove_all(options.dir);
+    fs::create_directories(options.dir);
+    options.uploadLimit = 2 << 20;
+    // MOONBOW_PROBE_FULL=1: a listening port as in the player (a firewall may ask about it).
+    options.network = GetEnvironmentVariableW(L"MOONBOW_PROBE_FULL", nullptr, 0) ? torrent::Network::Full
+                                                                                : torrent::Network::Outgoing;
+    char proxy[256] = {};  // MOONBOW_PROBE_PROXY=host:port: a SOCKS5 proxy, as Settings › Network sets it
+    if (GetEnvironmentVariableA("MOONBOW_PROBE_PROXY", proxy, sizeof proxy)) options.proxy = proxy;
+    torrent::Engine& engine = torrent::Engine::Get();
+    engine.Start(options);
+    std::string hash;
+    std::wstring error;
+    if (!engine.Add(torrentFile, &hash, &error)) {
+        std::printf("not added: %ls\n", error.c_str());
+        return 1;
+    }
+    const auto opened = std::chrono::steady_clock::now();
+    std::unique_ptr<torrent::Stream> stream = engine.OpenStream(hash, fileIndex);
+    if (!stream) {
+        std::printf("no stream for file %d\n", fileIndex);
+        return 1;
+    }
+    const int64_t rate = static_cast<int64_t>(rateMb * 1048576);
+    const int64_t cache = static_cast<int64_t>(cacheMb) << 20;
+    std::atomic<int64_t> readTo{0};
+    std::atomic<int64_t> played{0};
+    std::atomic<bool> stop{false};
+    std::atomic<double> firstByte{-1};
+    std::thread reader([&] {
+        std::vector<char> buffer(256 << 10);
+        while (!stop) {
+            if (readTo - played > cache) {
+                std::this_thread::sleep_for(20ms);
+                continue;
+            }
+            const int64_t n = stream->Read(buffer.data(), buffer.size());
+            if (n <= 0) return;
+            if (firstByte < 0)
+                firstByte = std::chrono::duration<double>(std::chrono::steady_clock::now() - opened).count();
+            readTo += n;
+        }
+    });
+    // mpv's cache-pause: playback stops on an empty buffer and goes on once `wait` seconds are in.
+    const double wait = 1.0;
+    bool stalled = true;
+    int stalls = 0;
+    double stalledFor = 0, playedFor = 0;
+    const auto tick = 100ms;
+    for (int t = 0; t < seconds * 10; ++t) {
+        std::this_thread::sleep_for(tick);
+        const int64_t buffered = readTo - played;
+        if (stalled) {
+            if (firstByte >= 0) stalledFor += 0.1;
+            if (buffered >= static_cast<int64_t>(wait * rate)) stalled = false;
+        } else if (buffered < rate / 10) {
+            stalled = true;
+            ++stalls;
+        } else {
+            played += rate / 10;
+            playedFor += 0.1;
+        }
+        if (t % 10 == 9) {
+            const torrent::Status s = engine.StatusOf(hash);
+            std::printf("%3ds  down %5.2f MB/s  peers %3d (seeds %3d, known %4d)  buffer %6.1f MB  engine ahead %6.1f "
+                        "MB  mem %5.0f MB  %s\n",
+                        t / 10 + 1, s.downRate / 1048576.0, s.peers, s.seeds, s.known, buffered / 1048576.0,
+                        s.ahead / 1048576.0, s.memory / 1048576.0, stalled ? "STALLED" : "");
+            std::fflush(stdout);
+        }
+        if (fs::exists(root / "stop")) break;
+    }
+    stop = true;
+    stream->Cancel();
+    reader.join();
+    std::printf("\nfirst byte after %.1f s; played %.0f s, stalled %d times for %.0f s (excluding the start)\n",
+                firstByte.load(), playedFor, stalls, stalledFor);
+    stream.reset();
+    engine.Shutdown();
+    fs::remove_all(options.dir);
+    return 0;
+}
+
 }  // namespace
 
 int wmain(int argc, wchar_t** argv) {
     if (argc < 2) {
-        std::printf("usage: torrent_test <scratch dir> [--seed <file>...]\n");
+        std::printf("usage: torrent_test <scratch dir> [--seed <file>... | --probe <.torrent> <file> <MB/s> <s> [cache MB]]\n");
         return 2;
     }
     const fs::path root = fs::absolute(argv[1]);
+    if (argc >= 7 && std::wstring(argv[2]) == L"--probe")
+        return Probe(root, argv[3], _wtoi(argv[4]), _wtof(argv[5]), _wtoi(argv[6]), argc > 7 ? _wtoi(argv[7]) : 150);
     const fs::path content = root / "seed" / "Moonbow Test Show";
     fs::remove_all(root / "seed");
     fs::remove_all(root / "engine");

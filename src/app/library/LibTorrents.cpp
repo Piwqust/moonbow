@@ -1,19 +1,24 @@
 // Torrents: the torrents the user added and the files of one of them. A torrent with one video
-// plays on a click; one with several opens its list, and any row plays it with the rest queued.
+// plays on a click; one with several opens its page: poster and description (TVmaze, TMDB) above
+// its episodes, and any card plays it with the rest queued.
 // Nothing of a torrent's content is on the drive: only what plays is held in memory (src/torrent).
 #include "Util.h"
 #include "app/Dialogs.h"
 #include "app/I18n.h"
 #include "app/MainWindow.h"
 #include "app/Torrents.h"
+#include "app/ImageCache.h"
 #include "app/dialogs/DialogKit.h"
 #include "app/library/Pages.h"
+#include "core/Config.h"
+#include "net/Online.h"
 #include "library/History.h"
 #include "library/MediaTypes.h"
 #include "torrent/TorrentEngine.h"
 #include "ui/Host.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace app::lib {
 
@@ -59,13 +64,72 @@ void RemoveTorrent(const std::string& hash) {
                 });
 }
 
+using net::online::MediaMeta;
+
+// The first video's record: a season's files share the show, so its poster and description.
+const MediaMeta* ShowMeta(const TorrentEntry& t) {
+    const std::vector<torrent::File> playable = torrent::PlayableFiles(t);
+    if (playable.empty()) return nullptr;
+    const MediaMeta* m = net::online::Meta(torrent::StreamUrl(t.hash, playable.front().index, playable.front().path));
+    return m && m->state == MediaMeta::State::Matched ? m : nullptr;
+}
+
+std::wstring PosterOf(const TorrentEntry& t) {
+    const std::vector<torrent::File> playable = torrent::PlayableFiles(t);
+    if (playable.empty()) return {};
+    return net::online::PosterImage(torrent::StreamUrl(t.hash, playable.front().index, playable.front().path));
+}
+
+// The poster of the page's header (2:3), or the torrent mark until there is one.
+class Poster : public Widget {
+public:
+    Poster() {
+        width = Length::Px(kW);
+        height = Length::Px(kW * 1.5f);
+        imagesConn_ = Connect(TheApp().images().ready, [this] { Invalidate(); });
+    }
+    void SetImage(const std::wstring& path) {
+        if (path == image_) return;
+        image_ = path;
+        Invalidate();
+    }
+    void Paint(Painter& p) override {
+        const Palette& c = P();
+        constexpr float radius = 12;
+        ID2D1Bitmap* bmp = nullptr;
+        float appear = 1;
+        if (!image_.empty()) {
+            const float scale = GetHost() ? GetHost()->Scale() : 1.0f;
+            const int px = static_cast<int>(std::ceil(rect.h * scale));
+            bmp = TheApp().images().Get(image_, px);
+            appear = TheApp().images().Appear(image_, px);
+        }
+        p.Fill(rect, c.bgCard, radius);
+        if (bmp) {
+            p.Image(bmp, rect, radius, true, appear);
+            p.ImageOutline(rect, radius, appear);
+        } else {
+            p.Icon("torrent", rect.Center(56, 56), c.textTertiary, c.accentMid);
+        }
+    }
+
+private:
+    static constexpr float kW = 150;
+    std::wstring image_;
+    ScopedConnection imagesConn_;
+};
+
 class TorrentsPage : public Page {
 public:
     TorrentsPage(Route r, bool compact) : Page(r, compact, "torrents") {
         hash_ = WideToUtf8(route_.path);
         modes_ = false;
-        list_ = true;
+        // The torrents as rows; a season's episodes as cards with their stills.
+        list_ = hash_.empty();
         queueName_ = Tr(L"Torrents");
+        // Posters, names and stills arrive one by one.
+        metaConn_ = Connect(net::online::Changed(), [this] { Refresh(); });
+        if (!hash_.empty() && !compact) BuildHeader();
         if (hash_.empty() && !compact) {
             toolbar_->gap = 16;
             add_ = toolbar_->Add<HubCard>("add", Tr(L"Add Magnet Link"), [] { torrents::ShowAddDialog(); });
@@ -107,7 +171,7 @@ public:
     }
 
 protected:
-    GridStyle CardStyle() const override { return GridStyle::Rows; }
+    GridStyle CardStyle() const override { return hash_.empty() ? GridStyle::Rows : GridStyle::VideoCards; }
     // The list: one column at the right edge, as the rows of a season have their count and size there.
     unsigned RowColumns() const override { return hash_.empty() ? kColSize : kColSubtitle | kColDuration | kColSize; }
 
@@ -171,6 +235,77 @@ protected:
     }
 
 private:
+    // Poster, kind and year, name, rating and size, the show's description, then the buttons. Filled
+    // by UpdateHeader as the record arrives.
+    void BuildHeader() {
+        toolbar_->gap = 24;
+        toolbar_->align = Align::Start;
+        poster_ = toolbar_->Add<Poster>();
+        auto* info = toolbar_->Add<Widget>();
+        info->dir = Dir::Column;
+        info->gap = 6;
+        info->width = Length::Grow();
+        kicker_ = info->Add<Label>(L"", TextStyle::SmallMedium, Tone::Tertiary);
+        kicker_->width = Length::Grow();
+        heading_ = info->Add<Label>(L"", TextStyle::Display, Tone::Primary);
+        heading_->width = Length::Grow();
+        heading_->wrap = true;
+        heading_->maxLines = 2;
+        facts_ = info->Add<Label>(L"", TextStyle::Body, Tone::Secondary);
+        facts_->width = Length::Grow();
+        overview_ = info->Add<Label>(L"", TextStyle::Body, Tone::Tertiary);
+        overview_->width = Length::Grow();
+        overview_->wrap = true;
+        overview_->maxLines = 5;
+        auto* buttons = info->Add<Widget>();
+        buttons->dir = Dir::Row;
+        buttons->gap = 8;
+        buttons->pad = {0, 10, 0, 0};
+        const std::string hash = hash_;
+        play_ = buttons->Add<Button>(Tr(L"Play all"), ButtonKind::Primary, "play");
+        play_->onClick = [hash] { torrents::Play(hash); };
+        auto* copy = buttons->Add<Button>(Tr(L"Copy Magnet Link"), ButtonKind::Secondary, "link");
+        copy->onClick = [hash] {
+            if (const auto t = Engine::Get().Find(hash)) CopyMagnet(*t);
+        };
+        // Lookups are off (Settings › Privacy): one click turns them on here.
+        enable_ = buttons->Add<Button>(Tr(L"Show posters and descriptions"), ButtonKind::Secondary, "tv");
+        enable_->onClick = [] { TheApp().config().SetBool("privacy.fetchMetadata", true); };
+        enable_->tooltip =
+            Tr(L"Posters, descriptions and episode names come from TVmaze (series) and TMDB (films, with your key).");
+        toolbar_->visible = true;
+    }
+
+    void UpdateHeader(const TorrentEntry& t, const std::vector<torrent::File>& playable) {
+        if (!poster_) return;
+        const MediaMeta* m = ShowMeta(t);
+        poster_->SetImage(PosterOf(t));
+        std::wstring kicker = Tr(m ? (m->tv ? L"Series" : L"Film") : L"Torrent");
+        if (m && m->year) kicker += L" · " + std::to_wstring(m->year);
+        kicker_->SetText(kicker);
+        heading_->SetText(m && !m->title.empty() ? m->title : NameFor(t));
+        std::wstring facts = CountVideosOrSongs(playable) + L" · " + FormatSize(static_cast<uint64_t>(t.TotalSize()));
+        if (m && m->rating > 0) {
+            wchar_t rating[16];
+            swprintf_s(rating, L"★ %.1f", m->rating);
+            std::wstring r = rating;
+            if (CurrentLanguage() == Language::Russian) std::replace(r.begin(), r.end(), L'.', L',');
+            facts = r + L" · " + facts;
+        }
+        facts_->SetText(facts);
+        const std::wstring overview = m ? (m->showOverview.empty() ? m->overview : m->showOverview) : std::wstring();
+        overview_->SetText(overview);
+        overview_->visible = !overview.empty();
+        overview_->tooltip = overview;
+        enable_->visible = !net::online::MetadataToggle();
+        // "Continue: S04E02 · ..." where it was left (the next one after a finished episode).
+        std::wstring next;
+        for (const torrent::File& f : playable)
+            if (f.index == t.lastFile) next = torrents::Title(torrent::StreamUrl(t.hash, f.index, f.path));
+        play_->SetText(next.empty() ? std::wstring(Tr(L"Play all")) : Fmt(Tr(L"Continue: {0}"), {next}));
+        InvalidateLayout();
+    }
+
     // A row for one file of a torrent.
     Entry FileEntry(const TorrentEntry& t, const torrent::File& f) {
         Entry e;
@@ -180,6 +315,9 @@ private:
         e.audio = library::KindOf(f.path) == library::MediaKind::Audio;
         e.icon = e.audio ? "music" : "video";
         e.title = torrents::Title(e.path);
+        // The episode's still (or the film's backdrop) once downloaded; never a frame of the file:
+        // making one would download it.
+        if (!e.audio) e.image = net::online::CardImage(e.path);
         e.size = static_cast<uint64_t>(f.size);
         if (const library::HistoryEntry* h = TheApp().history().Find(e.path)) e.duration = h->duration;
         const HistoryInfo info = Progress(e.path);
@@ -208,6 +346,7 @@ private:
                 e = FileEntry(t, playable.front());
                 e.title = name;
                 e.icon = "torrent";
+                if (const std::wstring poster = PosterOf(t); !poster.empty()) e.image = poster;
             } else {
                 e.key = t.hash;
                 e.title = name;
@@ -223,6 +362,7 @@ private:
                 e.kind = EntryKind::Category;
                 e.count = static_cast<int>(playable.size());
                 e.subtitle = CountVideosOrSongs(playable) + L" · " + FormatSize(static_cast<uint64_t>(t.TotalSize()));
+                e.image = PosterOf(t);
                 AddRoute(std::move(e), Route{Section::Torrents, Utf8ToWide(t.hash)});
                 continue;
             }
@@ -235,8 +375,9 @@ private:
         if (!t) return;
         queueName_ = NameFor(*t);
         const std::vector<torrent::File> playable = torrent::PlayableFiles(*t);
+        UpdateHeader(*t, playable);
         if (playable.empty()) return;
-        if (filter_.empty()) {
+        if (filter_.empty() && !poster_) {  // the header has the button
             Entry play;
             play.kind = EntryKind::Action;
             play.title = Tr(t->lastFile >= 0 ? L"Continue watching" : L"Play all");
@@ -260,6 +401,14 @@ private:
     std::string hash_;  // empty: the list of torrents
     HubCard* add_ = nullptr;
     HubCard* file_ = nullptr;
+    Poster* poster_ = nullptr;  // the header of a torrent's page (not in the side panel)
+    Label* kicker_ = nullptr;
+    Label* heading_ = nullptr;
+    Label* facts_ = nullptr;
+    Label* overview_ = nullptr;
+    Button* play_ = nullptr;
+    Button* enable_ = nullptr;
+    ScopedConnection metaConn_;
 };
 
 }  // namespace

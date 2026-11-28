@@ -23,6 +23,8 @@ struct Status {
     int known = 0;         // peers heard of
     int64_t downRate = 0;  // bytes a second
     int64_t upRate = 0;
+    int64_t downloaded = 0;  // bytes since it went online
+    int activeSeconds = 0;   // online this long
     int64_t memory = 0;    // bytes in the cache
     int64_t ahead = 0;     // bytes ready ahead of the newest stream's position
     bool waiting = false;  // a stream waits for data right now
@@ -40,6 +42,9 @@ struct Options {
     int64_t memoryBytes = 512ll << 20;
     int uploadLimit = 0;  // bytes a second, 0 = no limit
     Network network = Network::Full;
+    // "host:port" of a SOCKS5 proxy for peers, trackers and DHT; empty = none. Where the provider
+    // cuts BitTorrent, the only way peers answer.
+    std::string proxy;
     std::string userAgent = "Moonbow";
 };
 
@@ -62,6 +67,7 @@ public:
     // Called from engine threads when the list or a torrent's metadata changes.
     void SetOnChange(std::function<void()> onChange);
     void SetLimits(int64_t memoryBytes, int uploadLimit);
+    void SetProxy(const std::string& proxy);  // applies to the running session too
 
     std::vector<Entry> Entries() const;  // newest first
     std::optional<Entry> Find(const std::string& hash) const;

@@ -711,9 +711,11 @@ void Player::Open(const std::wstring& path) {
 std::string Player::LoadfileOptions(const std::wstring& path) const {
     std::string opts = fileOptions && !path.empty() ? fileOptions(path) : std::string();
     // mpv does not know a torrent stream is a network one: with its cache on, reads that wait for
-    // peers don't stall playback, and the seek bar shows what is buffered.
+    // peers don't stall playback, and the seek bar shows what is buffered. After a stall it waits
+    // for 5 s of video, not 1: a swarm slower than the video then stops it now and then instead
+    // of every couple of seconds.
     if (torrent::IsStreamUrl(path)) {
-        opts += opts.empty() ? "cache=yes" : ",cache=yes";
+        opts += opts.empty() ? "cache=yes,cache-pause-wait=5" : ",cache=yes,cache-pause-wait=5";
         if (const std::string subs = TorrentSubtitles(path); !subs.empty()) opts += "," + subs;
     }
     // Songs always start from the top, also when an older Moonbow saved a position for them. Long

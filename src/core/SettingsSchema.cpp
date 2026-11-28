@@ -1171,13 +1171,15 @@ void BuildApp(Builder& b) {
               L"Передаётся только на opensubtitles.com для входа, хранится зашифрованным.")
         .Secret()
         .When("privacy.onlineSubtitles", "true");
-    b.Toggle("privacy.fetchMetadata", L"Fetch posters and descriptions of movies and series (TMDB)",
-             L"Загружать постеры и описания фильмов и сериалов (TMDB)", false)
+    b.Toggle("privacy.fetchMetadata", L"Fetch posters and descriptions of movies and series (TMDB, TVmaze)",
+             L"Загружать постеры и описания фильмов и сериалов (TMDB, TVmaze)", false)
         .Desc(L"For videos named like a movie with its year or like an episode (S01E02), the title, year, season and "
-              L"episode are sent to themoviedb.org; posters come from image.tmdb.org. This product uses the TMDB API "
-              L"but is not endorsed or certified by TMDB.",
+              L"episode are sent to themoviedb.org; posters come from image.tmdb.org. Without a TMDB key, series are "
+              L"looked up on tvmaze.com (in English, no key needed). This product uses the TMDB API but is not "
+              L"endorsed or certified by TMDB.",
               L"Для видео, названных как фильм с годом или как серия (S01E02), название, год, сезон и серия "
-              L"отправляются на themoviedb.org, постеры загружаются с image.tmdb.org. This product uses the TMDB API "
+              L"отправляются на themoviedb.org, постеры загружаются с image.tmdb.org. Без ключа TMDB сериалы ищутся "
+              L"на tvmaze.com (на английском, ключ не нужен). This product uses the TMDB API "
               L"but is not endorsed or certified by TMDB (Moonbow использует API TMDB, но не одобрен и не "
               L"сертифицирован TMDB).")
         .Basic("tv", L"Posters and descriptions of films in the library.",
@@ -1257,6 +1259,7 @@ void BuildApp(Builder& b) {
     b.Text("privacy.opensubtitlesServer", L"OpenSubtitles server", L"Сервер OpenSubtitles").Hidden();
     b.Text("privacy.tmdbServer", L"TMDB server", L"Сервер TMDB").Hidden();
     b.Text("privacy.tmdbImageServer", L"TMDB image server", L"Сервер изображений TMDB").Hidden();
+    b.Text("privacy.tvmazeServer", L"TVmaze server", L"Сервер TVmaze").Hidden();
     b.Text("privacy.lastfmServer", L"Last.fm server", L"Сервер Last.fm").Hidden();  // app/Scrobbler.cpp
     b.Text("privacy.listenbrainzServer", L"ListenBrainz server", L"Сервер ListenBrainz").Hidden();
 
@@ -2709,6 +2712,12 @@ void BuildSystem(Builder& b) {
               L"Торренты работают на обмене: пока торрент играет, Moonbow отдаёт другим то, что есть в памяти. "
               L"Они видят ваш IP-адрес, как с любым торрент-клиентом. Когда вы перестаёте смотреть, раздача "
               L"прекращается.");
+    b.Text("network.torrentProxy", L"Proxy for torrents (SOCKS5)", L"Прокси для торрентов (SOCKS5)")
+        .Hint(L"None", L"Нет")
+        .Desc(L"Address like 127.0.0.1:1080. Where the provider cuts torrents, peers connect but never send anything: "
+              L"a SOCKS5 proxy of your VPN brings them back. Leave empty to connect directly.",
+              L"Адрес вида 127.0.0.1:1080. Если провайдер режет торренты, пиры подключаются, но ничего не присылают: "
+              L"SOCKS5-прокси вашего VPN это исправляет. Если пусто — напрямую.");
 
     // On the main page: people who paste a YouTube link look here first.
     b.Sec("web", L"Web videos", L"Видео с сайтов");

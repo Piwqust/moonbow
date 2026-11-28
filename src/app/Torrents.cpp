@@ -12,6 +12,7 @@
 #include "library/History.h"
 #include "library/MediaTypes.h"
 #include "net/Http.h"
+#include "net/Online.h"
 #include "torrent/TorrentEngine.h"
 #include "ui/Controls.h"
 #include "ui/Host.h"
@@ -29,6 +30,7 @@ using torrent::File;
 namespace {
 
 HWND g_notify = nullptr;
+constexpr int kBlockedSeconds = 25;
 
 int64_t MemoryBytes() {
     const int megabytes = _wtoi(TheApp().config().GetWString("network.torrentMemory").c_str());
@@ -36,6 +38,8 @@ int64_t MemoryBytes() {
 }
 
 int UploadLimit() { return _wtoi(TheApp().config().GetWString("network.torrentUpload").c_str()) * 1024; }
+
+std::string Proxy() { return TheApp().config().GetString("network.torrentProxy"); }
 
 // --automation instances stay on 127.0.0.1 unless a test asks for the real network, and then they
 // open no listening TCP port (no Windows Firewall prompt over the owner's work).
@@ -86,7 +90,7 @@ public:
         status_ = Add<Label>(L"", TextStyle::Body, Tone::Secondary);
         status_->width = Length::Grow();
         status_->wrap = true;
-        auto* note = Add<Label>(Tr(L"It starts playing by itself. Nothing is saved to your drive."), TextStyle::Small,
+        auto* note = Add<Label>(Tr(L"Then it plays, or a season shows its episodes. Nothing is saved to your drive."), TextStyle::Small,
                                 Tone::Tertiary);
         note->width = Length::Grow();
         note->wrap = true;
@@ -115,7 +119,7 @@ private:
                 if (!*alive) return;  // closed in the meantime
                 // Play() holds nothing: opening the stream keeps the torrent online.
                 frame->Close();
-                Play(hash);
+                Show(hash);
             });
             return;
         }
@@ -126,7 +130,8 @@ private:
         else if (s.peers > 0)
             text = Fmt(Tr(L"Getting the list of files · peers: {0}"), {std::to_wstring(s.peers)});
         else if (GetTickCount64() - since_ > 45000)
-            text = Tr(L"Nobody who shares it has answered yet. The torrent may be dead; you can keep waiting.");
+            text = Tr(L"Nobody who shares it has answered yet. The torrent may be dead, or your provider blocks "
+                      L"torrents: then set a proxy in Settings › Network.");
         else if (s.known > 0)
             text = Fmt(Tr(L"Connecting · peers found: {0}"), {std::to_wstring(s.known)});
         else
@@ -178,13 +183,17 @@ void Start() {
     options.memoryBytes = MemoryBytes();
     options.uploadLimit = UploadLimit();
     options.network = NetworkFor();
+    options.proxy = Proxy();
     options.userAgent = WideToUtf8(net::UserAgent());
     Engine::Get().Start(std::move(options));
     g_notify = TheApp().main()->Hwnd();
     Engine::Get().SetOnChange([window = g_notify] { PostMessageW(window, kTorrentMessage, 0, 0); });
 }
 
-void ApplySettings() { Engine::Get().SetLimits(MemoryBytes(), UploadLimit()); }
+void ApplySettings() {
+    Engine::Get().SetLimits(MemoryBytes(), UploadLimit());
+    Engine::Get().SetProxy(Proxy());
+}
 
 void Shutdown() { Engine::Get().Shutdown(); }
 
@@ -216,7 +225,7 @@ void Open(const std::vector<std::wstring>& inputs) {
     if (hash.empty()) return;
     const std::optional<Entry> entry = Engine::Get().Find(hash);
     if (entry && entry->HasMetadata())
-        Play(hash);
+        Show(hash);
     else
         ShowWaiting(hash, added);
 }
@@ -292,7 +301,19 @@ void PasteFromClipboard() {
 std::wstring Title(const std::wstring& url) {
     const std::wstring stem = library::StemOf(torrent::StreamFileName(url));
     const std::wstring episode = library::EpisodeLabel(stem);
+    // "S04E01 · Living the Dream" once TVmaze or TMDB knows the episode.
+    if (!episode.empty())
+        if (const net::online::MediaMeta* m = net::online::Meta(url);
+            m && m->state == net::online::MediaMeta::State::Matched && m->tv && !m->episodeTitle.empty())
+            return episode.substr(0, episode.find(L" · ")) + L" · " + m->episodeTitle;
     return episode.empty() ? stem : episode;
+}
+
+void Show(const std::string& hash) {
+    const std::optional<Entry> entry = Engine::Get().Find(hash);
+    if (!entry || !entry->HasMetadata() || torrent::PlayableFiles(*entry).size() <= 1) return Play(hash);
+    TheApp().ShowPlayer(false);
+    TheApp().Navigate(Route{Section::Torrents, Utf8ToWide(hash)});
 }
 
 std::wstring NameOf(const std::wstring& url) {
@@ -318,15 +339,28 @@ void OnFileLoaded(const std::wstring& url) {
                                    WideToUtf8(library::FileNameOf(f.path))});
 }
 
-std::wstring StatusLine(const std::wstring& url) {
+std::wstring StatusLine(const std::wstring& url, double duration) {
     std::string hash;
-    if (!torrent::ParseStreamUrl(url, &hash, nullptr)) return {};
+    int index = 0;
+    if (!torrent::ParseStreamUrl(url, &hash, &index)) return {};
     const torrent::Status s = Engine::Get().StatusOf(hash);
     if (!s.online) return {};
     if (!s.error.empty()) return s.error;
+    // Peers found and connected, and not one byte for long: what a provider that cuts BitTorrent does.
+    if (s.downloaded == 0 && s.known > 0 && s.activeSeconds >= kBlockedSeconds)
+        return Tr(L"Peers don't send anything: your provider may block torrents. Set a proxy in Settings › Network.");
     if (s.peers == 0) return Tr(L"Looking for people who share it…");
-    return Fmt(Tr(L"Peers: {0} · {1}/s"),
-               {std::to_wstring(s.peers), dlg::FormatBytes(static_cast<double>(s.downRate))});
+    std::wstring line = Fmt(Tr(L"Peers: {0} · {1}/s"),
+                            {std::to_wstring(s.peers), dlg::FormatBytes(static_cast<double>(s.downRate))});
+    // Slower than the video plays: it will stop again, and this says why.
+    const std::optional<Entry> entry = Engine::Get().Find(hash);
+    const File* f = entry ? entry->Find(index) : nullptr;
+    if (f && duration > 0) {
+        const double need = static_cast<double>(f->size) / duration;
+        if (static_cast<double>(s.downRate) < need * 0.9)
+            line += L" · " + Fmt(Tr(L"needs {0}/s"), {dlg::FormatBytes(need)});
+    }
+    return line;
 }
 
 }  // namespace app::torrents

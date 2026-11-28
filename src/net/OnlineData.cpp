@@ -414,6 +414,70 @@ bool TmdbKeyIsBearer(const std::string& key) {
     return key.rfind("eyJ", 0) == 0 && std::count(key.begin(), key.end(), '.') == 2;
 }
 
+// --- TVmaze ---------------------------------------------------------------------------------
+
+std::wstring HtmlText(std::wstring_view html) {
+    static const std::pair<std::wstring_view, wchar_t> kEntities[] = {
+        {L"&amp;", L'&'}, {L"&lt;", L'<'},   {L"&gt;", L'>'},    {L"&quot;", L'"'},
+        {L"&#39;", L'\''}, {L"&apos;", L'\''}, {L"&nbsp;", L' '}};
+    std::wstring out;
+    bool tag = false;
+    for (size_t i = 0; i < html.size(); ++i) {
+        const wchar_t c = html[i];
+        if (tag) {
+            tag = c != L'>';
+            continue;
+        }
+        if (c == L'<') {
+            tag = true;
+            if (!out.empty() && out.back() != L' ') {
+                const std::wstring_view rest = html.substr(i);
+                if (rest.rfind(L"</p", 0) == 0 || rest.rfind(L"<br", 0) == 0) out += L' ';
+            }
+            continue;
+        }
+        wchar_t ch = c;
+        if (c == L'&')
+            for (const auto& [name, value] : kEntities)
+                if (html.substr(i, name.size()) == name) {
+                    ch = value;
+                    i += name.size() - 1;
+                    break;
+                }
+        if (std::iswspace(ch) && (out.empty() || out.back() == L' ')) continue;
+        out += std::iswspace(ch) ? L' ' : ch;
+    }
+    while (!out.empty() && out.back() == L' ') out.pop_back();
+    return out;
+}
+
+bool ParseTvmazeShow(const json::Value& doc, int season, int episode, MetaMatch* show, EpisodeMeta* ep) {
+    const int64_t id = doc.GetInt("id");
+    if (id <= 0) return false;
+    *show = {};
+    show->tv = true;
+    show->id = id;
+    show->title = doc.GetWString("name");
+    show->year = YearOf(doc.GetString("premiered"));
+    show->overview = HtmlText(doc.GetWString("summary"));
+    if (const json::Value* r = doc.Find("rating")) show->rating = r->GetNumber("average");
+    if (const json::Value* i = doc.Find("image")) show->poster = i->GetString("medium");
+    *ep = {};
+    const json::Value* embedded = doc.Find("_embedded");
+    const json::Value* list = embedded ? embedded->Find("episodes") : nullptr;
+    if (list)
+        for (const json::Value& e : list->AsArray()) {
+            if (e.GetInt("season") != season || e.GetInt("number") != episode) continue;
+            ep->name = e.GetWString("name");
+            ep->overview = HtmlText(e.GetWString("summary"));
+            if (const json::Value* i = e.Find("image")) ep->still = i->GetString("medium");
+            if (const json::Value* r = e.Find("rating")) ep->rating = r->GetNumber("average");
+            ep->year = YearOf(e.GetString("airdate"));
+            break;
+        }
+    return true;
+}
+
 // --- scrobbling -----------------------------------------------------------------------------
 
 std::string Md5Hex(std::string_view data) {

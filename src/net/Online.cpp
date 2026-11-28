@@ -8,6 +8,7 @@
 #include "library/MediaTypes.h"
 #include "net/Cache.h"
 #include "net/Http.h"
+#include "torrent/TorrentEngine.h"
 #include "ui/Controls.h"
 #include "ui/Host.h"
 
@@ -72,6 +73,9 @@ std::wstring OsBase() {
 }
 std::wstring TmdbBase() {
     return Server("privacy.tmdbServer", L"https://api.themoviedb.org/3");
+}
+std::wstring TvmazeBase() {
+    return Server("privacy.tvmazeServer", L"https://api.tvmaze.com");
 }
 std::wstring TmdbImages() {
     return Server("privacy.tmdbImageServer", L"https://image.tmdb.org/t/p");
@@ -171,8 +175,9 @@ bool MetadataKeySet() {
     return !TmdbKey().empty();
 }
 
+// Without a TMDB key series still come from TVmaze.
 bool MetadataOn() {
-    return MetadataToggle() && MetadataKeySet() && !MetadataKeyRejected();
+    return MetadataToggle() && !MetadataKeyRejected();
 }
 
 app::Signal<>& Changed() {
@@ -645,8 +650,19 @@ std::wstring ImageDir() {
 }
 
 // "w342" + "/abc.jpg" -> <online>\images\w342_abc.jpg
+// TVmaze gives full addresses: "https://static.tvmaze.com/uploads/images/medium_portrait/0/2400.jpg"
+// -> <online>\images\tvmaze_medium_portrait_0_2400.jpg.
+bool IsAddress(const std::string& image) { return image.rfind("https://", 0) == 0; }
+
 std::wstring ImageFile(const char* size, const std::string& tmdbPath) {
     if (tmdbPath.size() < 2 || ImageDir().empty()) return {};
+    if (IsAddress(tmdbPath)) {
+        const size_t at = tmdbPath.find("/images/");
+        std::wstring name = json::ToWide(at == std::string::npos ? tmdbPath.substr(8) : tmdbPath.substr(at + 8));
+        for (wchar_t& c : name)
+            if (!(std::iswalnum(c) || c == L'.' || c == L'_' || c == L'-')) c = L'_';
+        return ImageDir() + L"\\tvmaze_" + name;
+    }
     std::wstring name = json::ToWide(tmdbPath.substr(1));
     for (wchar_t& c : name)
         if (!(std::iswalnum(c) || c == L'.' || c == L'_' || c == L'-')) c = L'_';
@@ -672,6 +688,7 @@ json::Value ToJson(const MediaMeta& m, const std::wstring& path) {
         v.Set("season", m.season);
         v.Set("episode", m.episode);
         if (!m.episodeTitle.empty()) v.Set("episodeTitle", json::ToUtf8(m.episodeTitle));
+        if (!m.showOverview.empty()) v.Set("showOverview", json::ToUtf8(m.showOverview));
         if (!m.still.empty()) v.Set("still", m.still);
     }
     return v;
@@ -693,6 +710,7 @@ MediaMeta FromJson(const json::Value& v) {
     m.season = static_cast<int>(v.GetInt("season"));
     m.episode = static_cast<int>(v.GetInt("episode"));
     m.episodeTitle = v.GetWString("episodeTitle");
+    m.showOverview = v.GetWString("showOverview");
     m.still = v.GetString("still");
     return m;
 }
@@ -832,7 +850,8 @@ void FetchImage(const char* size, const std::string& tmdbPath) {
     ImageState& st = Store().Image(file);
     if (st.have || st.requested || !MetadataOn()) return;
     st.requested = true;
-    Request r = Base(TmdbImages() + L"/" + json::ToWide(size) + json::ToWide(tmdbPath));
+    Request r = Base(IsAddress(tmdbPath) ? json::ToWide(tmdbPath)
+                                         : TmdbImages() + L"/" + json::ToWide(size) + json::ToWide(tmdbPath));
     r.saveTo = file;
     r.keepExisting = true;  // never download what is already here
     r.maxBytes = 4u << 20;
@@ -877,6 +896,7 @@ void ApplyEpisode(const std::wstring& key, uint64_t gen, MetaMatch show, int sea
         m->title = show.title;
         m->year = show.year;
         m->overview = show.overview;
+        m->showOverview = show.overview;
         m->rating = show.rating;
         m->poster = show.poster;
         m->backdrop = show.backdrop;
@@ -896,12 +916,74 @@ void ApplyEpisode(const std::wstring& key, uint64_t gen, MetaMatch show, int sea
     });
 }
 
+// A file of a torrent is guessed from its path inside the torrent: the folder may carry the show.
+VideoGuess GuessFor(const std::wstring& path) {
+    std::string hash;
+    int index = 0;
+    if (torrent::ParseStreamUrl(path, &hash, &index)) {
+        const auto entry = torrent::Engine::Get().Find(hash);
+        const torrent::File* f = entry ? entry->Find(index) : nullptr;
+        return f ? GuessVideo(f->path) : VideoGuess{};
+    }
+    return GuessVideo(path);
+}
+
+// Series without a TMDB key: one request per show (the answer has every episode, and the cache
+// serves the other episodes of it).
+void TvmazeLookup(const std::wstring& key, const VideoGuess& g) {
+    const std::wstring url = TvmazeBase() + L"/singlesearch/shows?q=" + UrlEncode(g.title) + L"&embed=episodes";
+    Request r = Base(url);
+    r.cacheKey = "tvmaze:" + json::ToUtf8(url);
+    r.cacheTtl = 7 * 86400;
+    r.cache404 = 3 * 86400;
+    r.headers.push_back({L"Accept", L"application/json"});
+    Q().busy = true;
+    const uint64_t gen = Store().Generation();
+    Send(std::move(r), [key, gen, g](const Response& resp) {
+        if (gen != Store().Generation()) return Finish(gen);
+        MediaMeta* m = Store().Find(key);
+        if (!m) return Finish(gen);
+        const bool missing = resp.error == Error::None && resp.status == 404;
+        if (!resp.Ok() && !missing) {
+            m->state = MediaMeta::State::Failed;  // offline or busy: asked again next session
+            return Finish(gen);
+        }
+        m->checked = UnixNow();
+        MetaMatch show;
+        EpisodeMeta ep;
+        const auto doc = missing ? decltype(json::Parse(resp.body)){} : json::Parse(resp.body);
+        if (!doc || !ParseTvmazeShow(*doc, g.season, g.episode, &show, &ep)) {
+            m->state = MediaMeta::State::NotFound;
+            return Finish(gen);
+        }
+        m->state = MediaMeta::State::Matched;
+        m->tv = true;
+        m->id = -show.id;  // negative: a TVmaze show, not a TMDB one
+        m->title = show.title;
+        m->year = show.year;
+        m->overview = ep.overview.empty() ? show.overview : ep.overview;
+        m->showOverview = show.overview;
+        m->rating = ep.rating > 0 ? ep.rating : show.rating;
+        m->poster = show.poster;
+        m->season = g.season;
+        m->episode = g.episode;
+        m->episodeTitle = ep.name;
+        m->still = ep.still;
+        Finish(gen);
+    });
+}
+
 void StartLookup(const std::wstring& key) {
     const std::wstring* path = Store().PathOf(key);
     MediaMeta* m = Store().Find(key);
     if (!path || !m) return RunNext();
-    const VideoGuess g = GuessVideo(*path);
+    const VideoGuess g = GuessFor(*path);
     const bool tv = g.kind == VideoGuess::Episode;
+    if (!MetadataKeySet()) {
+        if (tv) return TvmazeLookup(key, g);
+        m->state = MediaMeta::State::Failed;  // a film needs TMDB: looked up once there is a key
+        return RunNext();
+    }
     std::wstring q = L"/search/" + std::wstring(tv ? L"tv" : L"movie") + L"?query=" + UrlEncode(g.title);
     if (g.year) q += std::wstring(tv ? L"&first_air_date_year=" : L"&year=") + std::to_wstring(g.year);
     if (!tv) q += L"&include_adult=false";
@@ -966,13 +1048,15 @@ constexpr int64_t kRetryNotFound = 14 * 86400;
 }  // namespace
 
 VideoGuess Guess(const std::wstring& path) {
-    return GuessVideo(path);
+    return GuessFor(path);
 }
 
 namespace {
 
 const MediaMeta* FindOrQueue(const std::wstring& path) {
-    if (!MetadataOn() || path.empty() || path.find(L"://") != std::wstring::npos) return nullptr;
+    // Files of a torrent too: their names are release names, as in the library.
+    if (!MetadataOn() || path.empty() || (path.find(L"://") != std::wstring::npos && !torrent::IsStreamUrl(path)))
+        return nullptr;
     if (library::KindOf(path) != library::MediaKind::Video) return nullptr;
     MetaStore& store = Store();
     if (!store.Ready()) return nullptr;
@@ -981,8 +1065,9 @@ const MediaMeta* FindOrQueue(const std::wstring& path) {
     const bool stale = m && m->state == MediaMeta::State::NotFound && !m->manual && UnixNow() - m->checked > kRetryNotFound;
     if (m && !stale) return m;
     // Automatic lookups need a year for movies: "Holiday 2019.mp4" is someone's video, not a film.
-    const VideoGuess g = GuessVideo(path);
+    const VideoGuess g = GuessFor(path);
     if (g.kind == VideoGuess::None || (g.kind == VideoGuess::Movie && g.year == 0)) return nullptr;
+    if (g.kind == VideoGuess::Movie && !MetadataKeySet()) return nullptr;  // only TMDB knows films
     MediaMeta& fresh = store.Put(key, path);
     fresh.state = MediaMeta::State::Queued;
     Lookup& q = Q();
@@ -1074,7 +1159,7 @@ void SetMatch(const std::wstring& path, const MetaMatch& match) {
     MetaStore& store = Store();
     MediaMeta& m = store.Put(key, path);
     const uint64_t gen = store.Generation();
-    const VideoGuess g = GuessVideo(path);
+    const VideoGuess g = GuessFor(path);
     if (match.tv) {
         m.state = MediaMeta::State::Queued;
         ApplyEpisode(key, gen, match, std::max(1, g.season), std::max(1, g.episode), true);

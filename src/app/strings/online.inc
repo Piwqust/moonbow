@@ -126,6 +126,7 @@
 {L"Song lyrics: LRCLIB", L"Тексты песен: LRCLIB"},
 {L"Subtitles: OpenSubtitles.com", L"Субтитры: OpenSubtitles.com"},
 {L"Posters and descriptions: TMDB", L"Постеры и описания: TMDB"},
+{L"Series descriptions: TVmaze (CC BY-SA)", L"Описания сериалов: TVmaze (CC BY-SA)"},
 // --- scrobbling (app/Scrobbler.cpp)
 {L"Paste your Last.fm API key and shared secret in Settings › Privacy › Online services.",
  L"Вставьте свои API key и shared secret Last.fm в «Настройки › Конфиденциальность › Онлайн-сервисы»."},

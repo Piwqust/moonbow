@@ -993,7 +993,7 @@ void PlayerView::PaintOver(Painter& p) {
     const bool starting = opening >= 0 && ui::AnimFloat::Now() - opening >= App::kLoadingLineMs;
     const QueueItem* current = TheApp().queue().CurrentItem();
     const std::wstring peers =
-        (buffering || starting) && current ? torrents::StatusLine(current->path) : std::wstring();
+        (buffering || starting) && current ? torrents::StatusLine(current->path, s.duration) : std::wstring();
     if (buffering || !peers.empty()) {
         const Rect v = video_->Inner(window_->IsFullscreen() || window_->UiHidden());
         std::wstring text = buffering ? Fmt(Tr(L"Buffering {0}%"), static_cast<long long>(s.bufferPercent)) : peers;

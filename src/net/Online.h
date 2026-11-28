@@ -89,6 +89,7 @@ struct MediaMeta {
     bool tv = false;
     int64_t id = 0;
     std::wstring title, overview, episodeTitle;
+    std::wstring showOverview;  // series: the show's description (`overview` is the episode's)
     int year = 0, season = 0, episode = 0;
     double rating = 0;
     std::string poster, backdrop, still;  // TMDB image paths

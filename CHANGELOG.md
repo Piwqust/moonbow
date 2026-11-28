@@ -15,6 +15,17 @@ The day-by-day development journal (in Russian) is in [`changelog/`](changelog/R
 - While it looks for peers or buffers, the player says so, with the number of peers and the speed.
 - **Settings → Network → Torrent streaming:** how much memory it uses (512 MB by default) and how fast it uploads
   while you watch (2 MB/s by default). Like every torrent client, it shows your IP address to the other peers.
+- **A torrent's page** shows the poster, the year, the rating and the description, and its episodes as cards with
+  their stills and names, with **Continue: S04E02 · …** at the top. Series come from TVmaze without any key (in
+  English), films from TMDB with your key; both follow **Settings → Privacy → Fetch posters and descriptions**, and the
+  page has a button that turns it on.
+- A season you add opens its page to pick an episode; a single video still plays at once.
+- **Proxy for torrents (SOCKS5)** in **Settings → Network**: where the provider cuts BitTorrent, peers connect but
+  never send anything, and the player now says so and points there. The router forwards a port while a torrent plays
+  (UPnP, NAT-PMP), so more peers can reach you.
+- While a torrent buffers, the player says how fast it downloads and, when that is slower than the video, how fast it
+  would need to be. After a stop it waits for 5 seconds of video instead of 1, so a slow torrent pauses now and then
+  instead of every couple of seconds.
 
 ### Colorist tools
 - **Settings → Colorist** turns on tools for checking a picture the way a grading suite does. They are off until you

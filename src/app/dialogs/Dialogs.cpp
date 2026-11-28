@@ -1351,6 +1351,7 @@ void ShowAboutDialog(Host* host) {
     services->Add<AboutLink>(Tr(L"Song lyrics: LRCLIB"), L"https://lrclib.net");
     services->Add<AboutLink>(Tr(L"Subtitles: OpenSubtitles.com"), L"https://www.opensubtitles.com");
     services->Add<AboutLink>(Tr(L"Posters and descriptions: TMDB"), L"https://www.themoviedb.org");
+    services->Add<AboutLink>(Tr(L"Series descriptions: TVmaze (CC BY-SA)"), L"https://www.tvmaze.com");
     auto* tmdb = services->Add<Label>(L"This product uses the TMDB API but is not endorsed or certified by TMDB.",
                                       TextStyle::Small, Tone::Tertiary);
     tmdb->wrap = true;

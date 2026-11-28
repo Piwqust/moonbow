@@ -3864,6 +3864,27 @@ void TestOnlineJson() {
     doc = json::Parse(R"({"name":"Halloween","overview":"Scary.","still_path":"/st.jpg","vote_average":7.9,"air_date":"2005-10-18"})");
     const net::EpisodeMeta ep = net::ParseTmdbEpisode(*doc);
     CHECK(ep.name == L"Halloween" && ep.still == "/st.jpg" && ep.year == 2005 && ep.rating == 7.9);
+
+    // TVmaze: the show with its episodes; missing images and ratings are null there.
+    doc = json::Parse(R"({"id":161,"name":"Dexter","premiered":"2006-10-01","rating":{"average":8.6},
+        "image":{"medium":"https://static.tvmaze.com/uploads/images/medium_portrait/0/2400.jpg"},
+        "summary":"<p><b>Dexter</b> is a cop &amp; a killer.</p><p>Second.</p>",
+        "_embedded":{"episodes":[
+          {"season":4,"number":1,"name":"Living the Dream","summary":"<p>Back.</p>","airdate":"2009-09-27",
+           "image":{"medium":"https://static.tvmaze.com/uploads/images/medium_landscape/1/1.jpg"},"rating":{"average":8.1}},
+          {"season":4,"number":2,"name":"Remains to Be Seen","summary":null,"image":null,"rating":{"average":null}}]}})");
+    net::MetaMatch show;
+    net::EpisodeMeta tvEp;
+    CHECK(net::ParseTvmazeShow(*doc, 4, 1, &show, &tvEp));
+    CHECK(show.id == 161 && show.title == L"Dexter" && show.year == 2006 && show.rating == 8.6 && show.tv &&
+          show.poster.find("medium_portrait") != std::string::npos);
+    CHECK_MSG(show.overview == L"Dexter is a cop & a killer. Second.", "%ls", show.overview.c_str());
+    CHECK(tvEp.name == L"Living the Dream" && tvEp.overview == L"Back." && tvEp.year == 2009 && tvEp.rating == 8.1 &&
+          tvEp.still.find("medium_landscape") != std::string::npos);
+    CHECK(net::ParseTvmazeShow(*doc, 4, 2, &show, &tvEp) && tvEp.name == L"Remains to Be Seen" && tvEp.still.empty());
+    CHECK(net::ParseTvmazeShow(*doc, 9, 9, &show, &tvEp) && tvEp.name.empty() && show.title == L"Dexter");
+    CHECK(!net::ParseTvmazeShow(*json::Parse("{}"), 1, 1, &show, &tvEp));
+    CHECK(net::HtmlText(L"<p>a&nbsp;&quot;b&quot;<br/>c</p>") == L"a \"b\" c");
     CHECK(net::TmdbKeyIsBearer("eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJ4In0.sig"));
     CHECK(!net::TmdbKeyIsBearer("0123456789abcdef0123456789abcdef"));
     CHECK(net::YearOf("") == 0 && net::YearOf("1999-03-31") == 1999);

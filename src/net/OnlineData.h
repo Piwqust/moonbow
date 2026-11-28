@@ -127,6 +127,13 @@ EpisodeMeta ParseTmdbEpisode(const json::Value& doc);
 // v3 API keys (32 hex) in the api_key parameter.
 bool TmdbKeyIsBearer(const std::string& key);
 
+// --- TVmaze (api.tvmaze.com, no key, series only) ----------------------------------------------
+// The show of /singlesearch/shows?q=...&embed=episodes and its episode `season`x`episode` (left
+// empty when the list lacks it). Images are full https addresses. False when there is no show.
+bool ParseTvmazeShow(const json::Value& doc, int season, int episode, MetaMatch* show, EpisodeMeta* ep);
+// The text of TVmaze's HTML summaries ("<p><b>Dexter</b> is &amp;...</p>"), paragraphs joined by spaces.
+std::wstring HtmlText(std::wstring_view html);
+
 // --- scrobbling (app/Scrobbler.cpp) ---------------------------------------------------------
 std::string Md5Hex(std::string_view data);  // 32 lower-case hex digits; empty on failure
 // The body of a Last.fm API call (application/x-www-form-urlencoded): `params` plus api_key and

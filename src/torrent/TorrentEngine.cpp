@@ -54,6 +54,30 @@ std::string KeyOf(const lt::info_hash_t& h) {
     return Hex(h.has_v1() ? h.v1 : lt::sha1_hash(h.v2.data()));
 }
 
+// "host:port" (or "socks5://host:port") as libtorrent's proxy settings; anything else turns it off.
+// Port forwarding on the router (UPnP, NAT-PMP) only for a normal client without one: through a
+// proxy nobody connects to us.
+void ApplyProxy(lt::settings_pack& s, std::string proxy, bool forward) {
+    s.set_bool(lt::settings_pack::enable_upnp, forward && proxy.empty());
+    s.set_bool(lt::settings_pack::enable_natpmp, forward && proxy.empty());
+    if (const size_t scheme = proxy.find("://"); scheme != std::string::npos) proxy.erase(0, scheme + 3);
+    while (!proxy.empty() && proxy.back() == '/') proxy.pop_back();
+    const size_t colon = proxy.rfind(':');
+    const int port = colon == std::string::npos ? 0 : std::atoi(proxy.c_str() + colon + 1);
+    if (colon == 0 || port <= 0 || port > 65535) {
+        s.set_int(lt::settings_pack::proxy_type, lt::settings_pack::none);
+        return;
+    }
+    std::string host = proxy.substr(0, colon);
+    if (host.size() > 2 && host.front() == '[' && host.back() == ']') host = host.substr(1, host.size() - 2);
+    s.set_int(lt::settings_pack::proxy_type, lt::settings_pack::socks5);
+    s.set_str(lt::settings_pack::proxy_hostname, host);
+    s.set_int(lt::settings_pack::proxy_port, port);
+    s.set_bool(lt::settings_pack::proxy_hostnames, true);
+    s.set_bool(lt::settings_pack::proxy_peer_connections, true);
+    s.set_bool(lt::settings_pack::proxy_tracker_connections, true);
+}
+
 lt::info_hash_t HashesOf(const lt::add_torrent_params& p) {
     return p.ti ? p.ti->info_hashes() : p.info_hashes;
 }
@@ -204,9 +228,8 @@ struct Engine::Impl {
         s.set_str(lt::settings_pack::dht_bootstrap_nodes,
                   "dht.libtorrent.org:25401,router.bittorrent.com:6881,router.utorrent.com:6881,"
                   "dht.transmissionbt.com:6881");
-        // No changes to the router, no multicast on the local network.
-        s.set_bool(lt::settings_pack::enable_upnp, false);
-        s.set_bool(lt::settings_pack::enable_natpmp, false);
+        // The router forwards a port while the session is on (removed when it ends): peers behind
+        // their own NAT can then reach us. No multicast on the local network.
         s.set_bool(lt::settings_pack::enable_lsd, false);
         if (options.network != Network::Full) s.set_bool(lt::settings_pack::enable_incoming_tcp, false);
         if (options.network == Network::Outgoing) s.set_str(lt::settings_pack::listen_interfaces, "0.0.0.0:0");
@@ -215,6 +238,7 @@ struct Engine::Impl {
             s.set_bool(lt::settings_pack::enable_dht, false);
             s.set_bool(lt::settings_pack::allow_multiple_connections_per_ip, true);
         }
+        ApplyProxy(s, options.proxy, options.network == Network::Full);
         return s;
     }
 
@@ -534,6 +558,8 @@ void Engine::Impl::Refresh() {
         out.seeds = status.num_seeds;
         out.known = status.list_peers;
         out.downRate = status.download_payload_rate;
+        out.downloaded = status.total_payload_download;
+        out.activeSeconds = static_cast<int>(status.active_duration.count());
         out.upRate = status.upload_payload_rate;
         if (status.errc) out.error = json::ToWide(status.errc.message());
         if (!a.info && status.has_metadata) OnMetadata(a);
@@ -639,6 +665,17 @@ void Engine::SetLimits(int64_t memoryBytes, int uploadLimit) {
         impl_->session->apply_settings(std::move(s));
     }
     for (const auto& [hash, a] : impl_->active) impl_->Plan(*a);
+}
+
+void Engine::SetProxy(const std::string& proxy) {
+    std::lock_guard lock(impl_->mutex);
+    if (impl_->options.proxy == proxy) return;
+    impl_->options.proxy = proxy;
+    if (impl_->session) {
+        lt::settings_pack s;
+        ApplyProxy(s, proxy, impl_->options.network == Network::Full);
+        impl_->session->apply_settings(std::move(s));
+    }
 }
 
 std::vector<Entry> Engine::Entries() const {
