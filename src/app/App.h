@@ -234,6 +234,8 @@ private:
     std::map<std::string, std::string> ui_;
     bool uiDirty_ = false;
     double lastHistorySave_ = 0;
+    double historyWrittenAt_ = 0;  // history.json's last periodic write (FlushStores)
+    void WriteHistory();
     Player player_;
     PlayQueue queue_;
     std::unique_ptr<MainWindow> main_;

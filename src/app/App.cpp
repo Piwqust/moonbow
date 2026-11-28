@@ -372,7 +372,14 @@ void App::RestoreWindowPlacement() {
         SetWindowPlacement(main_->Hwnd(), &wp);
 }
 
-void App::FlushStores() {
+// Written on this thread, as the other stores are: with the writes this far apart a worker would
+// only add ordering and exit races.
+void App::WriteHistory() {
+    historyWrittenAt_ = ui::AnimFloat::Now();
+    history_.Flush();
+}
+
+void App::FlushStores(bool periodic) {
     if (RetryClaimDataDir()) {
         // The first instance has exited: start saving, from what it left on disk. Settings,
         // folders and ui.json (presets, layout) too, or this one's stale copies would replace them.
@@ -393,7 +400,11 @@ void App::FlushStores() {
     SaveWindowPlacement();
     SaveHistoryPosition();
     config_.Flush();
-    history_.Flush();
+    // Paused or stopped, the position has stopped changing: written at once. A file change writes
+    // it too (OnPlayerEvents), and exit does.
+    const PlayerState& s = player_.State();
+    const bool playing = s.fileLoaded && !s.paused && !s.eof;
+    if (!periodic || !playing || ui::AnimFloat::Now() - historyWrittenAt_ >= 30000) WriteHistory();
     playlists_.Flush();
     bookmarks_.Flush();
     favorites_.Flush();
@@ -621,7 +632,7 @@ int App::Run(HINSTANCE instance, std::vector<std::wstring> args) {
     if (config_.GetBool("library.scanOnStartup") || !library_.Current()) library_.Rescan();
     started_ = true;
     ControlLayoutChanged().Connect([this] { SetUiValue("controls.layout", CurrentControlLayout().Serialize()); });
-    main_->StartTimer(3000, [this] { FlushStores(); }, true);
+    main_->StartTimer(3000, [this] { FlushStores(true); }, true);
     InitDialogs();
     InitScrobbler();
     InitDiscordPresence();
@@ -752,6 +763,7 @@ void App::OnPlayerEvents() {
         item && (changes & kChangeSettled) && s.loadSerial != recordedSerial_ && config_.GetBool("privacy.saveHistory")) {
         recordedSerial_ = s.loadSerial;
         if (history_.RecordPlay(item->path, s.title, s.duration)) system_.HistoryChanged();
+        WriteHistory();  // a new file: the one before it keeps its final position
     }
     if ((changes & kChangeTime) && s.fileLoaded) {
         const double now = ui::AnimFloat::Now();
