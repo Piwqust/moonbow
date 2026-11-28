@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <future>
 #include <memory>
 #include <mutex>
 #include <thread>
@@ -71,17 +72,18 @@ constexpr Tint kRed{1.0f, 0.26f, 0.22f};
 constexpr Tint kGreen{0.28f, 1.0f, 0.34f};
 constexpr Tint kBlue{0.32f, 0.50f, 1.0f};
 
-// Runs the jobs on threads of their own (the first on the caller's) and waits for all.
+// Runs the jobs side by side (the first on the caller's thread) and waits for all. MSVC's async
+// uses the Windows thread pool: no new threads for every reading.
 void RunAll(std::vector<std::function<void()>>& jobs, bool threaded) {
     if (!threaded || jobs.size() < 2) {
         for (auto& j : jobs) j();
         return;
     }
-    std::vector<std::thread> threads;
-    threads.reserve(jobs.size() - 1);
-    for (size_t i = 1; i < jobs.size(); ++i) threads.emplace_back(jobs[i]);
+    std::vector<std::future<void>> others;
+    others.reserve(jobs.size() - 1);
+    for (size_t i = 1; i < jobs.size(); ++i) others.push_back(std::async(std::launch::async, std::ref(jobs[i])));
     jobs[0]();
-    for (std::thread& t : threads) t.join();
+    for (auto& f : others) f.get();
 }
 
 // Adds `w` at level v (0 bottom .. 1 top) of column c, split between the two nearest rows.
@@ -298,7 +300,9 @@ Point CiePos(Xy c, float size) {
     return {c.x * scale + (size - kCieX * scale) / 2, size - c.y * scale - (size - kCieY * scale) / 2};
 }
 
-void Analyze(const Frame& frame, const Request& req, Result* out) {
+void Analyze(const Frame& frame, const Request& req, Result* out, Scratch* scratch) {
+    Scratch own;
+    Scratch& buffers = scratch ? *scratch : own;
     const int w = frame.w, h = frame.h;
     out->frameW = w;
     out->frameH = h;
@@ -429,14 +433,16 @@ void Analyze(const Frame& frame, const Request& req, Result* out) {
             glowWave->Pixels([](float v) { return Pack(kWhite.r * v, kWhite.g * v, kWhite.b * v, v); }));
         for (int s = 0; s < strips; ++s) {
             const int c0 = ww * s / strips, c1 = ww * (s + 1) / strips;
-            jobs.push_back([&, c0, c1, rgb, color, planes, levels, glowWave, white] {
+            jobs.push_back([&, strip = static_cast<size_t>(s), c0, c1, rgb, color, planes, levels, glowWave, white] {
                 const Levels& lv = *levels;
                 const size_t nb = static_cast<size_t>(lv.Count());
                 std::vector<size_t> mine;
                 for (size_t i = 0; i < cols.size(); ++i)
                     if (waveSpans.last[i] > c0 && waveSpans.first[i] < c1) mine.push_back(i);
-                std::vector<uint16_t> counts(mine.size() * planes * nb, 0);
-                std::vector<float> hue(color ? mine.size() * nb * 3 : 0, 0.0f);  // Color: the samples' R, G, B by level
+                std::vector<uint16_t>& counts = buffers.counts[strip];
+                counts.assign(mine.size() * planes * nb, 0);
+                std::vector<float>& hue = buffers.hue[strip];  // Color: the samples' R, G, B by level
+                hue.assign(color ? mine.size() * nb * 3 : 0, 0.0f);
                 forRows(0, rows.size(), &mine, [&](size_t j, const Px& p) {
                     uint16_t* n = &counts[j * planes * nb];
                     if (rgb) {
@@ -527,13 +533,14 @@ void Analyze(const Frame& frame, const Request& req, Result* out) {
             (*pixels)[static_cast<size_t>(ch)] = glowPar->Pixels([t = tints[ch]](float v) { return Pack(t.r * v, t.g * v, t.b * v, v); });
         for (int s = 0; s < strips; ++s) {
             const int c0 = band * s / strips, c1 = band * (s + 1) / strips;
-            jobs.push_back([&, c0, c1, ycc, levels, pixels, glowPar] {
+            jobs.push_back([&, strip = static_cast<size_t>(s), c0, c1, ycc, levels, pixels, glowPar] {
                 const Levels& lv = *levels;
                 const size_t nb = static_cast<size_t>(lv.Count());
                 std::vector<size_t> mine;
                 for (size_t i = 0; i < cols.size(); ++i)
                     if (paradeSpans.last[i] > c0 && paradeSpans.first[i] < c1) mine.push_back(i);
-                std::vector<uint16_t> counts(mine.size() * 3 * nb, 0);
+                std::vector<uint16_t>& counts = buffers.counts[4 + strip];
+                counts.assign(mine.size() * 3 * nb, 0);
                 forRows(0, rows.size(), &mine, [&](size_t j, const Px& p) {
                     uint16_t* n = &counts[j * 3 * nb];
                     if (!ycc) {
@@ -574,9 +581,8 @@ void Analyze(const Frame& frame, const Request& req, Result* out) {
     // then a slight glow.
     const int vs = std::max(32, req.vectorSize);
     const float vScale = vs * kVectorReach * std::max(0.25f, req.vectorZoom), vHalf = vs / 2.0f;
-    std::vector<std::vector<float>> vecParts;
+    auto& vecParts = buffers.vector;
     if (req.vector) {
-        vecParts.resize(static_cast<size_t>(bands));
         for (int b = 0; b < bands; ++b)
             jobs.push_back([&, b] {
                 std::vector<float>& vec = vecParts[static_cast<size_t>(b)];
@@ -594,7 +600,7 @@ void Analyze(const Frame& frame, const Request& req, Result* out) {
             });
         after.push_back([&] {
             std::vector<float>& vec = vecParts[0];
-            for (size_t b = 1; b < vecParts.size(); ++b)
+            for (size_t b = 1; b < static_cast<size_t>(bands); ++b)
                 for (size_t i = 0; i < vec.size(); ++i) vec[i] += vecParts[b][i];
             // Glow: the sharp trace plus a halo some 2 px wide (two 1-2-1 blurs each way), so a flat
             // colour such as a bar shows as a spot, as on a phosphor screen.
@@ -643,10 +649,9 @@ void Analyze(const Frame& frame, const Request& req, Result* out) {
 
     // The CIE 1931 diagram: each sample's chromaticity, from its linear light in the video's primaries.
     const int cs = std::max(32, req.cieSize);
-    std::vector<std::vector<float>> ciePlanes;
+    auto& ciePlanes = buffers.cie;
     std::vector<int> cieCounted;
     if (req.cie) {
-        ciePlanes.resize(static_cast<size_t>(bands));
         cieCounted.assign(static_cast<size_t>(bands), 0);
         for (int b = 0; b < bands; ++b)
             jobs.push_back([&, b] {
@@ -682,7 +687,7 @@ void Analyze(const Frame& frame, const Request& req, Result* out) {
         after.push_back([&] {
             std::vector<float>& plane = ciePlanes[0];
             int counted = cieCounted[0];
-            for (size_t b = 1; b < ciePlanes.size(); ++b) {
+            for (size_t b = 1; b < static_cast<size_t>(bands); ++b) {
                 for (size_t i = 0; i < plane.size(); ++i) plane[i] += ciePlanes[b][i];
                 counted += cieCounted[b];
             }

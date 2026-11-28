@@ -56,6 +56,7 @@
 #include <set>
 #include <string>
 #include <thread>
+#include <tuple>
 #include <vector>
 
 #pragma comment(lib, "ws2_32.lib")  // the local HTTP server of the client test
@@ -4553,6 +4554,25 @@ std::vector<uint8_t> MakeDeepFrame(int w, int h, F fill) {
     return px;
 }
 
+// P16: the scopes' buffers kept between readings leave nothing of the last one behind.
+void TestScopesReuse() {
+    scopes::Request req;
+    req.waveform = req.parade = req.vector = req.cie = true;
+    req.waveMode = scopes::WaveMode::Color;
+    scopes::Scratch kept;
+    for (const auto& [w, h, shift] : {std::tuple{320, 180, 0}, std::tuple{64, 32, 80}, std::tuple{320, 180, 40}}) {
+        const auto f = MakeFrame(w, h, [shift = shift](int x, int y) {
+            return Rgb8{static_cast<uint8_t>((x + shift) % 256), static_cast<uint8_t>((y * 3) % 256),
+                        static_cast<uint8_t>((x * y + shift) % 256)};
+        });
+        scopes::Result fresh, reused;
+        scopes::Analyze(scopes::Frame{f.data(), w, h, w * 4, false}, req, &fresh);
+        scopes::Analyze(scopes::Frame{f.data(), w, h, w * 4, false}, req, &reused, &kept);
+        CHECK(fresh.waveform.px == reused.waveform.px && fresh.parade.px == reused.parade.px);
+        CHECK(fresh.vector.px == reused.vector.px && fresh.cie.px == reused.cie.px);
+    }
+}
+
 void TestScopesAnalyze() {
     scopes::Request req;
     req.waveform = req.parade = req.vector = true;
@@ -5175,6 +5195,7 @@ const TestCase kTests[] = {
     {"update_feed", TestUpdateFeed},
     {"scopes_math", TestScopesMath},
     {"scopes_analyze", TestScopesAnalyze},
+    {"scopes_reuse", TestScopesReuse},
     {"colorist_shaders", TestColoristShaders},
     {"grade_math", TestGradeMath},
     {"grade_balance", TestGradeBalance},

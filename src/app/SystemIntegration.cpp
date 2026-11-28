@@ -59,10 +59,8 @@ std::shared_ptr<const library::ThumbnailBitmap> CachedCover(const std::wstring& 
     return nullptr;
 }
 
-// CachedCover as a PNG for the media flyout.
-wss::IRandomAccessStream CachedCoverPng(const std::wstring& path) {
-    const auto bmp = CachedCover(path);
-    if (!bmp) return nullptr;
+// A cover as a PNG in memory, for the media flyout; null on failure. Any thread with COM.
+gfx::ComPtr<IStream> EncodeCoverPng(const library::ThumbnailBitmap& bmp) {
     gfx::ComPtr<IWICImagingFactory> wic;
     gfx::ComPtr<IStream> stream;
     stream.Attach(SHCreateMemStream(nullptr, 0));
@@ -73,20 +71,16 @@ wss::IRandomAccessStream CachedCoverPng(const std::wstring& path) {
         FAILED(wic->CreateEncoder(GUID_ContainerFormatPng, nullptr, &encoder)) ||
         FAILED(encoder->Initialize(stream.Get(), WICBitmapEncoderNoCache)) ||
         FAILED(encoder->CreateNewFrame(&frame, nullptr)) || FAILED(frame->Initialize(nullptr)) ||
-        FAILED(frame->SetSize(bmp->width, bmp->height)) || FAILED(frame->SetPixelFormat(&format)))
+        FAILED(frame->SetSize(bmp.width, bmp.height)) || FAILED(frame->SetPixelFormat(&format)))
         return nullptr;
     // PNG takes straight BGRA: the same bytes for an opaque cover.
     if (format != GUID_WICPixelFormat32bppPBGRA && format != GUID_WICPixelFormat32bppBGRA) return nullptr;
-    if (FAILED(frame->WritePixels(bmp->height, bmp->width * 4, static_cast<UINT>(bmp->pixels.size()),
-                                  const_cast<BYTE*>(bmp->pixels.data()))) ||
+    if (FAILED(frame->WritePixels(bmp.height, bmp.width * 4, static_cast<UINT>(bmp.pixels.size()),
+                                  const_cast<BYTE*>(bmp.pixels.data()))) ||
         FAILED(frame->Commit()) || FAILED(encoder->Commit()))
         return nullptr;
     stream->Seek({}, STREAM_SEEK_SET, nullptr);
-    wss::IRandomAccessStream out{nullptr};
-    if (FAILED(CreateRandomAccessStreamOverStream(stream.Get(), BSOS_DEFAULT, winrt::guid_of<wss::IRandomAccessStream>(),
-                                                  winrt::put_abi(out))))
-        return nullptr;
-    return out;
+    return stream;
 }
 
 // What media Play starts while nothing is loaded: the queue's current item, or else the newest
@@ -544,13 +538,31 @@ struct SystemIntegration::Impl {
         }
     }
 
-    // The flyout's picture of smtcPath, once the thumbnail cache has one.
+    // The flyout's picture of smtcPath, once the thumbnail cache has one. The PNG is made on a
+    // worker: encoding a large cover takes tens of milliseconds.
     void ShowCover() {
         if (smtcCover || smtcPath.empty()) return;
+        const auto bmp = CachedCover(smtcPath);
+        if (!bmp) return;
+        smtcCover = true;
+        TheApp().RunInBackground([this, bmp, path = smtcPath]() -> std::function<void()> {
+            gfx::ComPtr<IStream> png;
+            if (SUCCEEDED(CoInitializeEx(nullptr, COINIT_MULTITHREADED))) {
+                png = EncodeCoverPng(*bmp);
+                CoUninitialize();  // the memory stream outlives it: it belongs to no apartment
+            }
+            return [this, png, path] {  // `this` lives as long as the app
+                if (png && path == smtcPath) SetCover(png.Get());
+            };
+        });
+    }
+
+    void SetCover(IStream* stream) {
         try {
-            const wss::IRandomAccessStream png = CachedCoverPng(smtcPath);
-            if (!png) return;
-            smtcCover = true;
+            wss::IRandomAccessStream png{nullptr};
+            if (FAILED(CreateRandomAccessStreamOverStream(stream, BSOS_DEFAULT, winrt::guid_of<wss::IRandomAccessStream>(),
+                                                          winrt::put_abi(png))))
+                return;
             Trace(("smtc: cover, png of " + std::to_string(png.Size()) + " bytes").c_str());
             if (!smtc) return;
             auto updater = smtc.DisplayUpdater();

@@ -183,8 +183,13 @@ public:
     void OnLibraryScanned();
     void OnThumbnails();
     void OnWorkerDone();  // kWorkerMessage
+    // `work` runs on a worker thread, the function it returns on the UI thread (not while closing).
+    // `work` must not touch the app. UI thread only, once the main window exists.
+    void RunInBackground(std::function<std::function<void()>()> work);
     void SaveWindowPlacement();
-    void FlushStores();
+    // Writes the stores that changed. `periodic` (the 3 s timer): while a file plays, History only
+    // every 30 s, as its position changes all the time.
+    void FlushStores(bool periodic = false);
     // general.theme / accent to the palette and every window; also when Windows switches
     // light/dark (WM_SETTINGCHANGE) under the System theme.
     void ApplyTheme();
@@ -202,9 +207,6 @@ private:
     void SaveHistoryPosition();
     double AudioResumePoint(const std::wstring& path) const;
     void RestoreWindowPlacement();
-    // `work` runs on a worker thread, the function it returns on the UI thread (not while closing).
-    // `work` must not touch the app.
-    void RunInBackground(std::function<std::function<void()>()> work);
     // `paths` with every folder replaced by its media (library.openFolder, playback.folderOrder),
     // then `then`. Folders are walked on a worker (a drive root or a share takes long); without
     // any, `then` runs at once.
