@@ -1118,7 +1118,10 @@ MiniPlayer::MiniPlayer(MainWindow*) {
                 if (c->id == "play") static_cast<IconButton*>(c.get())->icon = PS().paused ? "play" : "pause";
             Invalidate();
         } else if ((m & kChangeTime) && next_->visible && next_->enabled != Enabled(Action::Next)) {
-            next_->Invalidate();  // the folder search for the next episode ends after the file loads
+            // The folder search for the next episode ends after the file loads. Set here as in Paint:
+            // hidden, the card never paints, and every time tick repainted the window.
+            next_->enabled = Enabled(Action::Next);
+            next_->Invalidate();
         }
     });
     queueConn_ = Connect(TheApp().queue().changed, [this] { next_->Invalidate(); });

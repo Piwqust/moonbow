@@ -73,7 +73,10 @@ public:
                 if (TheApp().player().State().paused && shown_.Target() < 1) shown_.To(1.0f, 120.0f);
                 window_->RequestLayout();
             } else if ((m & kChangeTime) && next_->visible && next_->enabled != Enabled(Action::Next)) {
-                next_->Invalidate();  // the folder search for the next episode ends after the file loads
+                // The folder search for the next episode ends after the file loads. Set here as in
+                // Paint: hidden, the overlay never paints, and every time tick repainted the window.
+                next_->enabled = Enabled(Action::Next);
+                next_->Invalidate();
             }
         });
         queueConn_ = Connect(TheApp().queue().changed, [this] { next_->Invalidate(); });
