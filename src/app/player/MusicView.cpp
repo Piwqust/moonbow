@@ -830,7 +830,7 @@ private:
         frame_ = feed.Frame();
         const bool show = feed.IsLive();
         if (style_ == VizStyle::Vu) {
-            if (viz_.UpdateNeedles(frame_, show, feed.Reference()) && !show) Invalidate();  // falling back to the stop after a pause
+            if (viz_.UpdateNeedles(frame_, show, feed.Reference()) && !show) NextFrame();  // falling back after a pause
         }
         const float target = show ? 1.0f : 0.0f;
         if (vizShow_.Target() != target) vizShow_.To(target, 220, Ease::InOut);
@@ -1154,7 +1154,10 @@ private:
         const double pos = TheApp().player().State().position;
         if (!lyrics_.synced) return;
         const int line = lyrics_.LineAt(LyricsTime(pos) + kLead);
-        if (line == current_) return;
+        if (line == current_) {
+            if (look_.fill && !Playing()) Invalidate();  // a seek or frame step within the line, paused
+            return;
+        }
         // Far jumps (a seek) move quicker than the next line coming up.
         const int dist = std::abs(line - current_);
         current_ = line;
@@ -1188,8 +1191,7 @@ private:
         const double now = AnimFloat::Now();
         const double dt = std::clamp((now - clockAt_) / 1000.0, 0.0, 0.1);
         clockAt_ = now;
-        const bool playing = s.fileLoaded && !s.paused && !s.eof && !s.idle;
-        if (!playing || std::abs(s.position - clock_) > 0.5) {
+        if (!Playing() || std::abs(s.position - clock_) > 0.5) {
             clock_ = s.position;  // paused, or a seek
         } else {
             clock_ += dt * s.speed;
@@ -1311,7 +1313,27 @@ private:
         }
         if (masked) ctx->PopLayer();
         p.PopClip();
-        if (filling) Invalidate();  // the next frame moves the fill on
+        if (filling && Playing()) NextFrame();
+    }
+
+    static bool Playing() {
+        const PlayerState& s = TheApp().player().State();
+        return s.fileLoaded && !s.paused && !s.eof && !s.idle;
+    }
+
+    // Something this paint draws moves on its own (the lyric fill, the VU needles falling back):
+    // the next frame about 1/60 s later. A repaint asked for from the paint itself came at every
+    // vsync: 240 frames a second on a 240 Hz screen, with the fill also while paused. Every frame
+    // restarts the wait, so a frame drawn for something else counts too.
+    void NextFrame() {
+        Host* h = GetHost();
+        if (!h) return;
+        h->CancelTimer(frameTimer_);
+        frameTimer_ = h->StartTimer(15, [this, alive = alive_] {
+            if (!*alive) return;
+            frameTimer_ = 0;
+            Invalidate();
+        });
     }
 
     // A line lit (white at `lit`) from the left up to `sung` of its words, with a soft edge,
@@ -1584,6 +1606,7 @@ private:
     // The parts the user can hide (ReadParts).
     bool showBackdrop_ = true, showTitle_ = true, showButtons_ = true, showSource_ = true;
     double clock_ = 0, clockAt_ = 0;  // SmoothTime's clock and when it last ran
+    UINT_PTR frameTimer_ = 0;         // NextFrame's
     gfx::ComPtr<ID2D1LinearGradientBrush> fill_;  // FillBrush
     uint32_t fillGen_ = 0;
     Rect box_;
