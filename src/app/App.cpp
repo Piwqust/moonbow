@@ -1758,7 +1758,9 @@ bool App::AutomationCommand(const std::wstring& command, std::string* reply) {
     }
 
     if (verb == "state") {
-        static const char* const kSectionNames[] = {"home", "videos", "music", "network", "playlists", "recent"};
+        static const char* const kSectionNames[] = {"home",      "videos", "music",   "network",
+                                                    "playlists", "recent", "torrents"};
+        static_assert(std::size(kSectionNames) == static_cast<size_t>(Section::Torrents) + 1);
         const Route& rt = route();
         const PlayerState& s = player_.State();
         r = std::string("route=") + kSectionNames[static_cast<int>(rt.section)] +
