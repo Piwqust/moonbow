@@ -4649,6 +4649,28 @@ void TestUpdateFeed() {
 }
 
 // The Inno beta's folder: plain files, no versions\. They are kept as a version of their own.
+// T05: the release workflow checks the feed it signed with Moonbow's own code and built-in keys:
+// MOONBOW_RELEASE_FEED, _SETUP and _VERSION, then core_tests.exe release_feed. Nothing to do otherwise.
+void TestReleaseFeed() {
+    auto env = [](const wchar_t* name) {
+        wchar_t value[1024];
+        const DWORD n = GetEnvironmentVariableW(name, value, 1024);
+        return std::wstring(value, n < 1024 ? n : 0);
+    };
+    const std::wstring path = env(L"MOONBOW_RELEASE_FEED");
+    if (path.empty()) return;
+    const int before = g_failures;
+    std::string feed, error;
+    CHECK(json::ReadFileUtf8(path, &feed));
+    setup::UpdateInfo info;
+    CHECK_MSG(setup::ParseUpdateFeed(feed, &info, &error), "installed Moonbows would refuse it: %s", error.c_str());
+    CHECK(info.version == env(L"MOONBOW_RELEASE_VERSION"));
+    CHECK(setup::SetupMatches(env(L"MOONBOW_RELEASE_SETUP"), info));
+    if (g_failures == before)
+        std::printf("release feed verified: %s, %llu bytes\n", U8(info.version).c_str(),
+                    static_cast<unsigned long long>(info.setupSize));
+}
+
 void TestSetupFromInno() {
     const std::wstring dir = MakeDir(L"inno") + L"\\Moonbow";
     WriteFile(dir + L"\\Moonbow.exe", ReadAll(FakeMoonbow(1)));
@@ -5443,6 +5465,7 @@ const TestCase kTests[] = {
     {"setup_install_switch", TestSetupInstallSwitch},
     {"setup_from_inno", TestSetupFromInno},
     {"update_feed", TestUpdateFeed},
+    {"release_feed", TestReleaseFeed},
     {"scopes_math", TestScopesMath},
     {"scopes_analyze", TestScopesAnalyze},
     {"colorist_shaders", TestColoristShaders},

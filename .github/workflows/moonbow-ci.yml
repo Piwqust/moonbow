@@ -73,6 +73,14 @@ jobs:
         run: |
           ./tools/release/new-update-key.ps1 -Out "$env:RUNNER_TEMP/throwaway-key.txt"
           ./tools/release/make-update-feed.ps1 -Version 0.0.1 -Setup build/MoonbowThumbs.dll -Out "$env:RUNNER_TEMP/feed.json" -KeyFile "$env:RUNNER_TEMP/throwaway-key.txt"
+          # The release workflow's check must refuse a feed signed by a key Moonbow doesn't trust.
+          $env:MOONBOW_RELEASE_FEED = "$env:RUNNER_TEMP/feed.json"
+          $env:MOONBOW_RELEASE_SETUP = (Resolve-Path build/MoonbowThumbs.dll).Path
+          $env:MOONBOW_RELEASE_VERSION = "0.0.1"
+          $out = ./build-tests/core_tests.exe release_feed
+          $out
+          if (-not $LASTEXITCODE -or ($out -match '^release feed verified')) { throw "A feed signed by another key passed the release check" }
+          exit 0
 
       - name: Upload the build
         uses: actions/upload-artifact@v7

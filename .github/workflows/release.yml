@@ -5,12 +5,15 @@ name: Release
 # Installed Moonbows read releases/latest/download/moonbow-update.json (src/app/Updater.h).
 #
 # Secrets and variables (Settings > Secrets and variables > Actions):
-#   MOONBOW_UPDATE_KEY   secret, required: the feed's signing key (tools/release/new-update-key.ps1)
+#   MOONBOW_UPDATE_KEY   secret, required: the feed's signing key (tools/release/new-update-key.ps1). Only the
+#                        signing step gets it, after the build (and the code it downloads) has run.
 #   MOONBOW_MIRROR_URL   variable, optional: the mirror, e.g. https://moonbow.angleford.co/update.
 #                        When set, the setup and the feed are also copied there over SSH before the
 #                        release is published, with the secrets MIRROR_SSH_KEY (private key),
 #                        MIRROR_SSH_HOST, MIRROR_SSH_PORT, MIRROR_SSH_USER and MIRROR_PATH
-#                        (e.g. /var/www/moonbow-updates, served by site/deploy/Caddyfile).
+#                        (e.g. /var/www/moonbow-updates, served by site/deploy/Caddyfile), and
+#                        MIRROR_KNOWN_HOSTS: the server's host key lines (ssh-keyscan -p <port> <host>,
+#                        checked once by hand). Without it any host key is accepted, with a warning.
 
 on:
   push:
@@ -73,23 +76,33 @@ jobs:
         shell: pwsh
         run: ./tools/fetch-libtorrent.ps1
 
-      # Build (/W4), core tests, installer, zip, symbols and the signed feed.
+      # Build (/W4), core tests, installer, zip and symbols: no signing key here (its warning about a
+      # missing feed is expected).
       - name: Package
+        shell: pwsh
+        run: ./tools/package-release.ps1
+
+      - name: Sign the update feed
         shell: pwsh
         env:
           MOONBOW_UPDATE_KEY: ${{ secrets.MOONBOW_UPDATE_KEY }}
           MIRROR: ${{ vars.MOONBOW_MIRROR_URL }}
-        run: ./tools/package-release.ps1 -RequireFeed -Mirror "$env:MIRROR"
+        run: |
+          $dir = "dist/release/$env:TAG"
+          ./tools/release/make-update-feed.ps1 -Version $env:VERSION -Setup "$dir/Moonbow-windows-x64-setup.exe" -Out "$dir/moonbow-update.json" -Mirror "$env:MIRROR"
 
+      # Moonbow's own check (src/setup/UpdateFeed.cpp, with the keys built into it): the signature, the
+      # version and the setup's size and hash. core_tests.exe comes from the package step's test run.
       - name: The feed verifies
         shell: pwsh
         run: |
-          $feed = Get-Content -Raw "dist/release/$env:TAG/moonbow-update.json" | ConvertFrom-Json
-          $manifest = $feed.payload | ConvertFrom-Json
-          if ($manifest.version -ne $env:VERSION) { throw "The feed says $($manifest.version)" }
-          $hash = (Get-FileHash -Algorithm SHA256 "dist/release/$env:TAG/Moonbow-windows-x64-setup.exe").Hash.ToLower()
-          if ($manifest.setup.sha256 -ne $hash) { throw "The feed's hash does not match the setup" }
-          Write-Host "moonbow-update.json: $($manifest.version), $($manifest.setup.size) bytes, $($manifest.setup.urls -join ' ')"
+          $dir = "dist/release/$env:TAG"
+          $env:MOONBOW_RELEASE_FEED = (Resolve-Path "$dir/moonbow-update.json").Path
+          $env:MOONBOW_RELEASE_SETUP = (Resolve-Path "$dir/Moonbow-windows-x64-setup.exe").Path
+          $env:MOONBOW_RELEASE_VERSION = $env:VERSION
+          $out = ./build-tests/core_tests.exe release_feed
+          $out
+          if ($LASTEXITCODE -or -not ($out -match '^release feed verified')) { throw "Installed Moonbows would refuse this feed" }
 
       - name: Copy to the mirror
         if: vars.MOONBOW_MIRROR_URL != ''
@@ -100,18 +113,29 @@ jobs:
           SSH_PORT: ${{ secrets.MIRROR_SSH_PORT }}
           SSH_USER: ${{ secrets.MIRROR_SSH_USER }}
           MIRROR_PATH: ${{ secrets.MIRROR_PATH }}
+          KNOWN_HOSTS: ${{ secrets.MIRROR_KNOWN_HOSTS }}
         run: |
           set -euo pipefail
           key="$RUNNER_TEMP/mirror_key"
           printf '%s\n' "$SSH_KEY" > "$key"
           chmod 600 "$key"
-          ssh_opts=(-i "$key" -p "${SSH_PORT:-22}" -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts")
+          known="$RUNNER_TEMP/known_hosts"
+          if [ -n "$KNOWN_HOSTS" ]; then
+            printf '%s\n' "$KNOWN_HOSTS" > "$known"
+            strict=yes
+          else
+            echo "::warning::MIRROR_KNOWN_HOSTS is not set: the mirror's SSH host key is trusted without a check"
+            : > "$known"
+            strict=accept-new
+          fi
+          host_opts=(-o StrictHostKeyChecking=$strict -o UserKnownHostsFile="$known")
+          ssh_opts=(-i "$key" -p "${SSH_PORT:-22}" "${host_opts[@]}")
           dir="dist/release/$TAG"
           # The setup first, the feed last: the mirror never points at a file it does not have.
           ssh "${ssh_opts[@]}" "$SSH_USER@$SSH_HOST" "mkdir -p '$MIRROR_PATH/$TAG'"
-          scp -P "${SSH_PORT:-22}" -i "$key" -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts" \
+          scp -P "${SSH_PORT:-22}" -i "$key" "${host_opts[@]}" \
             "$dir/Moonbow-windows-x64-setup.exe" "$SSH_USER@$SSH_HOST:$MIRROR_PATH/$TAG/"
-          scp -P "${SSH_PORT:-22}" -i "$key" -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts" \
+          scp -P "${SSH_PORT:-22}" -i "$key" "${host_opts[@]}" \
             "$dir/moonbow-update.json" "$SSH_USER@$SSH_HOST:$MIRROR_PATH/moonbow-update.json.new"
           ssh "${ssh_opts[@]}" "$SSH_USER@$SSH_HOST" "mv '$MIRROR_PATH/moonbow-update.json.new' '$MIRROR_PATH/moonbow-update.json'"
           rm -f "$key"
