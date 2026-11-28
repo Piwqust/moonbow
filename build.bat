@@ -52,7 +52,9 @@ rem The exe's own imports come from System32 only (0x800 = LOAD_LIBRARY_SEARCH_S
 rem planted next to a setup in Downloads never loads; src\main.cpp does the same for the delayed ones.
 set "LFLAGS=/SUBSYSTEM:WINDOWS /MANIFEST:NO /DYNAMICBASE /NXCOMPAT /DEPENDENTLOADFLAG:0x800"
 rem Graphics, codecs, shell, network and UI Automation DLLs load on first use, not before wWinMain (faster first paint).
-set "LFLAGS=%LFLAGS% /DELAYLOAD:d3d11.dll /DELAYLOAD:d2d1.dll /DELAYLOAD:dwrite.dll /DELAYLOAD:dcomp.dll /DELAYLOAD:propsys.dll /DELAYLOAD:oleaut32.dll /DELAYLOAD:imm32.dll /DELAYLOAD:shlwapi.dll /DELAYLOAD:winhttp.dll /DELAYLOAD:crypt32.dll /DELAYLOAD:uiautomationcore.dll /DELAYLOAD:dbghelp.dll /DELAYLOAD:cabinet.dll /DELAYLOAD:version.dll /DELAYLOAD:bcrypt.dll /DELAYLOAD:ws2_32.dll /DELAYLOAD:mswsock.dll /DELAYLOAD:iphlpapi.dll"
+rem Not propsys, bcrypt and iphlpapi: libmpv and Windows load them at start anyway, with a search that
+rem looks beside the exe first. A static import comes earlier, from System32, and they are reused.
+set "LFLAGS=%LFLAGS% /DELAYLOAD:d3d11.dll /DELAYLOAD:d2d1.dll /DELAYLOAD:dwrite.dll /DELAYLOAD:dcomp.dll /DELAYLOAD:oleaut32.dll /DELAYLOAD:imm32.dll /DELAYLOAD:shlwapi.dll /DELAYLOAD:winhttp.dll /DELAYLOAD:crypt32.dll /DELAYLOAD:uiautomationcore.dll /DELAYLOAD:dbghelp.dll /DELAYLOAD:cabinet.dll /DELAYLOAD:version.dll /DELAYLOAD:ws2_32.dll /DELAYLOAD:mswsock.dll"
 if /i "%CONFIG%"=="debug" (
     set "CFLAGS=%CFLAGS% /Od /Zi /MTd /D_DEBUG"
     set "LFLAGS=%LFLAGS% /DEBUG"

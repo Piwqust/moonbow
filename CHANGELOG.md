@@ -9,8 +9,8 @@ The day-by-day development journal (in Russian) is in [`changelog/`](changelog/R
 - A downloaded playlist (`.m3u`) now opens only streams, torrents and files. Before, a line in one could make
   Moonbow write a file on your computer; other lines could have opened a camera or sent your Windows sign-in to a
   server. Moonbow says how many lines it skipped. A network folder opens only from a playlist on the same server.
-- The setup no longer loads system libraries from the folder it runs in: a file left in Downloads could have run
-  with it.
+- The setup no longer loads system libraries from the folder it runs in, and the player no longer takes the ones it
+  uses from its own folder: a file left in Downloads could have run with them.
 - Uninstalling removes only Moonbow's own files; before, it deleted every `.dll` in its folder. A folder that holds
   other files, a drive root too, now gets a Moonbow folder inside.
 
