@@ -19,6 +19,39 @@ The day-by-day development journal (in Russian) is in [`changelog/`](changelog/R
   other songs show in Explorer and in Moonbow without other codec packs. Explorer draws WMA covers itself again.
 - A song with unusual digits in its year or genre tag no longer closes Moonbow while it scans your library.
 - Clicking the button of a notification (**Show**) could crash Moonbow.
+- With **Scan library folders on startup** off, the library looked empty after a restart. It now shows at once from
+  the last scan, also while a large library is being read again, and a network folder that drops out during a scan
+  keeps its files. Files with paths longer than 260 characters are listed and play.
+- Closing Moonbow in picture-in-picture no longer leaves its window small next time.
+- **Open folder** finds `.m4b`, `.mka`, `.ape`, `.wv`, `.aiff` and every other type the library knows, and a drive or a
+  large network folder no longer freezes the window.
+- **Repeat all** no longer repeats one torrent episode, and a file that can't be opened keeps its resume point instead
+  of counting as watched.
+- After a gapless move, history, scrobbles and the notification name the new song. **Stop after this item** also
+  works when a file ends before its stated length.
+- **Space** pauses again after a mouse click on a button or a track (Space and Enter press a control only when you
+  reached it with the keyboard). Resizing the window keeps open dialogs and what you typed in them.
+- Subtitles or lyrics picked while the next file started stay with the file you picked them for.
+- Passwords in stream addresses and the proxy password no longer go into `moonbow.log` or `mpv.log`.
+- A torrent proxy typed wrong (without a port) keeps torrents offline and says so, instead of connecting directly with
+  your own address.
+- With several windows open, closing one no longer installs an update that closes the others.
+- Torrents keep to their memory limit after seeking, and releases with many audio dubs stall less.
+- A damaged or locked data file is no longer replaced by an empty one.
+- Also fixed: crafted lyrics or tags could freeze the player; AMD frame doubling could switch off; **Snapshot saved**
+  showed even when nothing was saved; a rejected scrobble blocked the later ones; and smaller faults in scrolling,
+  video scopes, the subtitle search and screen readers.
+
+### Speed and memory
+- With the audio panel open or word-by-word lyrics, Moonbow redrew at the screen's full rate (240 times a second on a
+  fast screen), also while paused. Paused it now draws nothing; the lyric fill draws about 60 times a second.
+- The music screen's visualizer and blurred cover take less processor time, and hidden controls no longer redraw over
+  fullscreen video.
+- At rest Moonbow takes about 15 MB less memory (about 24 MB in Task Manager instead of 36), and the picture cache
+  shrinks while you watch.
+- History is written when you pause, switch files or close, and otherwise every 30 seconds, not every 3.
+- A window left minimized stops decoding video after a few seconds; the sound plays on.
+- Torrent streams no longer keep a second copy in memory, and the intro search waits until an episode plays smoothly.
 
 ### Torrent streaming
 - **Add a torrent and it plays.** Drop a `.torrent` file or a magnet link on the window, press
