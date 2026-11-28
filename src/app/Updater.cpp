@@ -409,6 +409,12 @@ void Updater::InstallNow() {
 void Updater::OnExit() {
     if (launched_ || sessionEnding_ || status_ != Status::Ready || !AutoInstallAllowed()) return;
     if (!FileExists(SetupPath())) return;
+    // The silent setup closes every Moonbow of this install: with another window open (one may be playing),
+    // the update waits for a later exit.
+    if (setup::MoonbowRunning(InstallDir())) {
+        Log("update: another Moonbow window is open, Moonbow " + U8(latest_.version) + " waits for a later exit");
+        return;
+    }
     if (!LaunchSetup(L"--silent")) return;
     Log("update: installing Moonbow " + U8(latest_.version) + " after the exit");
     TheApp().SetUiValue("update.attempt", U8(latest_.version));
