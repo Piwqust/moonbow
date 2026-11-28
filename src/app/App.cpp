@@ -400,10 +400,16 @@ void App::FlushStores() {
     SaveUiState();
 }
 
+const QueueItem* App::PlayingItem() const {
+    const QueueItem* item = queue_.CurrentItem();
+    return item && player_.InfoSettled() && player_.LoadedPath() == item->path ? item : nullptr;
+}
+
 void App::SaveHistoryPosition() {
     const PlayerState& s = player_.State();
-    const QueueItem* item = queue_.CurrentItem();
-    if (!s.fileLoaded || !item || s.duration <= 0 || player_.HoldsResumePoint()) return;
+    // Only the item State() describes: after a move on or a new open, the old file's times linger.
+    const QueueItem* item = PlayingItem();
+    if (!item || s.duration <= 0 || player_.HoldsResumePoint()) return;
     if (!config_.GetBool("privacy.saveHistory") || !config_.GetBool("privacy.rememberPosition")) return;
     history_.UpdatePosition(item->path, s.position, s.duration);
 }
@@ -732,19 +738,20 @@ void App::OnPlayerEvents() {
         if (failedPath_.empty()) ShowToast(main_.get(), Fmt(Tr(L"Can't play: {0}"), {s.lastError}), "info", 3000);
     }
     if ((changes & kChangeFile) && s.fileLoaded) failedPath_.clear();
-    if ((changes & kChangeFile) && s.fileLoaded && s.loadSerial != torrentSerial_ && torrent::IsStreamUrl(s.path)) {
+    if ((changes & kChangeFile) && player_.FileSettled() && s.loadSerial != torrentSerial_ &&
+        torrent::IsStreamUrl(player_.LoadedPath())) {  // not State().path: it can lag behind the move on
         torrentSerial_ = s.loadSerial;
-        torrents::OnFileLoaded(s.path);
+        torrents::OnFileLoaded(player_.LoadedPath());
     }
     // Before CheckPlayerHold: the player it shows has its picture.
     if (openAt_ >= 0 && ((changes & kChangeError) || (s.loadSerial > openSerial_ && s.shownSerial == s.loadSerial))) {
         openAt_ = -1;
         if (main_) main_->RequestRender();  // the loading line goes
     }
-    if ((changes & kChangeFile) && queue_.CurrentItem() && s.fileLoaded && s.loadSerial != recordedSerial_ &&
-        config_.GetBool("privacy.saveHistory")) {
+    if (const QueueItem* item = PlayingItem();
+        item && (changes & kChangeSettled) && s.loadSerial != recordedSerial_ && config_.GetBool("privacy.saveHistory")) {
         recordedSerial_ = s.loadSerial;
-        if (history_.RecordPlay(queue_.CurrentItem()->path, s.title, s.duration)) system_.HistoryChanged();
+        if (history_.RecordPlay(item->path, s.title, s.duration)) system_.HistoryChanged();
     }
     if ((changes & kChangeTime) && s.fileLoaded) {
         const double now = ui::AnimFloat::Now();
@@ -754,18 +761,18 @@ void App::OnPlayerEvents() {
         }
     }
     // The queue keeps what the playing file says about itself, so its row stays the same after it.
-    // Once a second in: right after a gapless move on, media-title can still be the previous file's.
-    if ((changes & kChangeTime) && s.fileLoaded && s.position >= 1 && s.loadSerial != infoSerial_)
-        if (const QueueItem* item = queue_.CurrentItem(); item && item->path == s.path) {
-            infoSerial_ = s.loadSerial;
-            // A folder queue's title is the file name; tags win (the library's reader first, as the
-            // player screens show them), a playlist's own title stays.
-            const std::wstring file = FileNameOf(item->path);
-            const std::wstring& title = CurrentTags().title;
-            const bool learnTitle = !title.empty() && title != file && !IsUrl(item->path) &&
-                                    (item->title.empty() || item->title == file);
-            queue_.SetInfo(queue_.Current(), learnTitle ? title : std::wstring(), s.duration);
-        }
+    // Once a second in: a stream's duration may come after its first frame.
+    if (const QueueItem* item = PlayingItem();
+        item && (changes & kChangeTime) && s.position >= 1 && s.loadSerial != infoSerial_) {
+        infoSerial_ = s.loadSerial;
+        // A folder queue's title is the file name; tags win (the library's reader first, as the
+        // player screens show them), a playlist's own title stays.
+        const std::wstring file = FileNameOf(item->path);
+        const std::wstring& title = CurrentTags().title;
+        const bool learnTitle = !title.empty() && title != file && !IsUrl(item->path) &&
+                                (item->title.empty() || item->title == file);
+        queue_.SetInfo(queue_.Current(), learnTitle ? title : std::wstring(), s.duration);
+    }
     if ((changes & kChangeFile) && s.fileLoaded) fitPending_ = true;
     if (changes & (kChangeVideoSize | kChangeFile)) FitIfPending();
     if (changes & kChangeVolume) config_.SetDouble("audio.lastVolume", std::round(s.volume));

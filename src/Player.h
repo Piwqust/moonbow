@@ -61,6 +61,7 @@ struct PlayerState {
     double cacheTime = 0;     // demuxer-cache-time (seconds ahead)
     double position = 0;
     double duration = 0;
+    double startAt = 0;       // where this file began: mpv's file-local "start" (watch-later), 0 from the top
     double volume = 100;
     double speed = 1;
     int64_t videoW = 0;
@@ -92,6 +93,7 @@ enum PlayerChange : unsigned {
     kChangeMeta      = 1u << 8,
     kChangeEnd       = 1u << 9,  // file reached its end (not stopped by the user)
     kChangeAdvance   = 1u << 10, // mpv moved on to the file given to QueueNext (gapless)
+    kChangeSettled   = 1u << 11, // InfoSettled: State() has the new file's own title, tags and times
 };
 
 class Player {
@@ -137,6 +139,10 @@ public:
     // been left yet (Open, Stop, or mpv starting or ending a file).
     const std::wstring& LoadedPath() const { return loadedPath_; }
     bool FileSettled() const { return state_.fileLoaded && settledSerial_ != 0 && settledSerial_ == state_.loadSerial; }
+    // State()'s path, title, tags, duration, position and startAt are the loaded file's own. Right
+    // after a gapless move on, the observed ones can still be the previous file's for a moment, so
+    // they are read again at its first frame (kChangeSettled comes with them).
+    bool InfoSettled() const { return FileSettled() && infoSerial_ == state_.loadSerial; }
     // State().tracks was read after the current file loaded, so it is that file's list.
     bool TracksConfirmed() const { return tracksSerial_ != 0 && tracksSerial_ == state_.loadSerial; }
     // Track choices made through Player (SetTrack, CycleTrack, AddAudio/AddSubtitle, SetProperty of
@@ -183,8 +189,9 @@ public:
     void CycleTrack(const char* prop);
     void AddSubtitle(const std::wstring& path, bool quiet = false);
     void AddAudio(const std::wstring& path, bool quiet = false);
-    // withSubtitles: burn the visible subtitles into the image.
-    void Screenshot(const std::wstring& file = {}, bool withSubtitles = true);
+    // withSubtitles: burn the visible subtitles into the image. `done`: mpv's reply, on the UI
+    // thread, false when no file was written.
+    void Screenshot(const std::wstring& file = {}, bool withSubtitles = true, std::function<void(bool)> done = {});
     // Starts writing the stream to `file` (empty stops). mpv "stream-record".
     void SetRecording(const std::wstring& file);
     void SaveWatchLater();
@@ -200,7 +207,6 @@ public:
     void ApplySetting(const std::string& name, const std::string& value);
     // Synchronous read; only for rarely used values (never in paint).
     std::string GetPropertyString(const char* name);
-    double GetPropertyDouble(const char* name, double fallback = 0);
     // Observes any property; `cb` runs on the UI thread inside ProcessEvents.
     // Returns an id for Unobserve.
     using PropertyCallback = std::function<void(const mpv_event_property&)>;
@@ -253,6 +259,7 @@ private:
     void SetDouble(const char* name, double value);
     void SetString(const char* name, const std::string& value);
     unsigned OnProperty(const mpv_event_property* prop, uint64_t id);
+    void ReadFileInfo();  // InfoSettled
     static void Wakeup(void* ctx);
 
     MpvApi api_;
@@ -271,6 +278,8 @@ private:
     bool spdif_ = false;    // audio-spdif is set (passthrough)
     int mpvLogLines_ = 0;   // mpv messages logged for the current file (core/Log.h)
     std::map<uint64_t, PropertyCallback> observers_;
+    std::map<uint64_t, std::function<void(bool)>> shots_;  // Screenshot's `done`, by reply id
+    uint64_t nextShot_ = 0;
     std::map<std::string, std::string> shaderValues_;  // ApplySetting: the shader options as last sent
     std::wstring queuedNext_;   // QueueNext's file, empty when none
     int64_t queuedEntry_ = 0;   // its mpv playlist entry id, 0 until loadfile replies
@@ -287,10 +296,12 @@ private:
     std::string LoadfileOptions(const std::wstring& path) const;
     static bool IsMusic(const std::wstring& path);
     void CountTrackChoice(const char* prop);
-    decltype(&::mpv_get_property_async) getAsync_ = nullptr;  // not in MpvApi: only confirmTracks needs it
+    decltype(&::mpv_get_property_async) getAsync_ = nullptr;  // not in MpvApi
     std::wstring loadedPath_;
     uint64_t settledSerial_ = 0;
     uint64_t tracksSerial_ = 0;
+    uint64_t infoSerial_ = 0;  // InfoSettled: the load whose values ReadFileInfo got
+    size_t infoLeft_ = 0;      // its reads still to be answered
     uint32_t trackChoices_[3] = {};
 
     std::unique_ptr<audio::Crossfader> crossfader_;

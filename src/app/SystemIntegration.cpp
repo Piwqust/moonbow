@@ -752,7 +752,8 @@ void SystemIntegration::Update(unsigned changes) {
     if (changes & (kChangeFile | kChangeMeta)) {
         d.SetTrayTip(s.fileLoaded && !title.empty() ? FitShellText(title, L" — Moonbow", std::size(NOTIFYICONDATAW{}.szTip))
                                                      : L"Moonbow");
-        if ((changes & kChangeFile) && s.fileLoaded && item && item->path != d.notifiedPath) {
+        // Once per item, when its own tags are in (the previous file's linger right after a move on).
+        if ((changes & kChangeSettled) && item && app.PlayingItem() == item && item->path != d.notifiedPath) {
             d.notifiedPath = item->path;
             d.NotifyTrack(item->path, tags.artist.empty() ? title : title + L"\n" + tags.artist);
         }

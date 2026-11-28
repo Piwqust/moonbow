@@ -317,6 +317,13 @@ void LiveState::ObserveAll() {
     num("video-rotate", &LiveValues::rotate);
     num("video-pan-x", &LiveValues::panX);
     num("video-pan-y", &LiveValues::panY);
+    num("video-aspect-override", &LiveValues::aspectOverride);
+    // mpv clears it when the file changes or closes (reset-on-next-file).
+    p.Observe("stream-record", MPV_FORMAT_STRING, [this](const mpv_event_property& e) {
+        const char* s = e.format == MPV_FORMAT_STRING && e.data ? *static_cast<char**>(e.data) : nullptr;
+        v_.recording = s && *s;
+        Notify();
+    });
     // The Video tab's Deinterlace follows mpv, also when the D key cycles it.
     p.Observe("deinterlace", MPV_FORMAT_STRING, [this](const mpv_event_property& e) {
         if (e.format != MPV_FORMAT_STRING || !e.data) return;
@@ -581,6 +588,11 @@ void LiveState::SetColorFx(bool n, bool g) {
     grayscale = g;
     ApplyVideoFilters();
     Notify();
+}
+
+void LiveState::SetRecording(const std::wstring& file) {
+    v_.recording = !file.empty();
+    Mpv().SetRecording(file);
 }
 
 void LiveState::SetZoomMode(const std::string& mode) {

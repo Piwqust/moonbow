@@ -102,6 +102,8 @@ public:
     void StopPlayback();
     // The Stop command: back to 0:00, paused; History and the resume point keep where it stopped.
     void StopAtStart();
+    // The queue's current item once Player::State() is its own (Player::InfoSettled); else null.
+    const QueueItem* PlayingItem() const;
     // Hands the item that plays after the current one to mpv (gapless, prefetch), or none when
     // the queue stops there. Called whenever the queue or its options change.
     void SyncNextInPlayer(bool force = false);

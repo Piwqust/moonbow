@@ -22,6 +22,8 @@ struct LiveValues {
     double audioDelay = 0, subDelay = 0, subScale = 1, subPos = 100, subSpeed = 1;
     double brightness = 0, contrast = 0, saturation = 0, gamma = 0, hue = 0;
     double zoom = 0, rotate = 0, panX = 0, panY = 0;
+    double aspectOverride = -1;   // video-aspect-override, -1: none
+    bool recording = false;       // stream-record is set
     double abA = NAN, abB = NAN;  // A-B loop points, NaN = not set
     int64_t secondarySid = 0;
     bool subVisible = true;
@@ -40,6 +42,9 @@ public:
 
     // Observes the mpv properties as soon as the player is ready (safe to call any time).
     void Start();
+    // Records the stream to `file` ("" stops); V().recording follows at once, so a quick second
+    // press stops what the first one started.
+    void SetRecording(const std::wstring& file);
     void RefreshDevices();
 
     // --- Moonbow-managed video tweaks ---------------------------------------------------

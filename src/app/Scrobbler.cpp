@@ -341,7 +341,9 @@ Play& Current() {
 void OnPlayerChanged(unsigned changes) {
     if (!LastfmOn() && !ListenBrainzOn()) return;
     const PlayerState& s = TheApp().player().State();
-    if (!s.fileLoaded || s.path.empty()) return;
+    // Only the file's own values: right after a gapless move on, the previous song's tags linger and
+    // the first ones taken stay.
+    if (!TheApp().player().InfoSettled() || s.path.empty()) return;
     Play& p = Current();
     if (s.loadSerial != p.serial) {
         p = Play{};
