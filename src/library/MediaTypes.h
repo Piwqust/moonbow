@@ -34,6 +34,16 @@ std::wstring NormalizePath(std::wstring_view path);
 // Case-insensitive identity of a path (normalized + upper-cased like NTFS compares names).
 std::wstring PathKey(std::wstring_view path);
 
+// A path over the classic Win32 limit (260; 248 for a folder) in its "\\?\" form, which file calls take
+// without Windows' long-path switch. Only for full paths with backslashes: "\\?\" turns off Win32's own
+// handling of "/", "." and "..". Inline: the tag reader in MoonbowThumbs.dll uses it too.
+inline std::wstring LongPath(std::wstring_view path) {
+    if (path.size() < 248 || path.starts_with(L"\\\\?\\") || path.starts_with(L"\\\\.\\")) return std::wstring(path);
+    if (path[1] == L':' && path[2] == L'\\') return L"\\\\?\\" + std::wstring(path);
+    if (path.starts_with(L"\\\\")) return L"\\\\?\\UNC\\" + std::wstring(path.substr(2));
+    return std::wstring(path);
+}
+
 std::wstring ParentFolder(std::wstring_view path);  // "D:\Video\a.mkv" -> "D:\Video"
 std::wstring FileNameOf(std::wstring_view path);    // "a.mkv"
 std::wstring StemOf(std::wstring_view path);        // "a"

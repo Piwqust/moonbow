@@ -2225,6 +2225,171 @@ void TestLibraryCacheTags() {
     SetFileAttributesW(tagged.c_str(), FILE_ATTRIBUTE_NORMAL);
 }
 
+// The next publish of `gen` (or the completing one), with the snapshot it shows.
+std::shared_ptr<const library::Snapshot> NextPublish(library::MediaLibrary& lib, uint64_t gen, WPARAM* complete) {
+    constexpr UINT kMsg = WM_APP + 41;
+    const bool got = WaitForMessage(kMsg, 20000, [&](const MSG& m) {
+        if (static_cast<uint64_t>(m.lParam) != gen) return false;
+        if (complete) *complete = m.wParam;
+        return true;
+    });
+    CHECK_MSG(got, "no publish");
+    return lib.Current();
+}
+
+// B01: a start without a scan shows the last scan's files from the cache. P13: a session's first scan shows
+// them before it walks the folders.
+void TestLibraryCachedStart() {
+    FreshDataDir(L"library-cached");
+    const std::wstring root = MakeDir(L"cached\\Music");
+    const std::wstring usb = MakeDir(L"cached\\Usb");
+    const std::wstring song = root + L"\\Album\\01.mp3", gone = root + L"\\Album\\02.mp3", away = usb + L"\\Away.mp3";
+    for (const std::wstring& f : {song, gone, away}) WriteFile(f, std::string(64, 'x'));
+    auto showCached = [](library::MediaLibrary& lib) {
+        constexpr UINT kMsg = WM_APP + 41;
+        lib.SetNotifyWindow(MessageWindow(), kMsg);
+        const uint64_t gen = lib.ShowCached();
+        WPARAM complete = 0;
+        auto snap = NextPublish(lib, gen, &complete);
+        CHECK(complete == 1 && snap && snap->generation == gen && snap->complete && !lib.Scanning());
+        return snap;
+    };
+    {
+        library::MediaLibrary lib;
+        lib.SetRoots({root, usb});
+        auto snap = ScanAndWait(lib);
+        CHECK(snap && snap->items.size() == 3);
+        // A rescan that finds a file gone rewrites the cache (nothing was read), so it doesn't come back.
+        CHECK(DeleteFileW(gone.c_str()));
+        snap = ScanAndWait(lib);
+        CHECK(snap && snap->items.size() == 2);
+    }
+    const std::wstring unplugged = usb + L"-off";
+    CHECK(MoveFileW(usb.c_str(), unplugged.c_str()));
+    {
+        library::MediaLibrary lib;
+        CHECK(lib.Load());
+        auto snap = showCached(lib);
+        CHECK(snap && snap->items.size() == 2 && snap->FindItem(gone) == nullptr);
+        const library::MediaItem* m = snap ? snap->FindItem(song) : nullptr;
+        CHECK(m && !m->offline && m->folder == root + L"\\Album" && m->damaged);  // read once: 64 bytes of "x"
+        m = snap ? snap->FindItem(away) : nullptr;
+        CHECK(m && m->offline);
+        CHECK(snap && snap->missingRoots.size() == 1 && snap->Folder(usb) && snap->Folder(root + L"\\Album"));
+        CHECK(lib.RemoveRoot(usb));  // a removed folder's files are left out of the cached list
+        snap = showCached(lib);
+        CHECK(snap && snap->items.size() == 1 && snap->missingRoots.empty());
+    }
+    CHECK(MoveFileW(unplugged.c_str(), usb.c_str()));
+    {  // the first scan of a session publishes the cached files first, then what it finds
+        library::MediaLibrary lib;
+        lib.SetRoots({root});
+        constexpr UINT kMsg = WM_APP + 41;
+        lib.SetNotifyWindow(MessageWindow(), kMsg);
+        WriteFile(root + L"\\New.mp3", std::string(64, 'n'));
+        const uint64_t gen = lib.Rescan();
+        std::vector<std::pair<WPARAM, size_t>> seen;
+        WaitForMessage(kMsg, 20000, [&](const MSG& msg) {
+            if (static_cast<uint64_t>(msg.lParam) != gen) return false;
+            seen.push_back({msg.wParam, lib.Current()->items.size()});
+            return msg.wParam == 1;
+        });
+        CHECK(!seen.empty() && seen.front().first == 0);  // a publish before the finished one
+        CHECK(!seen.empty() && seen.back().first == 1 && seen.back().second == 2);
+    }
+    // Tag reading off: the cache still lists the files (a start without a scan shows them), and keeps the
+    // tags of unchanged ones for when reading is on again.
+    {
+        const std::wstring tagged = root + L"\\Tagged.mp3";
+        std::string id3("ID3\x03\x00\x00\x00\x00\x00\x10" "TIT2\x00\x00\x00\x06\x00\x00\x00Title", 26);
+        id3 += std::string("\xFF\xFB\x90\x00", 4) + std::string(413, '\0');
+        WriteFile(tagged, id3);
+        library::MediaLibrary lib;
+        lib.SetRoots({root});
+        auto snap = ScanAndWait(lib);
+        const library::MediaItem* m = snap ? snap->FindItem(tagged) : nullptr;
+        CHECK(m && m->title == L"Title");
+        library::ScanOptions off;
+        off.readMetadata = false;
+        lib.SetOptions(off);
+        WriteFile(root + L"\\Later.mp3", std::string(64, 'l'));
+        snap = ScanAndWait(lib);
+        CHECK(snap && snap->items.size() == 4);
+        snap = showCached(lib);  // reading off: names only
+        m = snap ? snap->FindItem(tagged) : nullptr;
+        CHECK(snap && snap->items.size() == 4 && m && m->title.empty());
+        lib.SetOptions({});
+        snap = ScanAndWait(lib);
+        m = snap ? snap->FindItem(tagged) : nullptr;
+        CHECK(m && m->title == L"Title");
+    }
+}
+
+// C06: a folder whose listing fails (here: opened elsewhere without sharing, as a dropped share fails too)
+// keeps what the cache knows under it, so nothing turns "new" when it is back.
+void TestLibraryListingErrors() {
+    FreshDataDir(L"library-errors");
+    const std::wstring root = MakeDir(L"errors");
+    const std::wstring a = root + L"\\A\\one.mp3", b = root + L"\\Broken\\Deep\\two.mp3", c = root + L"\\Broken\\three.mp3";
+    for (const std::wstring& f : {a, b, c}) WriteFile(f, std::string(64, 'x'));
+    library::MediaLibrary lib;
+    lib.SetRoots({root});
+    auto snap = ScanAndWait(lib);
+    CHECK(snap && snap->items.size() == 3);
+    const library::MediaItem* m = snap ? snap->FindItem(b) : nullptr;
+    const int64_t seenB = m ? m->firstSeen : -1;
+    HANDLE lock = CreateFileW((root + L"\\Broken").c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING,
+                              FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+    CHECK(lock != INVALID_HANDLE_VALUE);
+    WIN32_FIND_DATAW fd;
+    const HANDLE probe = FindFirstFileW((root + L"\\Broken\\*").c_str(), &fd);
+    CHECK(probe == INVALID_HANDLE_VALUE);  // the lock does stop the listing
+    if (probe != INVALID_HANDLE_VALUE) FindClose(probe);
+    snap = ScanAndWait(lib);
+    CHECK(snap && snap->items.size() == 3 && snap->missingRoots.empty());
+    m = snap ? snap->FindItem(b) : nullptr;
+    CHECK(m && m->offline && m->firstSeen == seenB);
+    m = snap ? snap->FindItem(c) : nullptr;
+    CHECK(m && m->offline);
+    CloseHandle(lock);
+    snap = ScanAndWait(lib);
+    m = snap ? snap->FindItem(b) : nullptr;
+    CHECK(snap && snap->items.size() == 3 && m && !m->offline && m->firstSeen == seenB);
+}
+
+// C07: paths over 260 characters are listed and read like any other.
+void TestLibraryLongPaths() {
+    FreshDataDir(L"library-long");
+    const std::wstring root = MakeDir(L"long");
+    std::wstring deep = root;
+    for (int i = 0; i < 3; ++i) {
+        deep += L"\\" + std::wstring(100, static_cast<wchar_t>(L'a' + i));
+        CHECK(CreateDirectoryW(library::LongPath(deep).c_str(), nullptr));
+    }
+    const std::wstring song = deep + L"\\Song.mp3";
+    CHECK(song.size() > 300);
+    CHECK(library::LongPath(song).starts_with(L"\\\\?\\"));
+    CHECK(library::LongPath(L"D:\\short.mp3") == L"D:\\short.mp3");
+    CHECK(library::LongPath(L"\\\\server\\share\\" + std::wstring(300, L'x')).starts_with(L"\\\\?\\UNC\\server\\"));
+    std::string id3("ID3\x03\x00\x00\x00\x00\x00\x10" "TIT2\x00\x00\x00\x06\x00\x00\x00" "Deep!", 26);
+    id3 += std::string("\xFF\xFB\x90\x00", 4) + std::string(413, '\0');
+    HANDLE f = CreateFileW(library::LongPath(song).c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+                           FILE_ATTRIBUTE_NORMAL, nullptr);
+    CHECK(f != INVALID_HANDLE_VALUE);
+    DWORD written = 0;
+    if (f != INVALID_HANDLE_VALUE) {
+        ::WriteFile(f, id3.data(), static_cast<DWORD>(id3.size()), &written, nullptr);
+        CloseHandle(f);
+    }
+    library::MediaLibrary lib;
+    CHECK(lib.AddRoot(root));
+    auto snap = ScanAndWait(lib);
+    const library::MediaItem* m = snap ? snap->FindItem(song) : nullptr;
+    CHECK(m && m->path == song && m->size == id3.size() && m->title == L"Deep!" && !m->damaged);
+    CHECK(DeleteFileW(library::LongPath(song).c_str()));
+    for (; deep != root; deep = library::ParentFolder(deep)) CHECK(RemoveDirectoryW(library::LongPath(deep).c_str()));
+}
+
 // Real media from the Windows install, to measure property-store cost and check durations.
 void TestLibraryMetadata() {
     FreshDataDir(L"library-meta");
@@ -5091,6 +5256,9 @@ const TestCase kTests[] = {
     {"library_scan", TestLibraryScan},
     {"library_metadata", TestLibraryMetadata},
     {"library_cache_tags", TestLibraryCacheTags},
+    {"library_cached_start", TestLibraryCachedStart},
+    {"library_listing_errors", TestLibraryListingErrors},
+    {"library_long_paths", TestLibraryLongPaths},
     {"tag_reader", TestTagReader},
     {"tag_reader_fuzz", TestTagReaderFuzz},
     {"library_tag_reader", TestLibraryTagReader},
