@@ -52,7 +52,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: third_party/mpv
-          key: libmpv-20261017
+          key: libmpv-20261017-${{ hashFiles('tools/fetch-libmpv.ps1') }}
 
       - name: Fetch libmpv
         if: steps.libmpv.outputs.cache-hit != 'true'
