@@ -362,16 +362,9 @@ public:
         height = Length::Px(112);
         tooltip = Tr(L"Choose a thumbnail");
         conn_ = Connect(TheApp().images().ready, [this] { Invalidate(); });
-        onClick = [this] {
-            Host* h = GetHost();
-            auto files = PickFiles(h ? h->Hwnd() : nullptr, false,
-                                   {{Tr(L"Images"), L"*.jpg;*.jpeg;*.png;*.bmp;*.webp;*.gif"}});
-            if (!files.empty()) {
-                path = files[0];
-                Invalidate();
-            }
-        };
+        onClick = [this] { Choose(); };
     }
+    ~CoverTile() override { *alive_ = false; }
     std::wstring path;
     void Paint(Painter& p) override {
         const Palette& c = P();
@@ -393,7 +386,16 @@ public:
     }
 
 private:
+    void Choose() {
+        Host* h = GetHost();
+        const std::shared_ptr<bool> alive = alive_;
+        auto files = PickFiles(h ? h->Hwnd() : nullptr, false, {{Tr(L"Images"), L"*.jpg;*.jpeg;*.png;*.bmp;*.webp;*.gif"}});
+        if (!*alive || files.empty()) return;  // the dialog closed while the picker was up
+        path = files[0];
+        Invalidate();
+    }
     ScopedConnection conn_;
+    std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
 };
 
 // Dashed drop zone listing the chosen files.
@@ -406,6 +408,7 @@ public:
         height = Length::Px(186);
         onClick = [this] { Browse(); };
     }
+    ~FileDropZone() override { *alive_ = false; }
     std::vector<std::wstring> files;
     std::function<void()> onChanged;
 
@@ -420,11 +423,13 @@ public:
     }
     void Browse() {
         Host* h = GetHost();
-        AddFiles(PickFiles(h ? h->Hwnd() : nullptr, true,
-                           {{Tr(L"Media files"),
-                             L"*.mp4;*.mkv;*.avi;*.mov;*.webm;*.wmv;*.m4v;*.ts;*.flv;*.mp3;*.flac;*.m4a;*.ogg;"
-                             L"*.opus;*.wav;*.aac;*.wma"},
-                            {Tr(L"All files"), L"*.*"}}));
+        const std::shared_ptr<bool> alive = alive_;
+        const auto picked = PickFiles(h ? h->Hwnd() : nullptr, true,
+                                      {{Tr(L"Media files"),
+                                        L"*.mp4;*.mkv;*.avi;*.mov;*.webm;*.wmv;*.m4v;*.ts;*.flv;*.mp3;*.flac;*.m4a;*.ogg;"
+                                        L"*.opus;*.wav;*.aac;*.wma"},
+                                       {Tr(L"All files"), L"*.*"}});
+        if (*alive) AddFiles(picked);  // else the dialog closed while the picker was up
     }
     bool OnMouseMove(const MouseEvent& e) override {
         hoverRow_ = RowAt(e.x, e.y, &hoverRemove_);
@@ -511,6 +516,7 @@ private:
     float scroll_ = 0;
     int hoverRow_ = -1;
     bool hoverRemove_ = false;
+    std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
 };
 
 // =============================================================================================

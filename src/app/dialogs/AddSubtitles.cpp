@@ -352,6 +352,7 @@ private:
 class SubsDialog {
 public:
     SubsDialog(MainWindow* w, Model m) : window_(w), model_(std::move(m)) {}
+    ~SubsDialog() { *alive_ = false; }
 
     std::unique_ptr<Frame> Build() {
         auto frame = std::make_unique<Frame>(Tr(L"Add Subtitles"), FitWidth(window_, 1048), FitHeight(window_, 800));
@@ -402,22 +403,7 @@ public:
             model_->fileMode = i == 1;
             Rebuild();
         };
-        source_->onChange = [this](int i) {
-            if (i == 1) {
-                auto files = PickFiles(window_->Hwnd(), true, SubtitleFilters(), model_->sourceFolder);
-                if (files.empty()) {
-                    source_->SetSelected(model_->fromFiles ? 1 : 0);
-                    return;
-                }
-                model_->fromFiles = true;
-                model_->subs = files;
-            } else {
-                model_->fromFiles = false;
-                model_->LoadSubs();
-            }
-            model_->AutoMatch();
-            Rebuild();
-        };
+        source_->onChange = [this](int i) { SetSourceKind(i); };
         path_->onClick = [this] { ChooseSource(); };
         Rebuild();
         return frame;
@@ -428,15 +414,37 @@ private:
         return {{Tr(L"Subtitles"), L"*.srt;*.ass;*.ssa;*.vtt;*.sub;*.sup;*.idx;*.smi"}, {Tr(L"All files"), L"*.*"}};
     }
 
+    // A picker runs a message loop of its own: a second Moonbow handing over a file meanwhile closes
+    // the dialog, which destroys this object. So each one checks `alive` before touching it again.
+    void SetSourceKind(int i) {
+        if (i == 1) {
+            const std::shared_ptr<bool> alive = alive_;
+            auto files = PickFiles(window_->Hwnd(), true, SubtitleFilters(), model_->sourceFolder);
+            if (!*alive) return;
+            if (files.empty()) {
+                source_->SetSelected(model_->fromFiles ? 1 : 0);
+                return;
+            }
+            model_->fromFiles = true;
+            model_->subs = files;
+        } else {
+            model_->fromFiles = false;
+            model_->LoadSubs();
+        }
+        model_->AutoMatch();
+        Rebuild();
+    }
+
     void ChooseSource() {
+        const std::shared_ptr<bool> alive = alive_;
         if (model_->fromFiles) {
             auto files = PickFiles(window_->Hwnd(), true, SubtitleFilters(), model_->sourceFolder);
-            if (files.empty()) return;
+            if (!*alive || files.empty()) return;
             model_->subs = files;
             model_->sourceFolder = library::ParentFolder(files[0]);
         } else {
             const std::wstring folder = PickFolder(window_->Hwnd(), model_->sourceFolder);
-            if (folder.empty()) return;
+            if (!*alive || folder.empty()) return;
             model_->sourceFolder = folder;
             model_->LoadSubs();
         }
@@ -445,8 +453,9 @@ private:
     }
 
     void ChooseVideoFolder() {
+        const std::shared_ptr<bool> alive = alive_;
         const std::wstring folder = PickFolder(window_->Hwnd(), model_->videoFolder);
-        if (folder.empty()) return;
+        if (!*alive || folder.empty()) return;
         model_->videoFolder = folder;
         model_->videos = ListFiles(folder, false, false);
         if (model_->sourceFolder.empty()) {
@@ -577,6 +586,7 @@ private:
     ScrollView* scroll_ = nullptr;
     Label* status_ = nullptr;
     DButton* apply_ = nullptr;
+    std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
 };
 
 // --- online search (OpenSubtitles) ------------------------------------------------------------
