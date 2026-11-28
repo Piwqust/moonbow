@@ -333,8 +333,9 @@ void AddTrackLists(Widget* page, const wchar_t* type) {
     AddTracksSection(page, type);
 }
 
+// Read from paint: it must not re-observe the device list (mpv answers at once, a repaint loop);
+// the output page refreshes it once when it opens (SettingsPanel.cpp).
 std::vector<ChoiceRow> OutputDeviceRows() {
-    Live().RefreshDevices();
     return DeviceRows();
 }
 
