@@ -401,6 +401,33 @@ int wmain(int argc, wchar_t** argv) {
     engine.Remove(hash);
     Check(!engine.Find(hash), "a torrent can be removed");
 
+    // C05: a list that can't be read is never overwritten; a damaged one is copied first.
+    engine.Shutdown();
+    const fs::path list = root / "engine" / "list.json";
+    const auto contents = [&list] {
+        std::ifstream in(list, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    };
+    WriteFile(list, std::vector<char>{'{', '"'});
+    engine.Start(options);
+    bool copied = false;
+    for (const auto& f : fs::directory_iterator(root / "engine"))
+        copied = copied || f.path().filename().wstring().starts_with(L"list.corrupt-");
+    Check(engine.Entries().empty() && copied, "a damaged list is kept as a copy");
+    engine.Shutdown();
+    const std::string saved = R"({"torrents":[]})";
+    WriteFile(list, std::vector<char>(saved.begin(), saved.end()));
+    HANDLE locked = CreateFileW(list.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+    engine.Start(options);
+    CloseHandle(locked);
+    std::string added;
+    Check(engine.Add(std::wstring(seeder.magnet.begin(), seeder.magnet.end()), &added, &error) && contents() == saved,
+          "a list that was locked is not overwritten");
+    engine.Shutdown();
+    engine.Start(options);
+    engine.Reload();
+    Check(engine.Entries().empty(), "and is read again next time");
+
     // A magnet link still waiting for peers, then its .torrent file: the file's metadata is used.
     seeder.session->resume();
     const std::wstring magnet(seeder.magnet.begin(), seeder.magnet.end());

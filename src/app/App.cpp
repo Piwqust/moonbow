@@ -33,6 +33,7 @@
 #include "core/SettingsSchema.h"
 #include "gfx/Gpu.h"
 #include "net/Http.h"
+#include "net/Online.h"
 #include "setup/Installer.h"
 #include "torrent/TorrentSource.h"
 #include "ui/Controls.h"
@@ -407,6 +408,8 @@ void App::FlushStores() {
         bookmarks_.Load();
         favorites_.Load();
         Live().ReloadFileSettings();
+        torrents::Reload();
+        net::online::Reload();
         libraryChanged.Emit();
     }
     SaveWindowPlacement();

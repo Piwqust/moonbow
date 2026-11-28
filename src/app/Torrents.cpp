@@ -207,6 +207,8 @@ void ApplySettings() {
     if (Engine::Get().SetProxy(Proxy())) Say(kBadProxy, 8000);
 }
 
+void Reload() { Engine::Get().Reload(); }
+
 void Shutdown() { Engine::Get().Shutdown(); }
 
 void OnEngineChanged() { TheApp().libraryChanged.Emit(); }

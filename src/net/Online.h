@@ -116,6 +116,9 @@ VideoGuess Guess(const std::wstring& path);
 // Fires when lyrics, records or images change (views repaint).
 app::Signal<>& Changed();
 
+// Another Moonbow owned the data folder until now: reads the records it saved.
+void Reload();
+
 // --- privacy -----------------------------------------------------------------------------------
 // Deletes the online caches, the metadata records and the downloaded images (Clear history,
 // "Clear online data"). Subtitle files the user downloaded stay.

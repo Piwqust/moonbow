@@ -9,6 +9,7 @@ namespace app::torrents {
 // Once, after the main window exists: loads the list. Nothing goes online until something plays.
 void Start();
 void ApplySettings();  // network.torrentMemory, network.torrentUpload
+void Reload();         // another Moonbow owned the data folder until now: its list
 // At exit, off the UI thread, after mpv is gone.
 void Shutdown();
 // kTorrentMessage: the list or a torrent's metadata changed on an engine thread.

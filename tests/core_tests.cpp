@@ -5127,6 +5127,24 @@ void TestGradeSettings() {
 
 // --- torrent streaming (the parts without libtorrent) ----------------------------------------
 
+// C05: settings.json with "values" of the wrong type is kept as a copy before anything overwrites it.
+void TestConfigWrongShape() {
+    const std::wstring dir = FreshDataDir(L"config-shape");
+    const std::wstring path = dir + L"\\settings.json";
+    for (const char* text : {R"({"version": 2, "values": "x"})", R"({"general.theme": "light"})"}) {
+        WriteFile(path, text);
+        Config config;
+        CHECK(!config.LoadFrom(path));
+        CHECK(CountFiles(dir, L"settings.corrupt-*.json") >= 1);
+    }
+    CHECK(CountFiles(dir, L"settings.corrupt-*.json") == 2);
+    TakeCorruptFileNotices();
+    WriteFile(path, "{}");
+    Config config;
+    CHECK(config.LoadFrom(path));
+    CHECK(CountFiles(dir, L"settings.corrupt-*.json") == 2);
+}
+
 // B05: a proxy that can't be used keeps torrents offline instead of connecting directly.
 void TestTorrentProxy() {
     using torrent::ParseProxy;
@@ -5339,6 +5357,7 @@ const TestCase kTests[] = {
     {"torrent_files", TestTorrentFiles},
     {"torrent_window", TestTorrentWindow},
     {"torrent_proxy", TestTorrentProxy},
+    {"config_wrong_shape", TestConfigWrongShape},
 };
 
 }  // namespace

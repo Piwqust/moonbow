@@ -65,6 +65,8 @@ public:
 
     // Once, before anything else: loads the list. Nothing goes online yet.
     void Start(Options options);
+    // Another Moonbow owned the data folder until now: reads the list it saved.
+    void Reload();
     // Called from engine threads when the list or a torrent's metadata changes.
     void SetOnChange(std::function<void()> onChange);
     void SetLimits(int64_t memoryBytes, int uploadLimit);

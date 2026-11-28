@@ -2,6 +2,7 @@
 
 #include "core/Json.h"
 #include "core/Log.h"
+#include "core/Paths.h"
 #include "torrent/TorrentDisk.h"
 
 #include <libtorrent/add_torrent_params.hpp>
@@ -145,6 +146,7 @@ struct Engine::Impl {
     bool stopping = false;
     bool changed = false;  // onChange is due (called without the lock)
     bool retire = false;   // the session goes as soon as nothing is in it
+    bool readOnly = false;  // list.json exists but could not be read: never overwrite it
 
     std::wstring ListPath() const { return options.dir + L"\\list.json"; }
     std::wstring TorrentPath(const std::string& hash) const {
@@ -160,13 +162,20 @@ struct Engine::Impl {
     // --- the saved list (mutex held) ------------------------------------------------------
 
     void Load() {
+        readOnly = false;
         std::string text;
-        if (!json::ReadFileUtf8(ListPath(), &text)) return;
+        if (!json::ReadFileUtf8(ListPath(), &text)) {
+            const DWORD err = GetLastError();
+            if (err == ERROR_FILE_NOT_FOUND || err == ERROR_PATH_NOT_FOUND) return;
+            Log("torrent: list.json can't be opened (" + std::to_string(err) + "), not saved this session");
+            readOnly = true;  // locked by a backup or sync tool: saving now would drop the list in it
+            return;
+        }
         const auto doc = json::Parse(text);
-        const json::Value* list = doc ? doc->Find("torrents") : nullptr;
-        if (!list) {
-            Log("torrent: list.json can't be read");
-            CopyFileW(ListPath().c_str(), (ListPath() + L".corrupt").c_str(), FALSE);
+        const json::Value* list = doc && doc->IsObject() ? doc->Find("torrents") : nullptr;
+        if (!list || !list->IsArray()) {
+            Log("torrent: list.json is damaged, a copy is kept");
+            BackupCorruptFile(ListPath());  // the next save would overwrite it
             return;
         }
         for (const json::Value& v : list->AsArray()) {
@@ -185,6 +194,7 @@ struct Engine::Impl {
     }
 
     void Save() const {
+        if (readOnly) return;
         json::Value list = json::Value::MakeArray();
         for (const Entry& e : entries) {
             json::Value v = json::Value::MakeObject();
@@ -667,6 +677,25 @@ void Engine::Start(Options options) {
     impl_->entries.clear();
     impl_->stopping = false;
     impl_->Load();
+}
+
+void Engine::Reload() {
+    std::function<void()> notify;
+    {
+        std::lock_guard lock(impl_->mutex);
+        std::vector<Entry> mine = std::move(impl_->entries);
+        impl_->entries.clear();
+        impl_->Load();
+        if (impl_->readOnly) {
+            impl_->entries = std::move(mine);
+        } else {
+            // What plays or is waited for here stays in the list.
+            for (Entry& e : mine)
+                if (impl_->active.count(e.hash) && !impl_->FindEntry(e.hash)) impl_->entries.push_back(std::move(e));
+        }
+        notify = impl_->onChange;
+    }
+    if (notify) notify();
 }
 
 void Engine::SetOnChange(std::function<void()> onChange) {

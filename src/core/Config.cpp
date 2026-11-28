@@ -109,7 +109,8 @@ bool Config::LoadFrom(const std::wstring& path) {
         BackupCorruptFile(path);
         return false;
     }
-    bool ok = ApplyDocument(*doc);
+    const bool ok = ApplyDocument(*doc);
+    if (!ok) BackupCorruptFile(path);  // "values" of the wrong shape: the next save would overwrite it
     dirty_ = false;
     return ok;
 }
