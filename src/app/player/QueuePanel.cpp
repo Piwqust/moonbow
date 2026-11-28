@@ -20,6 +20,7 @@
 #include <shobjidl.h>
 
 #include <algorithm>
+#include <atomic>
 #include <deque>
 #include <mutex>
 #include <numeric>
@@ -775,30 +776,80 @@ std::wstring QueueSummary() {
     return s;
 }
 
-void SortQueue(int mode) {
+// The items in `order`; the playing one stays the current one.
+void Reorder(const std::vector<size_t>& order) {
     PlayQueue& q = TheApp().queue();
-    std::vector<QueueItem> items = q.Items();
+    std::vector<QueueItem> sorted;
+    int cur = -1;
+    for (size_t i : order) {
+        if (static_cast<int>(i) == q.Current()) cur = static_cast<int>(sorted.size());
+        sorted.push_back(q.Items()[i]);
+    }
+    q.Set(std::move(sorted), cur, q.Name());
+    q.reordered.Emit();
+}
+
+// What a sort by date or size reads of the files, on a thread of its own: a network share that is
+// offline can take seconds for each one.
+struct FileSort {
+    std::vector<std::wstring> paths;
+    std::vector<uint64_t> values;  // 0: a URL or a missing file
+    std::atomic<bool> done{false};
+};
+uint64_t g_sort = 0;  // the latest sort asked for: an older one still reading is dropped
+
+// Sorts once the files are read, if the queue still holds the same items in the same order.
+void ApplyWhenRead(std::shared_ptr<FileSort> job, int mode, uint64_t sort) {
+    MainWindow* w = TheApp().main();
+    if (!w) return;
+    w->StartWorkTimer(50, [job, mode, sort] {
+        if (sort != g_sort) return;
+        if (!job->done) {
+            ApplyWhenRead(job, mode, sort);
+            return;
+        }
+        const auto& items = TheApp().queue().Items();
+        if (!std::equal(items.begin(), items.end(), job->paths.begin(), job->paths.end(),
+                        [](const QueueItem& i, const std::wstring& path) { return i.path == path; }))
+            return;
+        // 3: newest first, 4: oldest first, 5: largest first. URLs and missing files go last.
+        const std::vector<uint64_t>& v = job->values;
+        std::vector<size_t> order(v.size());
+        std::iota(order.begin(), order.end(), size_t{0});
+        std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) {
+            if ((v[a] == 0) != (v[b] == 0)) return v[b] == 0;
+            return mode == 4 ? v[a] < v[b] : v[a] > v[b];
+        });
+        Reorder(order);
+    });
+}
+
+void SortQueue(int mode) {
+    const std::vector<QueueItem>& items = TheApp().queue().Items();
     if (items.size() < 2) return;
-    const std::wstring current = q.CurrentItem() ? q.CurrentItem()->path : L"";
+    const uint64_t sort = ++g_sort;
+    if (mode >= 3) {
+        auto job = std::make_shared<FileSort>();
+        for (const QueueItem& item : items) job->paths.push_back(item.path);
+        std::thread([job, mode] {
+            job->values.resize(job->paths.size());
+            for (size_t i = 0; i < job->paths.size(); ++i) {
+                WIN32_FILE_ATTRIBUTE_DATA d;
+                if (!GetFileAttributesExW(job->paths[i].c_str(), GetFileExInfoStandard, &d)) continue;
+                const FILETIME t = d.ftLastWriteTime;
+                job->values[i] = mode == 5 ? (static_cast<uint64_t>(d.nFileSizeHigh) << 32) | d.nFileSizeLow
+                                           : (static_cast<uint64_t>(t.dwHighDateTime) << 32) | t.dwLowDateTime;
+            }
+            job->done = true;
+        }).detach();
+        ApplyWhenRead(job, mode, sort);
+        return;
+    }
     std::vector<size_t> order(items.size());
     std::iota(order.begin(), order.end(), size_t{0});
     auto name = [&](size_t i) { return items[i].title.empty() ? FileNameOf(items[i].path) : items[i].title; };
     if (mode == 2) {
         std::reverse(order.begin(), order.end());
-    } else if (mode >= 3) {
-        // 3: newest first, 4: oldest first, 5: largest first. URLs and missing files go last.
-        std::vector<uint64_t> v(items.size());
-        for (size_t i = 0; i < items.size(); ++i) {
-            WIN32_FILE_ATTRIBUTE_DATA d;
-            if (!GetFileAttributesExW(items[i].path.c_str(), GetFileExInfoStandard, &d)) continue;
-            const FILETIME t = d.ftLastWriteTime;
-            v[i] = mode == 5 ? (static_cast<uint64_t>(d.nFileSizeHigh) << 32) | d.nFileSizeLow
-                             : (static_cast<uint64_t>(t.dwHighDateTime) << 32) | t.dwLowDateTime;
-        }
-        std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) {
-            if ((v[a] == 0) != (v[b] == 0)) return v[b] == 0;
-            return mode == 4 ? v[a] < v[b] : v[a] > v[b];
-        });
     } else {
         std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) {
             const int c = CompareStringEx(LOCALE_NAME_USER_DEFAULT, SORT_DIGITSASNUMBERS | NORM_IGNORECASE,
@@ -806,14 +857,7 @@ void SortQueue(int mode) {
             return mode == 0 ? c == CSTR_LESS_THAN : c == CSTR_GREATER_THAN;
         });
     }
-    std::vector<QueueItem> sorted;
-    int cur = -1;
-    for (size_t i : order) {
-        if (items[i].path == current && cur < 0) cur = static_cast<int>(sorted.size());
-        sorted.push_back(items[i]);
-    }
-    q.Set(std::move(sorted), cur, q.Name());
-    q.reordered.Emit();
+    Reorder(order);
 }
 
 void AddFilesToQueue();
