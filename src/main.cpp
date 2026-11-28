@@ -18,11 +18,26 @@
 #include <objbase.h>
 #include <ole2.h>
 #include <shellapi.h>
+#include <delayimp.h>
 
 #include <cstdio>
 #include <functional>
 #include <string>
 #include <vector>
+
+namespace {
+
+// Every delay-loaded DLL (build.bat) is Windows' own: from System32, never from the exe's folder. A
+// hook rather than SetDefaultDllDirectories here, so the player's own loads (VapourSynth, found on
+// PATH) stay as they were; the setup modes restrict everything (setup/SetupMain.cpp).
+FARPROC WINAPI SystemDelayLoad(unsigned event, PDelayLoadInfo info) {
+    if (event != dliNotePreLoadLibrary) return nullptr;
+    return reinterpret_cast<FARPROC>(LoadLibraryExA(info->szDll, nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32));
+}
+
+}  // namespace
+
+extern "C" const PfnDliHook __pfnDliNotifyHook2 = SystemDelayLoad;
 
 namespace {
 

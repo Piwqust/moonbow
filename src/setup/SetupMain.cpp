@@ -161,6 +161,9 @@ bool RunSetupMode(const std::vector<std::wstring>& args, int* exitCode) {
     Package package;
     const bool isSetup = first != L"--make-setup" && OpenPackage(SelfPath(), &package);
     if (!isSetup && first != L"--uninstall" && first != L"--switch-version" && first != L"--make-setup") return false;
+    // A setup runs from Downloads or %TEMP%, where anyone may have left a DLL: from here on every
+    // load, ours and Windows' own, looks in System32 only.
+    SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
     if (first == L"--make-setup") return *exitCode = RunMakeSetup(args), true;
     DeleteOldTempCopies();
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);  // the Start menu shortcut
