@@ -59,6 +59,9 @@ include before and after numbers in the pull request.
 - Widgets, the player and the library services are used from the UI thread only. Disk scans, thumbnails and
   network work go to worker threads and post their results back.
 - Never paint opaque pixels over the video area: the interface is a DirectComposition layer above mpv's window.
+- Painting and UI Automation reads change no state and never invalidate (a repaint asked for from paint comes back
+  at every vsync, a refresh from a getter can loop): what moves by itself asks for its next frame from a timer or an
+  `AnimFloat`. `tools\dev\idle-frames.ps1` fails when an idle screen draws.
 - No hard-coded colours: read the theme palette at paint time, so theme and skin changes apply live.
 - Interface strings are written in English and wrapped in `Tr(L"...")`; add the Russian translation to the matching
   file in `src/app/strings/`.
