@@ -1,12 +1,28 @@
 #include "Util.h"
 
 #include "library/MediaLibrary.h"
+#include "library/MediaTypes.h"
 
 #include <shlwapi.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cwchar>
+
+namespace {
+
+std::atomic<bool> g_listHidden{false};  // SetListHiddenFiles
+
+bool LeftOut(DWORD attributes) {
+    return !g_listHidden && (attributes & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM));
+}
+
+}  // namespace
+
+void SetListHiddenFiles(bool show) {
+    g_listHidden = show;
+}
 
 std::wstring Utf8ToWide(std::string_view s) {
     if (s.empty()) return {};
@@ -41,17 +57,6 @@ std::wstring FileNameOf(const std::wstring& path) {
     return slash == std::wstring::npos ? path : path.substr(slash + 1);
 }
 
-bool IsMediaFile(const std::wstring& path) {
-    static const wchar_t* kExts[] = {
-        L".mkv", L".mp4", L".m4v", L".avi", L".mov", L".webm", L".wmv", L".flv", L".ts",  L".m2ts",
-        L".mts", L".mpg", L".mpeg", L".vob", L".ogv", L".3gp", L".rmvb", L".hevc", L".av1",
-        L".mp3", L".flac", L".m4a", L".aac", L".ogg", L".opus", L".wav", L".wma", L".ac3", L".dts"};
-    const wchar_t* ext = PathFindExtensionW(path.c_str());
-    for (const wchar_t* e : kExts)
-        if (_wcsicmp(ext, e) == 0) return true;
-    return false;
-}
-
 std::vector<std::wstring> ListSiblingMedia(const std::wstring& path, std::string_view order) {
     std::vector<std::wstring> files;
     size_t slash = path.find_last_of(L"\\/");
@@ -67,7 +72,8 @@ std::vector<std::wstring> ListSiblingMedia(const std::wstring& path, std::string
     do {
         if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
         std::wstring full = dir + fd.cFileName;
-        if (IsMediaFile(full))
+        if (LeftOut(fd.dwFileAttributes) && _wcsicmp(full.c_str(), path.c_str()) != 0) continue;
+        if (library::IsMediaPath(full))
             found.push_back({std::move(full), ticks(fd.ftLastWriteTime), ticks(fd.ftCreationTime),
                              (static_cast<uint64_t>(fd.nFileSizeHigh) << 32) | fd.nFileSizeLow});
     } while (FindNextFileW(h, &fd));
@@ -77,6 +83,49 @@ std::vector<std::wstring> ListSiblingMedia(const std::wstring& path, std::string
     files.reserve(found.size());
     for (auto& f : found) files.push_back(std::move(f.path));
     return files;
+}
+
+namespace {
+
+constexpr size_t kMaxWalkFiles = 5000;
+constexpr int kMaxWalkFolders = 10000;
+
+void WalkMedia(const std::wstring& dir, bool recursive, std::string_view order, int& visited,
+               std::vector<std::wstring>& out) {
+    std::wstring probe = dir;
+    if (!probe.empty() && probe.back() != L'\\') probe += L'\\';
+    for (std::wstring& f : ListSiblingMedia(probe + L"x", order)) out.push_back(std::move(f));  // lists the folder of a path
+    if (!recursive) return;
+    std::vector<std::wstring> subdirs;
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileExW((probe + L"*").c_str(), FindExInfoBasic, &fd, FindExSearchLimitToDirectories, nullptr,
+                                FIND_FIRST_EX_LARGE_FETCH);
+    if (h != INVALID_HANDLE_VALUE) {
+        do {
+            if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || LeftOut(fd.dwFileAttributes)) continue;
+            // Cloud folders (OneDrive) are reparse points too, but not links: they are walked.
+            if ((fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) && IsReparseTagNameSurrogate(fd.dwReserved0)) continue;
+            if (wcscmp(fd.cFileName, L".") == 0 || wcscmp(fd.cFileName, L"..") == 0) continue;
+            subdirs.push_back(probe + fd.cFileName);
+        } while (FindNextFileW(h, &fd));
+        FindClose(h);
+    }
+    std::sort(subdirs.begin(), subdirs.end(),
+              [](const std::wstring& a, const std::wstring& b) { return StrCmpLogicalW(a.c_str(), b.c_str()) < 0; });
+    for (const auto& sub : subdirs) {
+        if (out.size() > kMaxWalkFiles || visited >= kMaxWalkFolders) break;
+        ++visited;
+        WalkMedia(sub, true, order, visited, out);
+    }
+}
+
+}  // namespace
+
+std::vector<std::wstring> MediaInFolder(const std::wstring& dir, bool recursive, std::string_view order) {
+    std::vector<std::wstring> out;
+    int visited = 0;
+    WalkMedia(dir, recursive, order, visited, out);
+    return out;
 }
 
 std::wstring KnownFolderPath(REFKNOWNFOLDERID id, const wchar_t* sub) {

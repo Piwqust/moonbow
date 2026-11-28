@@ -10,6 +10,7 @@
 #include "../src/core/ShellText.h"
 #include "../src/core/Skin.h"
 #include "../src/core/UserChoice.h"
+#include "../src/Util.h"
 #include "../src/app/player/Lyrics.h"
 #include "../src/library/Bookmarks.h"
 #include "../src/library/FileSettings.h"
@@ -2847,6 +2848,39 @@ void TestFolderOrder() {
     CHECK(order("bogus") == L"1;2;10;");
 }
 
+// B03, B10: "Open folder" and "next file" take every media extension the library takes, leave
+// hidden files out unless Settings show them, and don't follow junctions.
+void TestSiblingMedia() {
+    const std::wstring dir = MakeDir(L"siblings");
+    for (const wchar_t* name : {L"\\a.m4b", L"\\b.wv", L"\\c.txt", L"\\h.mka", L"\\sub\\d.ape", L"\\shy\\e.aiff"})
+        WriteFile(dir + name, "x");
+    SetFileAttributesW((dir + L"\\h.mka").c_str(), FILE_ATTRIBUTE_HIDDEN);
+    SetFileAttributesW((dir + L"\\shy").c_str(), FILE_ATTRIBUTE_HIDDEN);
+    // A junction back up to the folder: following it would find every file again and again.
+    std::wstring cmd = L"cmd /d /c mklink /J \"" + dir + L"\\loop\" \"" + dir + L"\" >nul";
+    STARTUPINFOW si{sizeof(si)};
+    PROCESS_INFORMATION pi{};
+    CHECK(CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi));
+    WaitForSingleObject(pi.hProcess, 10000);
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    CHECK(FileExists(dir + L"\\loop\\a.m4b"));
+
+    auto names = [&dir](const std::vector<std::wstring>& files) {
+        std::wstring out;
+        for (const std::wstring& f : files) out += f.substr(dir.size() + 1) + L";";
+        return out;
+    };
+    CHECK(names(ListSiblingMedia(dir + L"\\a.m4b")) == L"a.m4b;b.wv;");
+    CHECK(names(ListSiblingMedia(dir + L"\\h.mka")) == L"a.m4b;b.wv;h.mka;");  // the hidden file asked about
+    CHECK(names(MediaInFolder(dir, true, "name")) == L"a.m4b;b.wv;sub\\d.ape;");
+    CHECK(names(MediaInFolder(dir, false, "name")) == L"a.m4b;b.wv;");
+    SetListHiddenFiles(true);
+    CHECK(names(MediaInFolder(dir, true, "name")) == L"a.m4b;b.wv;h.mka;shy\\e.aiff;sub\\d.ape;");
+    SetListHiddenFiles(false);
+    RemoveDirectoryW((dir + L"\\loop").c_str());  // the junction only, before the temp tree goes
+}
+
 void TestLyricsFill() {
     const app::Lyrics l = app::ParseLyrics(L"[00:10.00]0123456789\n[00:11.00]next line\n[01:00.00]last");
     CHECK(l.SungFraction(0, 9) == 0);
@@ -5072,6 +5106,7 @@ const TestCase kTests[] = {
     {"lyrics_embedded", TestEmbeddedLyrics},
     {"thumbnails", TestThumbnails},
     {"folder_order", TestFolderOrder},
+    {"sibling_media", TestSiblingMedia},
     {"lyrics_fill", TestLyricsFill},
     {"lyrics_words", TestLyricsWords},
     {"lyrics_lrc", TestLyricsLrc},

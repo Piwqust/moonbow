@@ -544,6 +544,10 @@ bool MainWindow::HandleMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT* result) 
             if (!TheApp().Quitting()) torrents::OnEngineChanged();
             *result = 0;
             return true;
+        case kWorkerMessage:
+            TheApp().OnWorkerDone();
+            *result = 0;
+            return true;
         case WM_APP_CLOSED:
             Trace("close: destroying the window");
             Destroy();

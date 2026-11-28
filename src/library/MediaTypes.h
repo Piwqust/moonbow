@@ -11,8 +11,7 @@ namespace library {
 
 enum class MediaKind : uint8_t { Other, Video, Audio };
 
-// By extension. The lists extend IsMediaFile() in src/Util.cpp (same video/audio set plus
-// less common containers such as .mka, .ape, .wv, .divx, .mxf).
+// By extension: the one list of what Moonbow takes for media (Util.cpp's folder listings too).
 MediaKind KindOf(std::wstring_view path);
 bool IsMediaPath(std::wstring_view path);  // Video or Audio
 bool IsSubtitlePath(std::wstring_view path);
