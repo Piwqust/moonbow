@@ -1464,51 +1464,72 @@ private:
         return -1;
     }
 
-    // The cover, blurred and scaled to fill the view, then darkened toward the edges.
+    // The cover, blurred and scaled to fill the view, then darkened toward the edges. Rendered into
+    // a bitmap once per cover, size and place: drawing the blur effect (cached or not) cost over a
+    // millisecond of every frame that lyrics or a visualizer repainted over it.
     void PaintBackdrop(Painter& p, ID2D1Bitmap* bmp, const Rect& cover) {
         ID2D1DeviceContext5* ctx = p.Ctx();
-        if (bmp != blurFor_ || gfx::Gpu::Get().Generation() != generation_) {
-            blur_.Reset();
-            blurFor_ = bmp;
-            generation_ = gfx::Gpu::Get().Generation();
-            if (SUCCEEDED(ctx->CreateEffect(kGaussianBlur, &blur_))) {
-                blur_->SetInput(0, bmp);
-                blur_->SetValue(D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION, 18.0f);
-                blur_->SetValue(D2D1_GAUSSIANBLUR_PROP_BORDER_MODE, D2D1_BORDER_MODE_HARD);
-                blur_->SetValue(D2D1_GAUSSIANBLUR_PROP_OPTIMIZATION, D2D1_GAUSSIANBLUR_OPTIMIZATION_SPEED);
-            }
+        const float scale = GetHost() ? GetHost()->Scale() : 1.0f;
+        const BackdropKey want{bmp, gfx::Gpu::Get().Generation(), rect, cover, scale, P().videoBg.Rgb()};
+        if (!(want == drawn_)) {
+            drawn_ = want;
+            backdropFor_ = bmp;  // kept, so no other picture can come at its address
+            RenderBackdrop(ctx, cover, scale);
         }
+        if (backdrop_)
+            ctx->DrawBitmap(backdrop_.Get(), backdropArea_.D2D(), p.Opacity(), D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+    }
+
+    // Half the window's pixels: it is all soft, and takes a quarter of the memory.
+    void RenderBackdrop(ID2D1DeviceContext5* ctx, const Rect& cover, float scale) {
+        backdrop_.Reset();
+        const float half = scale / 2;
+        // From and to whole window pixels around the view: a half-covered edge pixel showed as a line.
+        const float x = std::floor(rect.x * scale) / scale, y = std::floor(rect.y * scale) / scale;
+        const D2D1_SIZE_U px = D2D1::SizeU(static_cast<UINT32>(std::ceil((rect.Right() - x) * half) + 1),
+                                           static_cast<UINT32>(std::ceil((rect.Bottom() - y) * half) + 1));
+        const D2D1_SIZE_F size = D2D1::SizeF(static_cast<float>(px.width) / half, static_cast<float>(px.height) / half);
+        backdropArea_ = {x, y, size.width, size.height};
+        gfx::ComPtr<ID2D1BitmapRenderTarget> target;
+        gfx::ComPtr<ID2D1DeviceContext> dc;
+        gfx::ComPtr<ID2D1Effect> blur;
+        gfx::ComPtr<ID2D1SolidColorBrush> dim;
+        if (FAILED(ctx->CreateCompatibleRenderTarget(&size, &px, nullptr, D2D1_COMPATIBLE_RENDER_TARGET_OPTIONS_NONE,
+                                                     &target)) ||
+            FAILED(target.As(&dc)) || FAILED(dc->CreateEffect(kGaussianBlur, &blur)) ||
+            FAILED(dc->CreateSolidColorBrush(P().videoBg.WithAlpha(0.62f).D2D(), &dim)) || !EnsureBrushes(ctx))
+            return;
+        blur->SetInput(0, backdropFor_.Get());
+        // In this target's DIPs: 18 at the window's scale, in the cover's own pixels.
+        blur->SetValue(D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION, 18.0f * scale / half);
+        blur->SetValue(D2D1_GAUSSIANBLUR_PROP_BORDER_MODE, D2D1_BORDER_MODE_HARD);
+        blur->SetValue(D2D1_GAUSSIANBLUR_PROP_OPTIMIZATION, D2D1_GAUSSIANBLUR_OPTIMIZATION_SPEED);
         gfx::ComPtr<ID2D1Image> out;
-        if (blur_) blur_->GetOutput(&out);
-        // The size of what the effect draws, in DIPs of this context: an effect works in pixels,
-        // so at 125-200 % the output is 1/scale of the bitmap's 96-dpi GetSize().
+        blur->GetOutput(&out);
+        dc->BeginDraw();
+        dc->Clear(P().videoBg.D2D());
+        // The size of what the effect draws, in this target's DIPs: an effect works in pixels,
+        // so the output is not the bitmap's 96-dpi GetSize().
         D2D1_RECT_F b{};
-        if (out && FAILED(ctx->GetImageLocalBounds(out.Get(), &b))) b = {};
+        if (FAILED(dc->GetImageLocalBounds(out.Get(), &b))) b = {};
         const float bw = b.right - b.left, bh = b.bottom - b.top;
-        if (out && bw > 0 && bh > 0) {
+        const D2D1_MATRIX_3X2_F inView = D2D1::Matrix3x2F::Translation(-x, -y);
+        if (bw > 0 && bh > 0) {
             // Cover the view with the image, centered on the cover (slightly larger, like the design);
             // with lyrics the cover sits left of center, so the image must reach the far edge too.
             const float halfW = std::max(cover.Cx() - rect.x, rect.Right() - cover.Cx());
             const float halfH = std::max(cover.Cy() - rect.y, rect.Bottom() - cover.Cy());
             const float k = std::max(2 * halfW / bw, 2 * halfH / bh) * 1.15f;
             const float w = bw * k, h = bh * k;
-            D2D1_MATRIX_3X2_F old;
-            ctx->GetTransform(&old);
-            ctx->SetTransform(D2D1::Matrix3x2F::Translation(-b.left, -b.top) * D2D1::Matrix3x2F::Scale(k, k) *
-                              D2D1::Matrix3x2F::Translation(cover.Cx() - w / 2, cover.Cy() - h / 2) * old);
-            // DrawImage ignores the painter's opacity (the cover fading in): a layer carries it.
-            const float fade = p.Opacity();
-            if (fade < 1)
-                ctx->PushLayer(D2D1::LayerParameters1(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
-                                                      D2D1::IdentityMatrix(), fade),
-                               nullptr);
-            ctx->DrawImage(out.Get(), D2D1_INTERPOLATION_MODE_LINEAR);
-            if (fade < 1) ctx->PopLayer();
-            ctx->SetTransform(old);
+            dc->SetTransform(D2D1::Matrix3x2F::Translation(-b.left, -b.top) * D2D1::Matrix3x2F::Scale(k, k) *
+                             D2D1::Matrix3x2F::Translation(cover.Cx() - w / 2, cover.Cy() - h / 2) * inView);
+            dc->DrawImage(out.Get(), D2D1_INTERPOLATION_MODE_LINEAR);
         }
-        const Palette& c = P();
-        p.Fill(rect, c.videoBg.WithAlpha(0.62f));
-        Vignette(p, cover);
+        dc->SetTransform(inView);
+        // Darkened to the bitmap's own edges, which lie past the view's: no lighter line there.
+        dc->FillRectangle(backdropArea_.D2D(), dim.Get());
+        Vignette(dc.Get(), backdropArea_, cover, 1);
+        if (SUCCEEDED(dc->EndDraw())) target->GetBitmap(&backdrop_);
     }
 
     // The gradient brushes, made once per device and palette and moved with
@@ -1556,15 +1577,14 @@ private:
         ctx->FillRectangle(rect.D2D(), glow_.Get());
     }
 
-    void Vignette(Painter& p, const Rect& cover) {
-        ID2D1DeviceContext5* ctx = p.Ctx();
-        if (!EnsureBrushes(ctx)) return;
+    // After EnsureBrushes.
+    void Vignette(ID2D1RenderTarget* target, const Rect& area, const Rect& cover, float opacity) {
         const float rx = std::max(rect.w, rect.h) * 0.75f;
         vignette_->SetCenter({cover.Cx(), cover.Cy()});
         vignette_->SetRadiusX(rx);
         vignette_->SetRadiusY(rx);
-        vignette_->SetOpacity(p.Opacity());
-        ctx->FillRectangle(rect.D2D(), vignette_.Get());
+        vignette_->SetOpacity(opacity);
+        target->FillRectangle(area.D2D(), vignette_.Get());
     }
 
     // Monochrome stand-in art (app/StandInArt): translucent white on the always-dark stage, the
@@ -1620,15 +1640,28 @@ private:
     bool artWaited_ = false;   // the cover was being looked up at the last paint
     AnimFloat art_{1.0f};      // the stand-in art's fade-in after that lookup
     VizPaint viz_;  // the visualizer's drawing, shared with the meters window
-    gfx::ComPtr<ID2D1Effect> blur_;
+    // What the backdrop bitmap was rendered for (PaintBackdrop).
+    struct BackdropKey {
+        ID2D1Bitmap* cover = nullptr;
+        uint32_t generation = 0;
+        Rect view, at;
+        float scale = 0;
+        uint32_t background = 0;
+        bool operator==(const BackdropKey& o) const {
+            auto same = [](const Rect& a, const Rect& b) { return a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h; };
+            return cover == o.cover && generation == o.generation && same(view, o.view) && same(at, o.at) &&
+                   scale == o.scale && background == o.background;
+        }
+    };
+    BackdropKey drawn_;
+    Rect backdropArea_;  // where backdrop_ goes
+    gfx::ComPtr<ID2D1Bitmap> backdrop_, backdropFor_;
     gfx::ComPtr<ID2D1RadialGradientBrush> glow_, vignette_;
     gfx::ComPtr<ID2D1LinearGradientBrush> mask_;  // PushEdgeMask
     float maskH_ = -1;
     uint32_t maskGen_ = 0;
     uint32_t brushGen_ = 0;
     D2D1_COLOR_F brushBg_{};
-    ID2D1Bitmap* blurFor_ = nullptr;
-    uint32_t generation_ = 0;
 };
 
 }  // namespace
