@@ -27,6 +27,10 @@ struct Target {
 // Where Moonbow is installed (the uninstall entry's folder), else %LOCALAPPDATA%\Programs\Moonbow.
 std::wstring DefaultInstallDir();
 
+// Where a setup installs for a folder the person chose: that folder when it is new, empty or already
+// Moonbow's, else (a drive root or a folder with other files) a Moonbow folder inside it.
+std::wstring SafeInstallFolder(const std::wstring& chosen);
+
 // The version of <dir>\Moonbow.exe; empty when there is none.
 std::wstring InstalledVersion(const std::wstring& dir);
 // Versions in <dir>\versions, newest first.

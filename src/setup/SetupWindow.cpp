@@ -676,6 +676,8 @@ private:
         if (worker_.joinable()) worker_.join();
         if (dir_.empty()) dir_ = DefaultInstallDir();
         while (dir_.size() > 3 && (dir_.back() == L'\\' || dir_.back() == L'/')) dir_.pop_back();
+        // A typed folder that holds other things (a drive root too) gets a Moonbow folder inside.
+        if (req_.op == Op::Install) dir_ = SafeInstallFolder(dir_);
         working_ = true;
         finished_ = false;
         phase_ = 0;

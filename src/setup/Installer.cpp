@@ -99,12 +99,26 @@ void RemoveTree(const std::wstring& path) {
     fs::remove_all(path, ec);
 }
 
-// Moonbow's own files in the install folder, also from layouts without versions\ (the Inno beta).
-// A yt-dlp.exe the user put next to Moonbow.exe (Config.cpp FindYtDlp) is theirs: it never follows
-// version switches and an uninstall leaves it.
-bool IsMoonbowFile(const std::wstring& name) {
+// The names (lower case) Moonbow puts in its folder: what each kept version has there, and the files
+// of the Inno beta, which had no versions\. Never "every DLL": the folder may hold other programs'
+// files. A yt-dlp.exe the user put next to Moonbow.exe (Config.cpp FindYtDlp) is theirs: it never
+// follows version switches and an uninstall leaves it.
+std::vector<std::wstring> MoonbowNames(const std::wstring& dir) {
+    std::vector<std::wstring> names{L"moonbow.exe", L"libmpv-2.dll", L"moonbowthumbs.dll", L"readme-beta.txt"};
+    for (const std::wstring& v : StoredVersions(dir))
+        for (const std::wstring& name : FilesIn(VersionDir(dir, v))) names.push_back(Lower(name));
+    return names;
+}
+
+bool IsOurs(const std::vector<std::wstring>& names, const std::wstring& name) {
+    return std::find(names.begin(), names.end(), Lower(name)) != names.end();
+}
+
+// "<ours>.new" and "<ours>.<tick>.del", which Activate and MoveOver leave behind.
+bool IsLeftover(const std::vector<std::wstring>& names, const std::wstring& name) {
     const std::wstring lower = Lower(name);
-    return lower == L"moonbow.exe" || EndsWith(lower, L".dll") || (lower.rfind(L"readme", 0) == 0 && EndsWith(lower, L".txt"));
+    if (!EndsWith(lower, L".new") && !EndsWith(lower, L".del")) return false;
+    return std::any_of(names.begin(), names.end(), [&](const std::wstring& n) { return lower.rfind(n + L".", 0) == 0; });
 }
 
 // The Inno beta and older layouts had no versions\ folder: the current files are kept there first,
@@ -116,8 +130,9 @@ void KeepCurrent(const std::wstring& dir, const std::wstring& current) {
     std::error_code ec;
     fs::create_directories(tmp, ec);
     bool ok = !ec;
+    const std::vector<std::wstring> names = MoonbowNames(dir);
     for (const std::wstring& name : FilesIn(dir))
-        if (IsMoonbowFile(name)) ok = ok && LinkOrCopy(dir + L"\\" + name, tmp + L"\\" + name);
+        if (IsOurs(names, name)) ok = ok && LinkOrCopy(dir + L"\\" + name, tmp + L"\\" + name);
     if (ok && MoveFileW(tmp.c_str(), VersionDir(dir, current).c_str())) return;
     RemoveTree(tmp);
 }
@@ -219,6 +234,7 @@ std::vector<std::wstring> CurrentFiles(const std::wstring& dir, const std::wstri
 }
 
 void Prune(const std::wstring& dir, const std::wstring& current) {
+    const std::vector<std::wstring> names = MoonbowNames(dir);  // before old versions go
     size_t kept = 0;
     for (const std::wstring& v : StoredVersions(dir))
         if (v != current && ++kept > kKeptOldVersions) RemoveTree(VersionDir(dir, v));
@@ -228,7 +244,7 @@ void Prune(const std::wstring& dir, const std::wstring& current) {
         if (EndsWith(name, L".tmp") || EndsWith(name, L".old")) RemoveTree(e.path().wstring());
     }
     for (const std::wstring& name : FilesIn(dir))
-        if (EndsWith(name, L".new") || EndsWith(name, L".del")) DeleteFileW((dir + L"\\" + name).c_str());
+        if (IsLeftover(names, name)) DeleteFileW((dir + L"\\" + name).c_str());
 }
 
 std::wstring KnownFolder(REFKNOWNFOLDERID id) {
@@ -287,9 +303,17 @@ bool WriteUninstallEntry(const std::wstring& dir, const std::wstring& version) {
            SetDword(L"NoRepair", 1) && SetDword(L"EstimatedSize", static_cast<DWORD>(bytes / 1024));
 }
 
-// The Inno beta's entry and uninstaller: its uninstall would now delete our files.
+// The Inno beta's entry, and its uninstaller where it was installed into this folder: its uninstall
+// would now delete our files. Elsewhere unins000.exe is some other program's.
 void RemoveInno(const std::wstring& dir) {
+    wchar_t at[MAX_PATH * 2]{};
+    DWORD n = sizeof(at);
+    std::wstring innoDir;
+    if (RegGetValueW(HKEY_CURRENT_USER, kInnoKey, L"InstallLocation", RRF_RT_REG_SZ, nullptr, at, &n) == ERROR_SUCCESS)
+        innoDir = at;
+    while (!innoDir.empty() && (innoDir.back() == L'\\' || innoDir.back() == L'/')) innoDir.pop_back();
     RegDeleteTreeW(HKEY_CURRENT_USER, kInnoKey);
+    if (innoDir.empty() || Lower(innoDir) != Lower(dir)) return;
     for (const std::wstring& name : FilesIn(dir)) {
         const std::wstring lower = Lower(name);
         if (lower.rfind(L"unins", 0) == 0 && (EndsWith(lower, L".exe") || EndsWith(lower, L".dat")))
@@ -358,6 +382,14 @@ std::wstring DefaultInstallDir() {
     }
     const std::wstring programs = KnownFolder(FOLDERID_UserProgramFiles);
     return programs.empty() ? programs : programs + L"\\Moonbow";
+}
+
+std::wstring SafeInstallFolder(const std::wstring& chosen) {
+    if (chosen.empty() || IsFile(chosen + L"\\Moonbow.exe")) return chosen;
+    const bool root = chosen.size() <= 3 && chosen.size() >= 2 && chosen[1] == L':';
+    std::error_code ec;
+    if (!root && (!fs::exists(chosen, ec) || (fs::is_directory(chosen, ec) && fs::is_empty(chosen, ec)))) return chosen;
+    return chosen + (chosen.back() == L'\\' || chosen.back() == L'/' ? L"" : L"\\") + L"Moonbow";
 }
 
 std::wstring InstalledVersion(const std::wstring& dir) {
@@ -441,13 +473,9 @@ bool Uninstall(const Target& target, bool removeData, std::wstring* error) {
         RemoveInno(dir);
     }
     // Moonbow's files only: anything else the user put in the folder stays, and so does the folder then.
-    std::vector<std::wstring> ours;
-    for (const std::wstring& v : StoredVersions(dir))
-        for (const std::wstring& name : FilesIn(VersionDir(dir, v))) ours.push_back(name);
+    const std::vector<std::wstring> names = MoonbowNames(dir);
     for (const std::wstring& name : FilesIn(dir))
-        if (IsMoonbowFile(name) || std::find(ours.begin(), ours.end(), name) != ours.end() || EndsWith(name, L".new") ||
-            EndsWith(name, L".del"))
-            DeleteFileW((dir + L"\\" + name).c_str());
+        if (IsOurs(names, name) || IsLeftover(names, name)) DeleteFileW((dir + L"\\" + name).c_str());
     RemoveTree(dir + L"\\versions");
     RemoveDirectoryW(dir.c_str());
     if (removeData && !DataDir().empty()) RemoveTree(DataDir());
