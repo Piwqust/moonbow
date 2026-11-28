@@ -121,19 +121,19 @@ struct Pixels {
     void VLine(Painter& p, float xpx, float y, float h, Color c) const { p.Fill({xpx / s, y, 1 / s, h}, c); }
 };
 
-// One bitmap per card, refilled when the analysis changes; drawn pixel for pixel when its size is
-// the target's.
+// One bitmap per card, refilled when `serial` changes (a new analysis; its pixels may sit where the
+// old ones did) and made again for a new device; drawn pixel for pixel when its size is the target's.
 class ScopeBitmap {
 public:
-    void Draw(Painter& p, const scopes::Image& img, const Rect& dst, bool exact) {
+    void Draw(Painter& p, const scopes::Image& img, const Rect& dst, bool exact, uint64_t serial) {
         if (img.w <= 0 || img.h <= 0 || img.px.empty()) return;
         ID2D1DeviceContext5* ctx = p.Ctx();
-        if (ctx != ctx_ || w_ != img.w || h_ != img.h) {
+        const uint32_t gen = gfx::Gpu::Get().Generation();
+        if (gen != gen_ || w_ != img.w || h_ != img.h) {
             bmp_.Reset();
-            ctx_ = ctx;
+            gen_ = gen;
             w_ = img.w;
             h_ = img.h;
-            src_ = nullptr;
         }
         if (!bmp_) {
             const D2D1_BITMAP_PROPERTIES1 props = D2D1::BitmapProperties1(
@@ -141,10 +141,10 @@ public:
             if (FAILED(ctx->CreateBitmap(D2D1::SizeU(static_cast<UINT32>(img.w), static_cast<UINT32>(img.h)), img.px.data(),
                                          static_cast<UINT32>(img.w * 4), props, &bmp_)))
                 return;
-            src_ = img.px.data();
-        } else if (src_ != img.px.data()) {
+            serial_ = serial;
+        } else if (serial_ != serial) {
             bmp_->CopyFromMemory(nullptr, img.px.data(), static_cast<UINT32>(img.w * 4));
-            src_ = img.px.data();
+            serial_ = serial;
         }
         const D2D1_RECT_F r = D2D1::RectF(dst.x, dst.y, dst.Right(), dst.Bottom());
         ctx->DrawBitmap(bmp_.Get(), &r, p.Opacity(),
@@ -154,8 +154,8 @@ public:
 
 private:
     gfx::ComPtr<ID2D1Bitmap1> bmp_;
-    ID2D1DeviceContext5* ctx_ = nullptr;
-    const void* src_ = nullptr;
+    uint32_t gen_ = 0;
+    uint64_t serial_ = 0;
     int w_ = 0, h_ = 0;
 };
 
@@ -244,6 +244,7 @@ public:
             needs_ = n;
             feed_.Attach(this, needs_);
         }
+        serial_ = feed_.Frames();  // before the result: at worst the same pixels are copied twice
         const auto r = feed_.Latest();
         if (!r || !feed_.Live() || !Colorist::Get().HasPicture()) {
             PaintEmpty(p, body);
@@ -271,6 +272,7 @@ protected:
     static int Units() { return VideoFeed::Get().Opt().units; }
 
     VideoFeed& feed_ = VideoFeed::Get();
+    uint64_t serial_ = 0;  // which analysis PaintBody draws
     ScopeBitmap bitmap_;
     Pixels px_;
     VideoFeed::Needs needs_;
@@ -384,7 +386,7 @@ protected:
         const scopes::Image& img = parade_ ? res.parade : res.waveform;
         const Rect dst{px_.Dip(lp.left), px_.Dip(lp.top), px_.Dip(lp.w), px_.Dip(lp.h)};
         p.PushClip(lp.screen);
-        bitmap_.Draw(p, img, dst, img.w == static_cast<int>(lp.w) && img.h == static_cast<int>(lp.h));
+        bitmap_.Draw(p, img, dst, img.w == static_cast<int>(lp.w) && img.h == static_cast<int>(lp.h), serial_);
         p.PopClip();
         const bool ycc = feed_.Opt().paradeMode == scopes::WaveMode::ParadeYcc;
         // The parade's thirds, as the image has them (a third of its width each).
@@ -491,7 +493,7 @@ private:
             const float a = scopes::kSkinLineDeg * kPi / 180;
             ink.Line(c, {c.x + std::cos(a) * full, c.y - std::sin(a) * full}, Color{1, 0.78f, 0.6f, 0.45f}, 1);
         }
-        if (res) bitmap_.Draw(p, res->vector, sq, res->vector.w == static_cast<int>(px_.Px(side)));
+        if (res) bitmap_.Draw(p, res->vector, sq, res->vector.w == static_cast<int>(px_.Px(side)), serial_);
         // The colour bar targets: a box at the chosen level, a small mark at the other.
         const scopes::Coeffs k = scopes::CoeffsOf(o.matrix);
         const float other = o.targets >= 1 ? 0.75f : 1.0f;
@@ -566,7 +568,7 @@ private:
             if (i <= 9) px_.HLine(p, sq.x, sq.w, px_.Px(b.y), kMinor);
         }
         // The horseshoe in its colours, dim, and its outline with the purple line.
-        background_.Draw(p, scopes::CieBackground(sizePx), sq, true);
+        background_.Draw(p, scopes::CieBackground(sizePx), sq, true, 0);  // changes only with its size
         std::vector<Point> locus;
         for (const scopes::Xy& c : scopes::SpectralLocus()) locus.push_back(at(c));
         ink.Poly(locus, kEdge, 1, true);
@@ -601,7 +603,7 @@ private:
             // labels are not.
             p.Text(g.name, {tri[1].x - 44, tri[1].y + 2, 40, 14}, TextStyle::Micro, g.c, HAlign::Trailing);
         }
-        if (res) bitmap_.Draw(p, res->cie, sq, res->cie.w == sizePx);
+        if (res) bitmap_.Draw(p, res->cie, sq, res->cie.w == sizePx, serial_);
         const Point w = at(scopes::kD65);
         ink.Line({w.x - 4, w.y}, {w.x + 4, w.y}, Color{1, 1, 1, 0.9f}, 1);
         ink.Line({w.x, w.y - 4}, {w.x, w.y + 4}, Color{1, 1, 1, 0.9f}, 1);
