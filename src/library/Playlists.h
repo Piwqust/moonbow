@@ -71,10 +71,16 @@ private:
     uint32_t counter_ = 0;
 };
 
-// Extended M3U. Relative entries are resolved against the playlist's folder; URLs are kept.
+// Whether a line of a playlist file may be opened (`resolved` as ReadM3u resolves it): network
+// streams, torrents and local files; "\\server" paths only on the playlist's own server.
+bool PlaylistMayOpen(std::wstring_view resolved, std::wstring_view playlistFolder);
+
+// Extended M3U. Relative entries are resolved against the playlist's folder; entries that
+// PlaylistMayOpen refuses are left out and counted in `blocked`.
 // .m3u files without a BOM that are not valid UTF-8 are read in `codePage` (0: the system's
 // legacy ANSI code page, json::LegacyCodePage).
-bool ReadM3u(const std::wstring& path, std::vector<PlaylistItem>* items, unsigned codePage = 0);
+bool ReadM3u(const std::wstring& path, std::vector<PlaylistItem>* items, unsigned codePage = 0,
+             size_t* blocked = nullptr);
 // "#EXTM3U" + "#EXTINF:<seconds>,<title>" lines, UTF-8 without BOM, CRLF.
 std::string FormatM3u(const std::vector<PlaylistItem>& items);
 

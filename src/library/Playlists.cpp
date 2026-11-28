@@ -44,6 +44,24 @@ std::wstring Resolve(const std::wstring& base, std::wstring entry) {
     return joined;
 }
 
+bool StartsWithNoCase(std::wstring_view s, std::wstring_view prefix) {
+    return s.size() >= prefix.size() && _wcsnicmp(s.data(), prefix.data(), prefix.size()) == 0;
+}
+
+// The server of "\\server\share\..." or "\\?\UNC\server\..."; empty for a local path. Other "\\?\"
+// and "\\.\" forms (devices, GLOBALROOT) come out as a name no real server has.
+std::wstring_view UncServer(std::wstring_view p) {
+    if (StartsWithNoCase(p, L"\\\\?\\UNC\\"))
+        p.remove_prefix(8);
+    else if (StartsWithNoCase(p, L"\\\\?\\"))
+        return p.size() > 5 && p[5] == L':' ? std::wstring_view() : std::wstring_view(L"?");
+    else if (StartsWithNoCase(p, L"\\\\"))
+        p.remove_prefix(2);
+    else
+        return {};
+    return p.substr(0, p.find(L'\\'));
+}
+
 bool ValidUtf8(std::string_view s) {
     return MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, s.data(), static_cast<int>(s.size()), nullptr, 0) > 0 ||
            s.empty();
@@ -69,9 +87,24 @@ void Trim(std::wstring& s) {
 
 // --- M3U ----------------------------------------------------------------------------------------
 
-bool ReadM3u(const std::wstring& path, std::vector<PlaylistItem>* items, unsigned codePage) {
+bool PlaylistMayOpen(std::wstring_view resolved, std::wstring_view playlistFolder) {
+    if (const size_t scheme = resolved.find(L"://"); scheme != std::wstring_view::npos && scheme > 1) {
+        for (const std::wstring_view stream :
+             {L"http", L"https", L"ftp", L"ftps", L"rtsp", L"rtsps", L"rtmp", L"rtmps", L"rtmpe", L"rtmpt", L"rtp",
+              L"udp", L"tcp", L"srt", L"rist", L"mms", L"mmsh", L"mmst", L"torrent"})
+            if (scheme == stream.size() && StartsWithNoCase(resolved, stream)) return true;
+        return false;
+    }
+    const std::wstring_view server = UncServer(resolved);
+    if (server.empty()) return true;
+    const std::wstring_view own = UncServer(playlistFolder);
+    return server != L"?" && server != L"." && server.size() == own.size() && StartsWithNoCase(own, server);
+}
+
+bool ReadM3u(const std::wstring& path, std::vector<PlaylistItem>* items, unsigned codePage, size_t* blocked) {
     if (!items) return false;
     items->clear();
+    if (blocked) *blocked = 0;
     std::string raw;
     if (!json::ReadFileUtf8(path, &raw)) return false;  // strips a UTF-8 BOM
     std::wstring text = ValidUtf8(raw) ? json::ToWide(raw) : AnsiToWide(raw, codePage);
@@ -101,9 +134,13 @@ bool ReadM3u(const std::wstring& path, std::vector<PlaylistItem>* items, unsigne
         item.path = Resolve(base, line);
         item.title = std::move(pendingTitle);
         item.duration = pendingDuration;
-        items->push_back(std::move(item));
         pendingTitle.clear();
         pendingDuration = 0;
+        // Checked after Resolve: NormalizePath turns "av:\\..." back into "av://...".
+        if (PlaylistMayOpen(item.path, base))
+            items->push_back(std::move(item));
+        else if (blocked)
+            ++*blocked;
     }
     return true;
 }

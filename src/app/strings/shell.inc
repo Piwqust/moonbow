@@ -72,6 +72,7 @@
 {L"Now playing", L"Сейчас играет"},
 {L"File not found: {0}", L"Файл не найден: {0}"},
 {L"Couldn't read the playlist {0}", L"Не удалось прочитать плейлист {0}"},
+{L"Skipped lines a playlist may not open: {0}", L"Пропущено строк, которые нельзя открывать из плейлиста: {0}"},
 {L"Moonbow crashed last time.", L"Moonbow закрылся из-за сбоя."},
 {L"Show report", L"Показать отчёт"},
 {L"Damaged file replaced: {0}. A backup is in the data folder.",

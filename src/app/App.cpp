@@ -896,10 +896,15 @@ std::vector<std::wstring> ExistingOnly(const std::vector<std::wstring>& paths) {
 // The entries of an .m3u as queue items; false (with a toast) when it can't be read.
 bool ReadPlaylistItems(const std::wstring& path, std::vector<QueueItem>* out) {
     std::vector<library::PlaylistItem> entries;
-    if (!library::ReadM3u(path, &entries) || entries.empty()) {
+    size_t blocked = 0;
+    if (!library::ReadM3u(path, &entries, 0, &blocked) || (entries.empty() && !blocked)) {
         ShowToast(TheApp().main(), Fmt(Tr(L"Couldn't read the playlist {0}"), {FileNameOf(path)}), "info", 4000);
         return false;
     }
+    if (blocked)
+        ShowToast(TheApp().main(),
+                  Fmt(Tr(L"Skipped lines a playlist may not open: {0}"), {std::to_wstring(blocked)}), "info", 6000);
+    if (entries.empty()) return false;
     for (auto& e : entries) out->push_back({std::move(e.path), std::move(e.title), e.duration});
     return true;
 }
