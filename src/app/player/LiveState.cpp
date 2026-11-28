@@ -472,8 +472,10 @@ void LiveState::ApplyVideoFilters(bool force) {
     if (vfTimer_ && win) win->CancelTimer(vfTimer_);
     vfTimer_ = 0;
     if (chain.empty()) {
-        // Filters out first, then back to zero-copy and the upscaler.
-        Mpv().SetProperty("vf", srFilter_);
+        // Filters out first, then back to zero-copy and the upscaler. The upscaler's and AMD's
+        // frame-rate filter stay: this sets the whole chain, and dropping one it still thought was
+        // there lost it for good.
+        Mpv().SetProperty("vf", srFilter_ + (srFilter_.empty() || frcFilter_.empty() ? "" : ",") + frcFilter_);
         ApplyHwdec();
         ApplyUpscaler();
         return;
