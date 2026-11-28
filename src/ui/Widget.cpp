@@ -90,7 +90,9 @@ void Widget::InvalidateLayout() const {
 }
 
 void Widget::OnClick() {
-    if (onClick) onClick();
+    // A copy: the handler may destroy this widget (a toast's button that navigates closes the toast),
+    // and with it the std::function that is running.
+    if (auto handler = onClick) handler();
 }
 
 void Widget::DebugInfo(std::string&) const {}
