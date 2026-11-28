@@ -15,6 +15,7 @@ Read this before planning a review round.
 | E4 | 2026-10-19 | Karaoke fill jitters back and forth | Motion | Checked with still screenshots. A still frame can't show jitter. | Frame series (`fillcheck.ps1` pattern): a value must change monotonically |
 | E5 | 2026-10-19 | Lyrics are flat grey patches over a blue cover | Visual | No test file ever had lyrics *and* a colored cover; lyrics songs had no art. On black, opaque grey and translucent white look the same. The bug taxonomy asks "wrong", never "worse than Spotify". | `qa/visual-rules.md`, `check-colors.py`, cover+lyrics media, design pass |
 | E6 | 2026-10-19 | Right click did nothing on the music screen with lyrics | Interaction | Right click was tried on video only; the music screen with lyrics was a separate case nobody combined. | Interaction matrix: every input on every screen state |
+| E7 | 2026-11-28 (audit) | Albums with only `cover.jpg` showed Moonbow's stand-in record; without Icaros, embedded covers too, also in Explorer | Environment | The `thumbnails` test failed on the dev PC since the thumbnail DLL arrived and was filed as "known to fail", and `thumb-check.ps1` counted the stand-in as success. The dev PC's Icaros drew the covers the DLL could not. | The test no longer depends on registered handlers; `thumb-check.ps1 -Own -RequireCover` fails on a stand-in. A "known" failing test is a finding until someone has explained it. |
 
 ## Open, found by the new passes
 
