@@ -23,6 +23,19 @@ bool IsStreamUrl(std::wstring_view url);
 bool ParseStreamUrl(std::wstring_view url, std::string* hash, int* file);
 std::wstring StreamFileName(std::wstring_view url);  // the last part, empty when not a stream URL
 
+// --- the proxy ------------------------------------------------------------------------------
+
+enum class ProxyKind { None, Socks5, Invalid };
+struct Proxy {
+    ProxyKind kind = ProxyKind::None;
+    std::string host;
+    int port = 0;
+};
+// The "proxy for torrents" setting: "host:port" or "socks5://host:port", IPv6 as "[::1]:1080"; empty =
+// none. Anything else is Invalid: torrents then stay offline, since without the proxy peers, trackers and
+// the DHT would see the real IP address.
+Proxy ParseProxy(std::string_view setting);
+
 // --- the files of a torrent ----------------------------------------------------------------
 
 struct File {

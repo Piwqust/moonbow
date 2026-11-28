@@ -54,25 +54,22 @@ std::string KeyOf(const lt::info_hash_t& h) {
     return Hex(h.has_v1() ? h.v1 : lt::sha1_hash(h.v2.data()));
 }
 
-// "host:port" (or "socks5://host:port") as libtorrent's proxy settings; anything else turns it off.
+bool BrokenProxy(const std::string& setting) { return ParseProxy(setting).kind == ProxyKind::Invalid; }
+
+// The proxy setting as libtorrent's (an Invalid one never reaches a session: see Online and SetProxy).
 // Port forwarding on the router (UPnP, NAT-PMP) only for a normal client without one: through a
 // proxy nobody connects to us.
-void ApplyProxy(lt::settings_pack& s, std::string proxy, bool forward) {
-    s.set_bool(lt::settings_pack::enable_upnp, forward && proxy.empty());
-    s.set_bool(lt::settings_pack::enable_natpmp, forward && proxy.empty());
-    if (const size_t scheme = proxy.find("://"); scheme != std::string::npos) proxy.erase(0, scheme + 3);
-    while (!proxy.empty() && proxy.back() == '/') proxy.pop_back();
-    const size_t colon = proxy.rfind(':');
-    const int port = colon == std::string::npos ? 0 : std::atoi(proxy.c_str() + colon + 1);
-    if (colon == 0 || port <= 0 || port > 65535) {
+void ApplyProxy(lt::settings_pack& s, const std::string& setting, bool forward) {
+    const Proxy proxy = ParseProxy(setting);
+    s.set_bool(lt::settings_pack::enable_upnp, forward && proxy.kind == ProxyKind::None);
+    s.set_bool(lt::settings_pack::enable_natpmp, forward && proxy.kind == ProxyKind::None);
+    if (proxy.kind != ProxyKind::Socks5) {
         s.set_int(lt::settings_pack::proxy_type, lt::settings_pack::none);
         return;
     }
-    std::string host = proxy.substr(0, colon);
-    if (host.size() > 2 && host.front() == '[' && host.back() == ']') host = host.substr(1, host.size() - 2);
     s.set_int(lt::settings_pack::proxy_type, lt::settings_pack::socks5);
-    s.set_str(lt::settings_pack::proxy_hostname, host);
-    s.set_int(lt::settings_pack::proxy_port, port);
+    s.set_str(lt::settings_pack::proxy_hostname, proxy.host);
+    s.set_int(lt::settings_pack::proxy_port, proxy.port);
     s.set_bool(lt::settings_pack::proxy_hostnames, true);
     s.set_bool(lt::settings_pack::proxy_peer_connections, true);
     s.set_bool(lt::settings_pack::proxy_tracker_connections, true);
@@ -141,6 +138,7 @@ struct Engine::Impl {
     std::condition_variable wake;
     bool stopping = false;
     bool changed = false;  // onChange is due (called without the lock)
+    bool retire = false;   // the session goes as soon as nothing is in it
 
     std::wstring ListPath() const { return options.dir + L"\\list.json"; }
     std::wstring TorrentPath(const std::string& hash) const {
@@ -256,7 +254,7 @@ struct Engine::Impl {
 
     // The torrent in the session, added when it isn't there. Null when it can't be.
     std::shared_ptr<Active> Online(const std::string& hash) {
-        if (stopping) return nullptr;
+        if (stopping || BrokenProxy(options.proxy)) return nullptr;
         if (const auto it = active.find(hash); it != active.end()) return it->second;
         Entry* entry = FindEntry(hash);
         if (!entry) return nullptr;
@@ -617,7 +615,10 @@ void Engine::Impl::Work() {
                 if (a->streams.empty() && a->holds == 0 && now - a->idleSince > kIdleKeep) idle.push_back(hash);
             for (const std::string& hash : idle) Offline(hash);
             if (!active.empty()) emptySince = now;
-            if (active.empty() && now - emptySince > kSessionKeep && !stopping) retired = std::move(session);
+            if (active.empty() && (retire || now - emptySince > kSessionKeep) && !stopping) {
+                retired = std::move(session);
+                retire = false;
+            }
             if (changed) {
                 changed = false;
                 notify = onChange;
@@ -667,15 +668,29 @@ void Engine::SetLimits(int64_t memoryBytes, int uploadLimit) {
     for (const auto& [hash, a] : impl_->active) impl_->Plan(*a);
 }
 
-void Engine::SetProxy(const std::string& proxy) {
+bool Engine::SetProxy(const std::string& proxy) {
     std::lock_guard lock(impl_->mutex);
-    if (impl_->options.proxy == proxy) return;
+    if (impl_->options.proxy == proxy) return false;
     impl_->options.proxy = proxy;
+    if (BrokenProxy(proxy)) {
+        // Never online without the proxy that was asked for: everything goes offline. Until the worker drops
+        // it, the session keeps its old settings.
+        const bool had = !impl_->active.empty();
+        while (!impl_->active.empty()) {
+            const std::string hash = impl_->active.begin()->first;
+            impl_->Offline(hash);
+        }
+        impl_->retire = true;
+        impl_->wake.notify_all();
+        return had;
+    }
+    impl_->retire = false;
     if (impl_->session) {
         lt::settings_pack s;
         ApplyProxy(s, proxy, impl_->options.network == Network::Full);
         impl_->session->apply_settings(std::move(s));
     }
+    return false;
 }
 
 std::vector<Entry> Engine::Entries() const {
@@ -741,7 +756,7 @@ bool Engine::Add(const std::wstring& input, std::string* hash, std::wstring* err
         // from the file on the next use.
         if (const auto it = impl_->active.find(entry.hash); !file.empty() && it != impl_->active.end() && !it->second->info)
             impl_->Offline(entry.hash);
-        if (!impl_->FindEntry(entry.hash)->HasMetadata()) {
+        if (!impl_->FindEntry(entry.hash)->HasMetadata() && !BrokenProxy(impl_->options.proxy)) {
             const auto a = impl_->Online(entry.hash);
             if (!a) return fail(L"start");
             a->idleSince = Clock::now();

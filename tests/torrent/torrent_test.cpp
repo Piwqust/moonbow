@@ -342,6 +342,17 @@ int wmain(int argc, wchar_t** argv) {
           "a second file streams beside the first");
     second.reset();
 
+    // A broken proxy: nothing goes on without it, and no new stream opens.
+    Check(engine.SetProxy("127.0.0.1"), "a proxy without a port takes the running torrent offline");
+    char none = 0;
+    Check(stream->Read(&none, 1) == -1 && !engine.StatusOf(hash).online && !engine.OpenStream(hash, playable[0].index),
+          "nothing streams while the proxy is broken");
+    stream.reset();
+    Check(!engine.SetProxy(""), "no proxy again");
+    stream = engine.OpenStream(hash, playable[0].index);
+    Check(stream && ReadMatches(*stream, video, 0, 1 << 20), "and it streams again");
+    if (!stream) return 1;
+
     // Cancel: with the seeder gone a read waits, and Cancel() ends it.
     seeder.session->pause();
     std::atomic<int64_t> result{12345};

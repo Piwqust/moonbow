@@ -42,8 +42,8 @@ struct Options {
     int64_t memoryBytes = 512ll << 20;
     int uploadLimit = 0;  // bytes a second, 0 = no limit
     Network network = Network::Full;
-    // "host:port" of a SOCKS5 proxy for peers, trackers and DHT; empty = none. Where the provider
-    // cuts BitTorrent, the only way peers answer.
+    // A SOCKS5 proxy for peers, trackers and DHT (ParseProxy); empty = none. Where the provider cuts
+    // BitTorrent, the only way peers answer. With an invalid one nothing goes online.
     std::string proxy;
     std::string userAgent = "Moonbow";
 };
@@ -67,7 +67,8 @@ public:
     // Called from engine threads when the list or a torrent's metadata changes.
     void SetOnChange(std::function<void()> onChange);
     void SetLimits(int64_t memoryBytes, int uploadLimit);
-    void SetProxy(const std::string& proxy);  // applies to the running session too
+    // Applies to the running session too. True when an invalid proxy took running torrents offline.
+    bool SetProxy(const std::string& proxy);
 
     std::vector<Entry> Entries() const;  // newest first
     std::optional<Entry> Find(const std::string& hash) const;

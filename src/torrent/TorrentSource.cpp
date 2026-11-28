@@ -40,6 +40,39 @@ std::wstring Lower(std::wstring s) {
 
 }  // namespace
 
+Proxy ParseProxy(std::string_view text) {
+    const auto space = [](char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; };
+    while (!text.empty() && space(text.front())) text.remove_prefix(1);
+    while (!text.empty() && space(text.back())) text.remove_suffix(1);
+    if (text.empty()) return {};
+    const Proxy invalid{ProxyKind::Invalid, {}, 0};
+    if (const size_t scheme = text.find("://"); scheme != std::string_view::npos) {
+        std::string name(text.substr(0, scheme));
+        for (char& c : name) c = c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c;
+        if (name != "socks5" && name != "socks5h") return invalid;
+        text.remove_prefix(scheme + 3);
+    }
+    while (!text.empty() && text.back() == '/') text.remove_suffix(1);
+    std::string_view host, port;
+    if (!text.empty() && text.front() == '[') {
+        const size_t close = text.find(']');
+        if (close == std::string_view::npos || text.substr(close + 1, 1) != ":") return invalid;
+        host = text.substr(1, close - 1);
+        port = text.substr(close + 2);
+    } else {
+        const size_t colon = text.find(':');
+        if (colon == std::string_view::npos || text.find(':', colon + 1) != std::string_view::npos) return invalid;
+        host = text.substr(0, colon);
+        port = text.substr(colon + 1);
+    }
+    if (host.empty() || host.find_first_of(" \t@/?#[]") != std::string_view::npos) return invalid;
+    if (port.empty() || port.size() > 5 || port.find_first_not_of("0123456789") != std::string_view::npos) return invalid;
+    int number = 0;
+    for (const char c : port) number = number * 10 + (c - '0');
+    if (number < 1 || number > 65535) return invalid;
+    return {ProxyKind::Socks5, std::string(host), number};
+}
+
 std::wstring AsMagnet(std::wstring_view text) {
     const std::wstring_view s = Trimmed(text);
     if (StartsWithNoCase(s, L"magnet:?")) {

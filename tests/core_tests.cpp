@@ -5127,6 +5127,25 @@ void TestGradeSettings() {
 
 // --- torrent streaming (the parts without libtorrent) ----------------------------------------
 
+// B05: a proxy that can't be used keeps torrents offline instead of connecting directly.
+void TestTorrentProxy() {
+    using torrent::ParseProxy;
+    using torrent::ProxyKind;
+    CHECK(ParseProxy("").kind == ProxyKind::None);
+    CHECK(ParseProxy("  \t").kind == ProxyKind::None);
+    const torrent::Proxy p = ParseProxy(" socks5://127.0.0.1:1080/ ");
+    CHECK(p.kind == ProxyKind::Socks5 && p.host == "127.0.0.1" && p.port == 1080);
+    CHECK(ParseProxy("SOCKS5H://localhost:9050").kind == ProxyKind::Socks5);
+    CHECK(ParseProxy("proxy.example:65535").kind == ProxyKind::Socks5);
+    const torrent::Proxy v6 = ParseProxy("[::1]:1080");
+    CHECK(v6.kind == ProxyKind::Socks5 && v6.host == "::1" && v6.port == 1080);
+    for (const char* bad : {"127.0.0.1", "socks5://127.0.0.1", "127.0.0.1:", "127.0.0.1:0", "127.0.0.1:65536",
+                            "127.0.0.1:1080x", "127.0.0.1:-1", ":1080", "socks5://:1080", "http://127.0.0.1:8080",
+                            "socks4://127.0.0.1:1080", "user:pass@127.0.0.1:1080", "::1:1080", "[::1]", "[]:1080",
+                            "127.0.0.1 :1080", "socks5://", "1080"})
+        CHECK_MSG(ParseProxy(bad).kind == ProxyKind::Invalid, "%s", bad);
+}
+
 void TestTorrentInput() {
     const std::wstring hex = L"dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c";
     CHECK(torrent::AsMagnet(hex) == L"magnet:?xt=urn:btih:" + hex);
@@ -5308,6 +5327,7 @@ const TestCase kTests[] = {
     {"torrent_input", TestTorrentInput},
     {"torrent_files", TestTorrentFiles},
     {"torrent_window", TestTorrentWindow},
+    {"torrent_proxy", TestTorrentProxy},
 };
 
 }  // namespace
