@@ -358,7 +358,9 @@ void App::SaveUiState() {
 }
 
 void App::SaveWindowPlacement() {
-    if (!main_ || !main_->Hwnd() || main_->IsFullscreen() || !IsWindowVisible(main_->Hwnd())) return;
+    // Not picture-in-picture's small window: the one it came from stays (saved as PiP was entered).
+    if (!main_ || !main_->Hwnd() || main_->IsFullscreen() || main_->PictureInPicture() || !IsWindowVisible(main_->Hwnd()))
+        return;
     WINDOWPLACEMENT wp{sizeof(wp)};
     if (!GetWindowPlacement(main_->Hwnd(), &wp)) return;
     const RECT& r = wp.rcNormalPosition;

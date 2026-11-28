@@ -289,6 +289,7 @@ void MainWindow::SetPictureInPicture(bool on) {
             LeaveFullscreenInPlace();
         } else {
             GetWindowPlacement(hwnd, &pipRestore_);
+            TheApp().SaveWindowPlacement();  // the one to come back to: PiP's own is never saved
         }
         // Last PiP rect (physical pixels) if it is still on a monitor, else bottom-right.
         const float s = Scale();
