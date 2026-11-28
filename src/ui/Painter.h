@@ -48,6 +48,7 @@ public:
     void FillCircle(Point center, float radius, Color c);
     void StrokeCircle(Point center, float radius, Color c, float width = 1);
     void FillGeometry(ID2D1Geometry* g, Color c);
+    void Line(Point a, Point b, Color c, float width = 1);
 
     void Text(std::wstring_view text, const Rect& r, TextStyle style, Color c, HAlign h = HAlign::Leading,
               VAlign v = VAlign::Center, uint8_t flags = gfx::kTextEllipsis);

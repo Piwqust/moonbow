@@ -51,13 +51,6 @@ std::wstring Num(double v, int decimals) {
     return s;
 }
 
-void Line(Painter& p, Point a, Point b, Color c, float width = 1) {
-    gfx::ComPtr<ID2D1SolidColorBrush> brush;
-    if (FAILED(p.Ctx()->CreateSolidColorBrush(c.D2D(), &brush))) return;
-    brush->SetOpacity(p.Opacity());
-    p.Ctx()->DrawLine({a.x, a.y}, {b.x, b.y}, brush.Get(), width);
-}
-
 // The hue at a direction of the chroma plane, as the vectorscope shows it (red up and a little left).
 Color HueColor(float cb, float cr) {
     const scopes::Coeffs k = scopes::CoeffsOf(scopes::Matrix::Bt709);
@@ -134,12 +127,12 @@ public:
             }
         }
         p.StrokeCircle(c, rad * 0.5f, kGrid);
-        Line(p, {c.x - rad + 10, c.y}, {c.x + rad - 10, c.y}, kGrid);
-        Line(p, {c.x, c.y - rad + 10}, {c.x, c.y + rad - 10}, kGrid);
+        p.Line({c.x - rad + 10, c.y}, {c.x + rad - 10, c.y}, kGrid);
+        p.Line({c.x, c.y - rad + 10}, {c.x, c.y + rad - 10}, kGrid);
         // The point: where the colour part pushes, with a line from the middle.
         const Point at = PuckPos(w);
         const bool moved = std::fabs(at.x - c.x) > 0.5f || std::fabs(at.y - c.y) > 0.5f;
-        if (moved) Line(p, c, at, Color{1, 1, 1, 0.5f}, 1.5f);
+        if (moved) p.Line(c, at, Color{1, 1, 1, 0.5f}, 1.5f);
         p.FillCircle(at, 6, moved ? HueColor((at.x - c.x) / Range(), -(at.y - c.y) / Range()) : Color{0.8f, 0.8f, 0.8f, 1});
         p.StrokeCircle(at, 6, Color{1, 1, 1, 0.9f}, 1.5f);
         // The master: a bar with ticks that scroll as it is dragged, like a jog wheel.
@@ -399,7 +392,7 @@ public:
             p.Fill({std::round(plot_.x + plot_.w * i / 4), plot_.y, 1, plot_.h}, kGrid);
             p.Fill({plot_.x, std::round(plot_.y + plot_.h * i / 4), plot_.w, 1}, kGrid);
         }
-        Line(p, {plot_.x, plot_.Bottom()}, {plot_.Right(), plot_.y}, kGrid);
+        p.Line({plot_.x, plot_.Bottom()}, {plot_.Right(), plot_.y}, kGrid);
         for (int pass = 0; pass < 2; ++pass)
             for (int i = 0; i < grade::kCurveCount; ++i) {
                 if ((i == channel_) != (pass == 1)) continue;
@@ -411,7 +404,7 @@ public:
                 for (int k = 0; k <= 64; ++k) {
                     const float x = k / 64.0f;
                     const Point pt = ToPlot(x, grade::EvalSamples(s, x));
-                    if (k > 0) Line(p, prev, pt, col, i == channel_ ? 2.0f : 1.0f);
+                    if (k > 0) p.Line(prev, pt, col, i == channel_ ? 2.0f : 1.0f);
                     prev = pt;
                 }
                 if (i == channel_)

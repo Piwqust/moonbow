@@ -1,18 +1,18 @@
 #include "app/StandInArt.h"
 
+#include "ui/Theme.h"
+
 #include <windows.h>
+
+#include <list>
 
 namespace app {
 
 using namespace ui;
 
-uint32_t ArtSeed(const std::wstring& s) {
-    uint32_t h = 2166136261u;
-    for (wchar_t c : s) h = (h ^ static_cast<uint32_t>(c)) * 16777619u;
-    return h;
-}
+namespace {
 
-void PaintStandInArt(Painter& p, const Rect& r, float radius, uint32_t seed, const StandInTones& tones) {
+void DrawRecord(Painter& p, const Rect& r, float radius, uint32_t seed, const StandInTones& tones) {
     p.Fill(r, tones.ground, radius);
     p.PushRoundClip(r, radius);
     const Point center{r.Cx(), r.Cy()};
@@ -29,6 +29,97 @@ void PaintStandInArt(Painter& p, const Rect& r, float radius, uint32_t seed, con
     p.Icon("music", {center.x - icon / 2, center.y - icon / 2, icon, icon}, tones.note);
     p.PopClip();
     if (tones.border.a > 0) p.Stroke(r, tones.border, radius);
+}
+
+// Everything the picture of a record depends on, its place's fraction of a pixel included.
+struct RecordKey {
+    uint32_t grooves = 0;  // the seed's bits DrawRecord reads
+    float w = 0, h = 0, radius = 0, scale = 0, fx = 0, fy = 0;
+    uint32_t colors[4] = {};
+    float alphas[4] = {};
+    bool operator==(const RecordKey&) const = default;
+};
+
+struct Record {
+    RecordKey key;
+    gfx::ComPtr<ID2D1Bitmap> bitmap;
+};
+
+// The records drawn lately, newest first: some 25 ellipses and a clip layer for every card on every
+// frame otherwise. Bounded: a grid shows a few dozen, a cover is the largest at a few MB.
+constexpr size_t kRecordBytes = 16u << 20;
+
+// `r`'s record as a bitmap at the window's pixels, drawn once; null: draw it directly.
+ID2D1Bitmap* CachedRecord(Painter& p, const Rect& r, float radius, uint32_t seed, const StandInTones& tones,
+                          D2D1_RECT_F* at) {
+    static std::list<Record> records;
+    static size_t bytes = 0;
+    static uint32_t generation = 0;
+    if (const uint32_t now = gfx::Gpu::Get().Generation(); now != generation) {
+        records.clear();
+        bytes = 0;
+        generation = now;
+    }
+    ID2D1DeviceContext5* ctx = p.Ctx();
+    float dpi = 96, dpiY = 96;
+    ctx->GetDpi(&dpi, &dpiY);
+    const float scale = dpi / 96;
+    const float x = std::floor(r.x * scale) / scale, y = std::floor(r.y * scale) / scale;
+    const D2D1_SIZE_U px = D2D1::SizeU(static_cast<UINT32>(std::ceil((r.Right() - x) * scale)),
+                                       static_cast<UINT32>(std::ceil((r.Bottom() - y) * scale)));
+    if (px.width == 0 || px.height == 0 || px.width * px.height * 4 > kRecordBytes / 2) return nullptr;
+    RecordKey key{seed & 0xFFFFFF, r.w, r.h, Theme::Get().Radius(radius), scale, r.x - x, r.y - y, {}, {}};
+    const Color colors[] = {tones.ground, tones.ink, tones.note, tones.border};
+    for (int i = 0; i < 4; ++i) {
+        key.colors[i] = colors[i].Rgb();
+        key.alphas[i] = colors[i].a;
+    }
+    const D2D1_SIZE_F size = D2D1::SizeF(static_cast<float>(px.width) / scale, static_cast<float>(px.height) / scale);
+    *at = D2D1::RectF(x, y, x + size.width, y + size.height);
+    for (auto it = records.begin(); it != records.end(); ++it)
+        if (it->key == key) {
+            records.splice(records.begin(), records, it);
+            return records.front().bitmap.Get();
+        }
+    gfx::ComPtr<ID2D1BitmapRenderTarget> target;
+    gfx::ComPtr<ID2D1DeviceContext5> dc;
+    gfx::ComPtr<ID2D1Bitmap> bitmap;
+    if (FAILED(ctx->CreateCompatibleRenderTarget(&size, &px, nullptr, D2D1_COMPATIBLE_RENDER_TARGET_OPTIONS_NONE,
+                                                 &target)) ||
+        FAILED(target.As(&dc)))
+        return nullptr;
+    dc->BeginDraw();
+    dc->Clear(D2D1::ColorF(0, 0, 0, 0));
+    dc->SetTransform(D2D1::Matrix3x2F::Translation(-x, -y));
+    {
+        Painter record(dc.Get());
+        DrawRecord(record, r, radius, seed, tones);
+    }
+    if (FAILED(dc->EndDraw()) || FAILED(target->GetBitmap(&bitmap))) return nullptr;
+    records.push_front({key, bitmap});
+    bytes += static_cast<size_t>(px.width) * px.height * 4;
+    while (bytes > kRecordBytes && records.size() > 1) {
+        const D2D1_SIZE_U old = records.back().bitmap->GetPixelSize();
+        bytes -= static_cast<size_t>(old.width) * old.height * 4;
+        records.pop_back();
+    }
+    return records.front().bitmap.Get();
+}
+
+}  // namespace
+
+uint32_t ArtSeed(const std::wstring& s) {
+    uint32_t h = 2166136261u;
+    for (wchar_t c : s) h = (h ^ static_cast<uint32_t>(c)) * 16777619u;
+    return h;
+}
+
+void PaintStandInArt(Painter& p, const Rect& r, float radius, uint32_t seed, const StandInTones& tones) {
+    D2D1_RECT_F at;
+    if (ID2D1Bitmap* bitmap = CachedRecord(p, r, radius, seed, tones, &at))
+        p.Ctx()->DrawBitmap(bitmap, &at, p.Opacity(), D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+    else
+        DrawRecord(p, r, radius, seed, tones);
 }
 
 std::wstring Initials(const std::wstring& name) {

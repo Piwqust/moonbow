@@ -56,6 +56,10 @@ void Painter::FillGeometry(ID2D1Geometry* g, Color c) {
     ctx_->FillGeometry(g, Brush(c));
 }
 
+void Painter::Line(Point a, Point b, Color c, float width) {
+    ctx_->DrawLine({a.x, a.y}, {b.x, b.y}, Brush(c), width);
+}
+
 void Painter::Text(std::wstring_view text, const Rect& r, TextStyle style, Color c, HAlign h, VAlign v,
                    uint8_t flags) {
     if (textSink_ && !text.empty())
