@@ -1004,8 +1004,14 @@ void TestConfigMpv() {
 
     c.SetString("playback.repeat", "one");
     live = MpvOptionFor(c, "playback.repeat");
-    CHECK(live.size() == 2);
-    CHECK(FindOption(live, "loop-file") == "inf" && FindOption(live, "loop-playlist") == "no");
+    CHECK(live.size() == 1 && FindOption(live, "loop-file") == "inf");
+    // B08: the queue repeats "all" itself; mpv's loop-playlist would repeat the one file it holds.
+    c.SetString("playback.repeat", "all");
+    CHECK(FindOption(MpvOptionFor(c, "playback.repeat"), "loop-file") == "no");
+    bool loops = true;
+    FindOption(MpvOptions(c), "loop-playlist", &loops);
+    CHECK(!loops);
+    c.SetString("playback.repeat", "one");
 
     c.SetBool("subtitles.enabled", false);
     CHECK(FindOption(MpvOptionFor(c, "subtitles.enabled"), "sid") == "no");

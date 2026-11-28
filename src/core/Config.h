@@ -125,7 +125,7 @@ using MpvOption = std::pair<std::string, std::string>;
 std::vector<MpvOption> MpvOptions(const Config& config);
 
 // Options to set at runtime (mpv_set_property_string) after `key` changed. Usually one pair;
-// some settings affect several options (playback.repeat -> loop-file + loop-playlist) and
+// some settings affect several options (video.quality: a set of them) and
 // startup-only settings (default speed, startup volume, ...) return nothing. Options that would
 // be omitted come back with the value that restores mpv's default.
 std::vector<MpvOption> MpvOptionFor(const Config& config, std::string_view key);

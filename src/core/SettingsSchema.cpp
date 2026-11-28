@@ -132,10 +132,6 @@ std::optional<std::string> BuildLoopFile(const Config& c) {
     return c.GetString("playback.repeat") == "one" ? "inf" : "no";
 }
 
-std::optional<std::string> BuildLoopPlaylist(const Config& c) {
-    return c.GetString("playback.repeat") == "all" ? "inf" : "no";
-}
-
 std::optional<std::string> BuildLogFile(const Config& c) {
     if (!c.GetBool("general.saveLog")) return std::nullopt;
     std::string file = c.GetString("general.logFile");
@@ -1436,8 +1432,9 @@ void BuildMedia(Builder& b) {
            "off")
         .Desc(L"Play the current file or the whole queue again when it ends.",
               L"Повторять текущий файл или всю очередь после окончания.")
+        // "All" is the queue's (App::Next): mpv holds only the playing and the queued file, and its
+        // loop-playlist repeated the one file, or went back to the previous one.
         .MpvBuild("loop-file", BuildLoopFile, "no")
-        .MpvBuild("loop-playlist", BuildLoopPlaylist, "no")
         .Basic("repeat_right", L"Repeat one file or the whole queue.",
                L"Повторять один файл или всю очередь.");
     b.Toggle("playback.shuffle", L"Shuffle", L"Перемешать", false)
