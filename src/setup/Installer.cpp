@@ -99,6 +99,16 @@ void RemoveTree(const std::wstring& path) {
     fs::remove_all(path, ec);
 }
 
+// A virus scanner may hold a file just written for a moment, and the folder can't be renamed then.
+bool RenameFolder(const std::wstring& from, const std::wstring& to) {
+    for (int attempt = 0;; ++attempt) {
+        if (MoveFileW(from.c_str(), to.c_str())) return true;
+        const DWORD err = GetLastError();
+        if (attempt == 30 || (err != ERROR_ACCESS_DENIED && err != ERROR_SHARING_VIOLATION)) return false;
+        Sleep(100);
+    }
+}
+
 // The names (lower case) Moonbow puts in its folder: what each kept version has there, and the files
 // of the Inno beta, which had no versions\. Never "every DLL": the folder may hold other programs'
 // files. A yt-dlp.exe the user put next to Moonbow.exe (Config.cpp FindYtDlp) is theirs: it never
@@ -133,7 +143,7 @@ void KeepCurrent(const std::wstring& dir, const std::wstring& current) {
     const std::vector<std::wstring> names = MoonbowNames(dir);
     for (const std::wstring& name : FilesIn(dir))
         if (IsOurs(names, name)) ok = ok && LinkOrCopy(dir + L"\\" + name, tmp + L"\\" + name);
-    if (ok && MoveFileW(tmp.c_str(), VersionDir(dir, current).c_str())) return;
+    if (ok && RenameFolder(tmp, VersionDir(dir, current))) return;
     RemoveTree(tmp);
 }
 
@@ -178,10 +188,10 @@ bool Extract(const Package& package, const std::wstring& dir, const Progress& pr
     if (IsDir(finalDir)) {
         // A unique name: a DLL Explorer still has loaded keeps an earlier .old from being deleted (Prune retries).
         const std::wstring old = finalDir + L"." + std::to_wstring(GetTickCount64()) + L".old";
-        if (!MoveFileW(finalDir.c_str(), old.c_str())) return *error = L"cannot replace " + finalDir, RemoveTree(tmp), false;
+        if (!RenameFolder(finalDir, old)) return *error = L"cannot replace " + finalDir, RemoveTree(tmp), false;
         RemoveTree(old);
     }
-    if (!MoveFileW(tmp.c_str(), finalDir.c_str())) return *error = L"cannot create " + finalDir, RemoveTree(tmp), false;
+    if (!RenameFolder(tmp, finalDir)) return *error = L"cannot create " + finalDir, RemoveTree(tmp), false;
     if (progress) progress(1.0);
     return true;
 }
