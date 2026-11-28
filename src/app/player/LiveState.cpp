@@ -222,6 +222,7 @@ LiveState::LiveState() {
     configToken_ = TheApp().config().Subscribe("", [this](const std::string& key) {
         if (Rewrites(key, "vf")) ApplyVideoFilters();
         if (key == "performance.hwdec") ApplyHwdec();
+        if (Rewrites(key, "hwdec-extra-frames")) ApplyExtraFrames();
         if (key.rfind("video.crop", 0) == 0) {
             LoadCropSetting();
             ApplyCrop();
@@ -270,9 +271,53 @@ void LiveState::LoadCropSetting() {
 void LiveState::Start() {
     if (started_ || !Mpv().Ready()) return;
     started_ = true;
-    // Player started mpv with the copy-back variant when the config has CPU filters.
+    // Player started mpv with the copy-back variant when the config has CPU filters, and with the
+    // schema's hwdec-extra-frames.
     appliedHwdec_ = ConfigCpuFilters() ? Player::CopyBackHwdec(ConfigHwdec()) : ConfigHwdec();
+    appliedExtraFrames_ = settings::HwdecExtraFrames(Cfg(), DefaultDeinterlace() != "no");
     ObserveAll();
+}
+
+void LiveState::SetVideoOff(bool off) {
+    Player& p = Mpv();
+    if (!p.Ready()) return;
+    const PlayerState& s = p.State();
+    // Back on shortly before the end: a file held on its last frame (keep-open) whose video comes
+    // back only then no longer counts as ended, and Play would not start it over.
+    const bool ending = !s.eof && s.duration > 0 && s.duration - s.position < 3 * std::max(1.0, s.speed);
+    off = off && !v_.recording && !ending;  // a recording takes the video too
+    if (videoOff_ && s.loadSerial != offSerial_) videoOff_ = false;  // the new file's video is on
+    if (off == videoOff_) return;
+    if (!off) {
+        videoOff_ = false;
+        for (const Track& t : s.tracks)
+            if (t.type == L"video" && t.selected) return;  // another track was picked meanwhile
+        p.ApplySetting("file-local-options/vid", std::to_string(offVid_));
+        return;
+    }
+    if (!s.fileLoaded || !s.hasVideo || s.eof) return;
+    int64_t video = 0;
+    bool sound = false;
+    for (const Track& t : s.tracks) {
+        if (!t.selected) continue;
+        if (t.type == L"video") video = t.id;
+        if (t.type == L"audio") sound = true;
+    }
+    if (video <= 0 || !sound) return;  // without sound the file would end at once
+    videoOff_ = true;
+    offVid_ = video;
+    offSerial_ = s.loadSerial;
+    // For this file only (and not the user's track choice): the next one opens as usual, so a
+    // video without sound still plays.
+    p.ApplySetting("file-local-options/vid", "no");
+}
+
+void LiveState::ApplyExtraFrames() {
+    if (!started_ || !Mpv().Ready()) return;
+    const std::string frames = settings::HwdecExtraFrames(Cfg(), deinterlace != "no");
+    if (frames == appliedExtraFrames_) return;
+    appliedExtraFrames_ = frames;
+    Mpv().SetProperty("hwdec-extra-frames", frames);
 }
 
 void LiveState::Notify() {
@@ -317,12 +362,20 @@ void LiveState::ObserveAll() {
     num("video-rotate", &LiveValues::rotate);
     num("video-pan-x", &LiveValues::panX);
     num("video-pan-y", &LiveValues::panY);
+    num("video-aspect-override", &LiveValues::aspectOverride);
+    // mpv clears it when the file changes or closes (reset-on-next-file).
+    p.Observe("stream-record", MPV_FORMAT_STRING, [this](const mpv_event_property& e) {
+        const char* s = e.format == MPV_FORMAT_STRING && e.data ? *static_cast<char**>(e.data) : nullptr;
+        v_.recording = s && *s;
+        Notify();
+    });
     // The Video tab's Deinterlace follows mpv, also when the D key cycles it.
     p.Observe("deinterlace", MPV_FORMAT_STRING, [this](const mpv_event_property& e) {
         if (e.format != MPV_FORMAT_STRING || !e.data) return;
         const char* s = *static_cast<char**>(e.data);
         if (!s || deinterlace == s) return;
         deinterlace = s;
+        ApplyExtraFrames();
         Notify();
     });
     auto ab = [this, &p](const char* name, double LiveValues::*field) {
@@ -472,8 +525,10 @@ void LiveState::ApplyVideoFilters(bool force) {
     if (vfTimer_ && win) win->CancelTimer(vfTimer_);
     vfTimer_ = 0;
     if (chain.empty()) {
-        // Filters out first, then back to zero-copy and the upscaler.
-        Mpv().SetProperty("vf", srFilter_);
+        // Filters out first, then back to zero-copy and the upscaler. The upscaler's and AMD's
+        // frame-rate filter stay: this sets the whole chain, and dropping one it still thought was
+        // there lost it for good.
+        Mpv().SetProperty("vf", srFilter_ + (srFilter_.empty() || frcFilter_.empty() ? "" : ",") + frcFilter_);
         ApplyHwdec();
         ApplyUpscaler();
         return;
@@ -581,6 +636,11 @@ void LiveState::SetColorFx(bool n, bool g) {
     Notify();
 }
 
+void LiveState::SetRecording(const std::wstring& file) {
+    v_.recording = !file.empty();
+    Mpv().SetRecording(file);
+}
+
 void LiveState::SetZoomMode(const std::string& mode) {
     zoomMode = mode;
     const bool unscaled = mode != "fit";
@@ -643,6 +703,7 @@ void LiveState::ApplyCrop() {
 
 void LiveState::SetDeinterlace(const std::string& d) {
     deinterlace = d;
+    ApplyExtraFrames();  // the observer sees no change then
     Mpv().SetProperty("deinterlace", d);
     Notify();
 }
@@ -706,7 +767,7 @@ void LiveState::SetSleepTimer(int minutes) {
     Notify();
 }
 
-void LiveState::SetStopAfter(bool on) {
+void LiveState::SetStopAfter(bool on, bool queueNext) {
     stopAfter = on;
     Player& p = Mpv();
     if (remainingObserver_) p.Unobserve(remainingObserver_);
@@ -721,13 +782,14 @@ void LiveState::SetStopAfter(bool on) {
                 MainWindow* w = TheApp().main();
                 if (w)
                     w->Post([this, w] {
+                        if (!stopAfter) return;  // the file ended meanwhile (App::OnPlaybackEnded)
                         SetStopAfter(false);
                         ui::ShowToast(w, Tr(L"Stopped after this item"), "stop", 2000);
                     });
             }
         });
     }
-    TheApp().SyncNextInPlayer();  // no gapless move to the next item while this is on
+    if (queueNext) TheApp().SyncNextInPlayer();  // no gapless move to the next item while this is on
     Notify();
 }
 

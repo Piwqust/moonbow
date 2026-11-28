@@ -191,6 +191,11 @@ int AutoDecodeThreads();
 void SetPowerSaving(bool on);
 bool PowerSaving();
 
+// mpv's hwdec-extra-frames: 3 under the Fast preset (on battery too) with neither smooth motion nor
+// deinterlacing, which need the spare surfaces; else mpv's "auto". About 70 MB less video memory
+// at 4K. `deinterlacing`: mpv's deinterlace is not "no".
+std::string HwdecExtraFrames(const Config& config, bool deinterlacing);
+
 // The colorist's view over the picture (app/player/Colorist.h): one of kColoristViews, or empty for
 // the picture as it is. A view is a GPU shader (<data>\cache\shaders\moonbow-view-<id>.glsl, written
 // by Player) that BuildGlslShaders adds after every other shader. Not a setting: each start begins

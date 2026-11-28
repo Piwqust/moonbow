@@ -135,7 +135,15 @@ struct Result {
     Stats stats;
 };
 
-void Analyze(const Frame& frame, const Request& req, Result* out);
+// The big buffers a reading fills (a job each), kept for the next one: allocating and paging them in
+// anew each time was real work. One per analysing thread.
+struct Scratch {
+    std::array<std::vector<uint16_t>, 8> counts;  // the waveform's strips, then the parade's
+    std::array<std::vector<float>, 4> hue;        // the coloured waveform's strips
+    std::array<std::vector<float>, 4> vector, cie;  // the vectorscope's and the diagram's bands
+};
+
+void Analyze(const Frame& frame, const Request& req, Result* out, Scratch* scratch = nullptr);
 inline void Analyze(const uint8_t* bgrx, int w, int h, int stride, const Request& req, Result* out) {
     Analyze(Frame{bgrx, w, h, stride, false}, req, out);
 }

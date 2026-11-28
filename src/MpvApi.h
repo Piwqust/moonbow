@@ -22,7 +22,11 @@
     X(mpv_unobserve_property)   \
     X(mpv_observe_property)     \
     X(mpv_wait_event)           \
-    X(mpv_set_wakeup_callback)
+    X(mpv_set_wakeup_callback)  \
+    X(mpv_create_client)        \
+    X(mpv_destroy)              \
+    X(mpv_wakeup)               \
+    X(mpv_request_log_messages)
 
 struct MpvApi {
 #define MOONBOW_MPV_PTR(name) decltype(&::name) name = nullptr;

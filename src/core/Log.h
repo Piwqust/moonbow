@@ -13,8 +13,12 @@ std::wstring LogDir();
 // Once, after ClaimDataDir(). Does nothing when another Moonbow owns the data folder: it keeps the log.
 void OpenLog(std::wstring_view version);
 
-// Thread-safe. Dropped before OpenLog() and after the size limit.
+// Thread-safe. Dropped before OpenLog() and after the size limit. Passes through RedactSecrets.
 void Log(std::string_view line);
+
+// The line with passwords cut out: the "user:password@" of an address and everything after its
+// "?" (stream links often carry the login there; so do a magnet's tracker passkeys).
+std::string RedactSecrets(std::string_view line);
 
 // At exit; OpenLog() may start a new session after it.
 void CloseLog();

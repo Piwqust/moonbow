@@ -1,6 +1,7 @@
 #include "app/player/AudioFeed.h"
 
 #include "app/App.h"
+#include "app/player/WidgetOnScreen.h"
 #include "ui/Anim.h"
 #include "ui/Host.h"
 #include "ui/Widget.h"
@@ -19,14 +20,6 @@ constexpr wchar_t kClass[] = L"MoonbowAudioFeed";
 
 float Db(float v) {
     return v > 1e-9f ? 20.0f * std::log10(v) : -200.0f;
-}
-
-// Drawn now: every widget up to the root is visible and its window is on screen.
-bool OnScreen(const ui::Widget* w) {
-    for (const ui::Widget* x = w; x; x = x->Parent())
-        if (!x->visible) return false;
-    const ui::Host* host = w->GetHost();
-    return host && host->Hwnd() && IsWindowVisible(host->Hwnd()) && !IsIconic(host->Hwnd());
 }
 
 }  // namespace
@@ -84,9 +77,9 @@ void AudioFeed::Notify() {
     // A view that has not drawn for a quarter second is not waited for (a window that stopped
     // painting must not stop the others).
     for (const View& v : views_)
-        if (v.pending && now - v.askedAt < 250 && OnScreen(v.widget)) return;
+        if (v.pending && now - v.askedAt < 250 && WidgetOnScreen(v.widget)) return;
     for (View& v : views_)
-        if (OnScreen(v.widget)) {
+        if (WidgetOnScreen(v.widget)) {
             v.pending = true;
             v.askedAt = now;
             v.widget->Invalidate();
@@ -104,7 +97,7 @@ void AudioFeed::OnPlayerChanged(unsigned m) {
                       ((m & kChangeTime) && (Stalled() || (playing && !capture_)));
     if (!wake) return;
     for (const View& v : views_)
-        if (OnScreen(v.widget)) v.widget->Invalidate();
+        if (WidgetOnScreen(v.widget)) v.widget->Invalidate();
 }
 
 void AudioFeed::LoadOptions() {

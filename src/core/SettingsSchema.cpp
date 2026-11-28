@@ -132,10 +132,6 @@ std::optional<std::string> BuildLoopFile(const Config& c) {
     return c.GetString("playback.repeat") == "one" ? "inf" : "no";
 }
 
-std::optional<std::string> BuildLoopPlaylist(const Config& c) {
-    return c.GetString("playback.repeat") == "all" ? "inf" : "no";
-}
-
 std::optional<std::string> BuildLogFile(const Config& c) {
     if (!c.GetBool("general.saveLog")) return std::nullopt;
     std::string file = c.GetString("general.logFile");
@@ -247,6 +243,8 @@ std::optional<std::string> BuildDemuxerMaxBytes(const Config& c) {
 std::optional<std::string> BuildHttpProxy(const Config& c) {
     std::string proxy = c.GetString("network.httpProxy");
     if (proxy.empty()) return std::nullopt;
+    // FFmpeg ignores a proxy without "http://", and the logs find a password by it (RedactSecrets).
+    if (proxy.find("://") == std::string::npos) proxy.insert(0, "http://");
     std::string password = c.GetString("network.httpProxyPassword");
     if (password.empty()) return proxy;
     // "http://user@host:port" + password -> "http://user:password@host:port"
@@ -359,6 +357,13 @@ std::optional<std::string> BuildComputePeak(const Config& c) {
 std::optional<std::string> BuildTargetPeak(const Config& c) {
     const double nits = c.GetDouble("video.targetPeak");
     return nits > 0 ? std::optional<std::string>(Num(nits)) : std::nullopt;
+}
+
+// The value at start; live changes are LiveState's (it also follows the D key and per-file
+// deinterlacing).
+std::optional<std::string> BuildExtraFrames(const Config& c) {
+    const std::string frames = HwdecExtraFrames(c, BuildDeinterlace(c).value_or("no") != "no");
+    return frames == "auto" ? std::nullopt : std::optional<std::string>(frames);
 }
 
 // --- motion ---
@@ -1434,8 +1439,9 @@ void BuildMedia(Builder& b) {
            "off")
         .Desc(L"Play the current file or the whole queue again when it ends.",
               L"Повторять текущий файл или всю очередь после окончания.")
+        // "All" is the queue's (App::Next): mpv holds only the playing and the queued file, and its
+        // loop-playlist repeated the one file, or went back to the previous one.
         .MpvBuild("loop-file", BuildLoopFile, "no")
-        .MpvBuild("loop-playlist", BuildLoopPlaylist, "no")
         .Basic("repeat_right", L"Repeat one file or the whole queue.",
                L"Повторять один файл или всю очередь.");
     b.Toggle("playback.shuffle", L"Shuffle", L"Перемешать", false)
@@ -1550,7 +1556,8 @@ void BuildMedia(Builder& b) {
             .MpvBuild("scale-antiring", BuildAntiring, "0")
             .MpvBuild("hdr-peak-percentile", BuildPeakPercentile, "0")
             .MpvBuild("hdr-contrast-recovery", BuildContrastRecovery, "0")
-            .MpvBuild("hdr-compute-peak", BuildComputePeak, "auto");
+            .MpvBuild("hdr-compute-peak", BuildComputePeak, "auto")
+            .MpvBuild("hwdec-extra-frames", BuildExtraFrames, "auto");
     }
     // App::UpdatePowerSaving: the preset above reads "fast" while this applies.
     b.Pick("video.batteryQuality", L"On battery", L"От батареи",
@@ -1645,7 +1652,8 @@ void BuildMedia(Builder& b) {
               L"экранах 60 Гц.")
         .MpvBuild("video-sync", BuildVideoSync, "audio")
         .MpvBool("interpolation")
-        .MpvBuild("tscale", BuildTscale, "oversample");
+        .MpvBuild("tscale", BuildTscale, "oversample")
+        .MpvBuild("hwdec-extra-frames", BuildExtraFrames, "auto");
     b.Pick("video.motionBlend", L"Frame blending", L"Смешивание кадров",
            {{"oversample", L"Sharp", L"Чёткое"}, {"linear", L"Soft", L"Мягкое"}}, "oversample")
         .Desc(L"Sharp keeps frames crisp and blends only at their edges; Soft blends more and looks smoother.",
@@ -1695,7 +1703,8 @@ void BuildMedia(Builder& b) {
               L"interlaced frames.",
               L"Убирает «гребёнку» в чересстрочном видео (записи ТВ, DVD). «Автоматически» — только для "
               L"чересстрочных кадров.")
-        .MpvBuild("deinterlace", BuildDeinterlace, "no");
+        .MpvBuild("deinterlace", BuildDeinterlace, "no")
+        .MpvBuild("hwdec-extra-frames", BuildExtraFrames, "auto");
     // Automatic is mpv's switch: the graphics card's video processor (d3d11vpp) with hardware decoding.
     b.Pick("video.deinterlaceMethod", L"Method", L"Метод",
            {{"auto", L"Graphics card (recommended)", L"Видеокарта (рекомендуется)"},
@@ -1703,9 +1712,9 @@ void BuildMedia(Builder& b) {
             {"yadif", L"Yadif (CPU-heavy)", L"Yadif (нагружает процессор)"}},
            "auto")
         .Desc(L"The graphics card deinterlaces without extra CPU load. Bwdif and Yadif run on the processor and copy "
-              L"every frame to memory.",
+              L"every frame to memory: they take many times more processor power, most of all on 4K video.",
               L"Видеокарта устраняет чересстрочность без нагрузки на процессор. Bwdif и Yadif работают на процессоре и "
-              L"копируют каждый кадр в память.")
+              L"копируют каждый кадр в память: процессор нагружается в разы сильнее, особенно на видео 4K.")
         .When("video.deinterlace", "off", true)
         .MpvBuild("deinterlace", BuildDeinterlace, "no")
         .MpvBuild("vf", BuildVf);
@@ -2806,8 +2815,10 @@ void BuildSystem(Builder& b) {
            {{"off", L"Off", L"Выкл."}, {"low", L"Low", L"Слабая"}, {"medium", L"Medium", L"Средняя"},
             {"high", L"High", L"Сильная"}},
            "off")
-        .Desc(L"Smooth blocky artifacts in low-bitrate video. Uses the CPU.",
-              L"Сглаживать блочные артефакты в видео с низким битрейтом. Нагружает процессор.")
+        .Desc(L"Smooth blocky artifacts in low-bitrate video. Runs on the processor and copies every frame to memory: "
+              L"it takes many times more processor power, most of all on 4K video.",
+              L"Сглаживать блочные артефакты в видео с низким битрейтом. Работает на процессоре и копирует каждый кадр в "
+              L"память: процессор нагружается в разы сильнее, особенно на видео 4K.")
         .MpvBuild("vf", BuildVf);
     b.Pick("performance.skipLoopFilter", L"Skip the H.264 loop filter", L"Пропускать фильтр H.264",
            {{"never", L"Never", L"Никогда", "default"},
@@ -3262,6 +3273,10 @@ void SetPowerSaving(bool on) {
 
 bool PowerSaving() {
     return g_powerSaving;
+}
+
+std::string HwdecExtraFrames(const Config& c, bool deinterlacing) {
+    return QualityIs(c, "fast") && !c.GetBool("video.smoothMotion") && !deinterlacing ? "3" : "auto";
 }
 
 int AutoDecodeThreads() {

@@ -10,6 +10,7 @@
 #include "../src/core/ShellText.h"
 #include "../src/core/Skin.h"
 #include "../src/core/UserChoice.h"
+#include "../src/Util.h"
 #include "../src/app/player/Lyrics.h"
 #include "../src/library/Bookmarks.h"
 #include "../src/library/FileSettings.h"
@@ -55,6 +56,7 @@
 #include <set>
 #include <string>
 #include <thread>
+#include <tuple>
 #include <vector>
 
 #pragma comment(lib, "ws2_32.lib")  // the local HTTP server of the client test
@@ -1003,8 +1005,14 @@ void TestConfigMpv() {
 
     c.SetString("playback.repeat", "one");
     live = MpvOptionFor(c, "playback.repeat");
-    CHECK(live.size() == 2);
-    CHECK(FindOption(live, "loop-file") == "inf" && FindOption(live, "loop-playlist") == "no");
+    CHECK(live.size() == 1 && FindOption(live, "loop-file") == "inf");
+    // B08: the queue repeats "all" itself; mpv's loop-playlist would repeat the one file it holds.
+    c.SetString("playback.repeat", "all");
+    CHECK(FindOption(MpvOptionFor(c, "playback.repeat"), "loop-file") == "no");
+    bool loops = true;
+    FindOption(MpvOptions(c), "loop-playlist", &loops);
+    CHECK(!loops);
+    c.SetString("playback.repeat", "one");
 
     c.SetBool("subtitles.enabled", false);
     CHECK(FindOption(MpvOptionFor(c, "subtitles.enabled"), "sid") == "no");
@@ -2887,6 +2895,39 @@ void TestFolderOrder() {
     CHECK(order("bogus") == L"1;2;10;");
 }
 
+// B03, B10: "Open folder" and "next file" take every media extension the library takes, leave
+// hidden files out unless Settings show them, and don't follow junctions.
+void TestSiblingMedia() {
+    const std::wstring dir = MakeDir(L"siblings");
+    for (const wchar_t* name : {L"\\a.m4b", L"\\b.wv", L"\\c.txt", L"\\h.mka", L"\\sub\\d.ape", L"\\shy\\e.aiff"})
+        WriteFile(dir + name, "x");
+    SetFileAttributesW((dir + L"\\h.mka").c_str(), FILE_ATTRIBUTE_HIDDEN);
+    SetFileAttributesW((dir + L"\\shy").c_str(), FILE_ATTRIBUTE_HIDDEN);
+    // A junction back up to the folder: following it would find every file again and again.
+    std::wstring cmd = L"cmd /d /c mklink /J \"" + dir + L"\\loop\" \"" + dir + L"\" >nul";
+    STARTUPINFOW si{sizeof(si)};
+    PROCESS_INFORMATION pi{};
+    CHECK(CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi));
+    WaitForSingleObject(pi.hProcess, 10000);
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    CHECK(FileExists(dir + L"\\loop\\a.m4b"));
+
+    auto names = [&dir](const std::vector<std::wstring>& files) {
+        std::wstring out;
+        for (const std::wstring& f : files) out += f.substr(dir.size() + 1) + L";";
+        return out;
+    };
+    CHECK(names(ListSiblingMedia(dir + L"\\a.m4b")) == L"a.m4b;b.wv;");
+    CHECK(names(ListSiblingMedia(dir + L"\\h.mka")) == L"a.m4b;b.wv;h.mka;");  // the hidden file asked about
+    CHECK(names(MediaInFolder(dir, true, "name")) == L"a.m4b;b.wv;sub\\d.ape;");
+    CHECK(names(MediaInFolder(dir, false, "name")) == L"a.m4b;b.wv;");
+    SetListHiddenFiles(true);
+    CHECK(names(MediaInFolder(dir, true, "name")) == L"a.m4b;b.wv;h.mka;shy\\e.aiff;sub\\d.ape;");
+    SetListHiddenFiles(false);
+    RemoveDirectoryW((dir + L"\\loop").c_str());  // the junction only, before the temp tree goes
+}
+
 void TestLyricsFill() {
     const app::Lyrics l = app::ParseLyrics(L"[00:10.00]0123456789\n[00:11.00]next line\n[01:00.00]last");
     CHECK(l.SungFraction(0, 9) == 0);
@@ -4015,6 +4056,63 @@ void TestLogFile() {
     SetDataDirForTests(g_temp + L"\\data");
 }
 
+// P07: three spare decoder surfaces only under the Fast preset with nothing that needs more.
+void TestExtraFrames() {
+    FreshDataDir(L"extra-frames");
+    Config c;
+    auto atStart = [&c] {
+        bool found = false;
+        const std::string v = FindOption(MpvOptions(c), "hwdec-extra-frames", &found);
+        return found ? v : std::string("auto");
+    };
+    CHECK(atStart() == "auto");  // Balanced
+    c.SetString("video.quality", "fast");
+    c.SetString("video.deinterlace", "off");
+    CHECK(atStart() == "3");
+    CHECK(settings::HwdecExtraFrames(c, true) == "auto");  // the D key turned deinterlacing on
+    c.SetBool("video.smoothMotion", true);
+    CHECK(atStart() == "auto");
+    c.SetBool("video.smoothMotion", false);
+    c.SetString("video.deinterlace", "auto");
+    CHECK(atStart() == "auto");
+    c.SetString("video.deinterlace", "off");
+    c.SetString("video.quality", "balanced");
+    CHECK(FindOption(MpvOptionFor(c, "video.quality"), "hwdec-extra-frames") == "auto");
+    settings::SetPowerSaving(true);  // on battery the preset reads Fast
+    CHECK(atStart() == "3");
+    settings::SetPowerSaving(false);
+}
+
+// B04: passwords never reach a log, in Moonbow's own lines or in mpv's.
+void TestRedactSecrets() {
+    const std::pair<const char*, const char*> cases[] = {
+        {"mpv [stream] error: Failed to open http://127.0.0.1:9/get.php?username=u&password=p.",
+         "mpv [stream] error: Failed to open http://127.0.0.1:9/get.php?***"},
+        {"Set property: http-proxy=\"http://me:p%40ss@proxy:3128\" -> 1", "Set property: http-proxy=\"http://***@proxy:3128\" -> 1"},
+        {"playback error (rtsp://admin:s3cret@camera)", "playback error (rtsp://***@camera)"},
+        {"rtsp://admin:s3cret@camera/live?token=1 and https://x.org/a b?", "rtsp://***@camera/live?*** and https://x.org/a b?"},
+        {"open rtsp://admin:pa?ss@camera", "open rtsp://***"},
+        {"open http://a@b@host/x", "open http://***@host/x"},
+        {"Run command: loadfile [url=\"https://h/v.m3u8?sig=abc,def\", flags]", "Run command: loadfile [url=\"https://h/v.m3u8?***\", flags]"},
+        {"magnet:?xt=urn:btih:0123&tr=http%3A%2F%2Ft%2Fa%3Fpasskey%3Dk here", "magnet:?*** here"},
+        {"https://host/@channel/video", "https://host/@channel/video"},
+        {"opening C:\\Videos\\a@b.mkv", "opening C:\\Videos\\a@b.mkv"},
+        {"\\\\?\\C:\\long\\path", "\\\\?\\C:\\long\\path"},
+        {"https://host/path?", "https://host/path?"},
+        {"", ""},
+    };
+    for (const auto& [line, want] : cases) CHECK_MSG(RedactSecrets(line) == want, "%s -> %s", line, RedactSecrets(line).c_str());
+
+    const std::wstring dir = FreshDataDir(L"log-secrets") + L"\\logs";
+    OpenLog(L"9.9.9");
+    Log("mpv: Opening http://user:hunter2@host/a?password=hunter2");
+    CloseLog();
+    std::string text;
+    CHECK(json::ReadFileUtf8(dir + L"\\moonbow.log", &text));
+    CHECK(text.find("hunter2") == std::string::npos && text.find("http://***@host/a?***") != std::string::npos);
+    SetDataDirForTests(g_temp + L"\\data");
+}
+
 // Vectors from a script that matched all 228 UserChoice hashes Windows wrote on a real PC. They use the
 // old ProgIds (Lumen.*): the vectors test the hash, not the name.
 void TestUserChoiceHash() {
@@ -4509,6 +4607,25 @@ std::vector<uint8_t> MakeDeepFrame(int w, int h, F fill) {
             p[0] = static_cast<uint16_t>(c.r), p[1] = static_cast<uint16_t>(c.g), p[2] = static_cast<uint16_t>(c.b), p[3] = 65535;
         }
     return px;
+}
+
+// P16: the scopes' buffers kept between readings leave nothing of the last one behind.
+void TestScopesReuse() {
+    scopes::Request req;
+    req.waveform = req.parade = req.vector = req.cie = true;
+    req.waveMode = scopes::WaveMode::Color;
+    scopes::Scratch kept;
+    for (const auto& [w, h, shift] : {std::tuple{320, 180, 0}, std::tuple{64, 32, 80}, std::tuple{320, 180, 40}}) {
+        const auto f = MakeFrame(w, h, [shift = shift](int x, int y) {
+            return Rgb8{static_cast<uint8_t>((x + shift) % 256), static_cast<uint8_t>((y * 3) % 256),
+                        static_cast<uint8_t>((x * y + shift) % 256)};
+        });
+        scopes::Result fresh, reused;
+        scopes::Analyze(scopes::Frame{f.data(), w, h, w * 4, false}, req, &fresh);
+        scopes::Analyze(scopes::Frame{f.data(), w, h, w * 4, false}, req, &reused, &kept);
+        CHECK(fresh.waveform.px == reused.waveform.px && fresh.parade.px == reused.parade.px);
+        CHECK(fresh.vector.px == reused.vector.px && fresh.cie.px == reused.cie.px);
+    }
 }
 
 void TestScopesAnalyze() {
@@ -5097,6 +5214,7 @@ const TestCase kTests[] = {
     {"lyrics_embedded", TestEmbeddedLyrics},
     {"thumbnails", TestThumbnails},
     {"folder_order", TestFolderOrder},
+    {"sibling_media", TestSiblingMedia},
     {"lyrics_fill", TestLyricsFill},
     {"lyrics_words", TestLyricsWords},
     {"lyrics_lrc", TestLyricsLrc},
@@ -5122,6 +5240,8 @@ const TestCase kTests[] = {
     {"secret_settings", TestSecretSettings},
     {"http_client", TestHttpClient},
     {"log_file", TestLogFile},
+    {"log_secrets", TestRedactSecrets},
+    {"extra_frames", TestExtraFrames},
     {"user_choice_hash", TestUserChoiceHash},
     {"setup_versions", TestSetupVersions},
     {"setup_package", TestSetupPackage},
@@ -5130,6 +5250,7 @@ const TestCase kTests[] = {
     {"update_feed", TestUpdateFeed},
     {"scopes_math", TestScopesMath},
     {"scopes_analyze", TestScopesAnalyze},
+    {"scopes_reuse", TestScopesReuse},
     {"colorist_shaders", TestColoristShaders},
     {"grade_math", TestGradeMath},
     {"grade_balance", TestGradeBalance},

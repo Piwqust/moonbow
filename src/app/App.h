@@ -14,8 +14,10 @@
 
 #include <windows.h>
 
+#include <functional>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -26,6 +28,7 @@ class MainWindow;
 inline constexpr UINT kLibraryMessage = WM_APP + 80;     // MediaLibrary scan results
 inline constexpr UINT kThumbnailsMessage = WM_APP + 81;  // Thumbnails completions
 inline constexpr UINT kTorrentMessage = WM_APP + 82;     // the torrent list changed (app/Torrents)
+inline constexpr UINT kWorkerMessage = WM_APP + 83;      // work of App::RunInBackground is done
 
 // --- navigation --------------------------------------------------------------------
 
@@ -99,6 +102,8 @@ public:
     void StopPlayback();
     // The Stop command: back to 0:00, paused; History and the resume point keep where it stopped.
     void StopAtStart();
+    // The queue's current item once Player::State() is its own (Player::InfoSettled); else null.
+    const QueueItem* PlayingItem() const;
     // Hands the item that plays after the current one to mpv (gapless, prefetch), or none when
     // the queue stops there. Called whenever the queue or its options change.
     void SyncNextInPlayer(bool force = false);
@@ -136,7 +141,7 @@ public:
     // MainWindow::ContentReady: the first screen is complete (stores loaded, its images
     // decoded, a file given at launch showing).
     bool FirstScreenReady() const;
-    bool OpensFileAtStart() const { return !pendingOpen_.empty() || pendingIndex_ >= 0 || playerPending_; }
+    bool OpensFileAtStart() const { return !pendingOpen_.empty() || pendingIndex_ >= 0 || playerPending_ || launchWalk_; }
     // AnimFloat::Now() when the file being opened was asked for (at launch: the process start),
     // until its first frame is up or it fails; -1 when nothing is opening. The seek bar shows a
     // loading line once this is kLoadingLineMs old, and the player's picture fades in after it.
@@ -177,7 +182,14 @@ public:
     void OnMainDestroyed();
     void OnLibraryScanned();
     void OnThumbnails();
-    void FlushStores();
+    void OnWorkerDone();  // kWorkerMessage
+    // `work` runs on a worker thread, the function it returns on the UI thread (not while closing).
+    // `work` must not touch the app. UI thread only, once the main window exists.
+    void RunInBackground(std::function<std::function<void()>()> work);
+    void SaveWindowPlacement();
+    // Writes the stores that changed. `periodic` (the 3 s timer): while a file plays, History only
+    // every 30 s, as its position changes all the time.
+    void FlushStores(bool periodic = false);
     // general.theme / accent to the palette and every window; also when Windows switches
     // light/dark (WM_SETTINGCHANGE) under the System theme.
     void ApplyTheme();
@@ -194,8 +206,13 @@ private:
     void OnConfigChanged(const std::string& key);
     void SaveHistoryPosition();
     double AudioResumePoint(const std::wstring& path) const;
-    void SaveWindowPlacement();
     void RestoreWindowPlacement();
+    // `paths` with every folder replaced by its media (library.openFolder, playback.folderOrder),
+    // then `then`. Folders are walked on a worker (a drive root or a share takes long); without
+    // any, `then` runs at once.
+    void ExpandFolders(std::vector<std::wstring> paths, std::function<void(std::vector<std::wstring>)> then);
+    // `play` is the queue going on by itself: it doesn't drop a folder still being walked.
+    void PlayByItself(const std::function<void()>& play);
     void OnPlaybackEnded();
     void OnAdvanced();
     void FitWindowToVideo();
@@ -219,6 +236,8 @@ private:
     std::map<std::string, std::string> ui_;
     bool uiDirty_ = false;
     double lastHistorySave_ = 0;
+    double historyWrittenAt_ = 0;  // history.json's last periodic write (FlushStores)
+    void WriteHistory();
     Player player_;
     PlayQueue queue_;
     std::unique_ptr<MainWindow> main_;
@@ -257,6 +276,14 @@ private:
     uint64_t infoSerial_ = 0;   // PlayerState::loadSerial whose title/duration the queue item has
     uint64_t torrentSerial_ = 0;  // PlayerState::loadSerial whose torrent subtitles and audio were added
     bool settingCurrent_ = false;  // PlayIndex/OnAdvanced move the queue; they sync mpv themselves
+    struct Mailbox {
+        std::mutex mutex;
+        std::vector<std::function<void()>> done;
+    };
+    std::shared_ptr<Mailbox> mailbox_ = std::make_shared<Mailbox>();  // shared: a worker may outlive the app
+    int folderWalks_ = 0;       // ExpandFolders in flight
+    bool launchWalk_ = false;   // one of them is a folder given at launch
+    uint64_t openRequest_ = 0;  // +1 when something else is asked to play: older folder walks are dropped
 };
 
 inline App& TheApp() {

@@ -2,6 +2,7 @@
 
 #include "app/App.h"
 #include "app/player/Colorist.h"
+#include "app/player/WidgetOnScreen.h"
 #include "core/Log.h"
 #include "ui/Host.h"
 #include "ui/Widget.h"
@@ -22,14 +23,6 @@ using Clock = std::chrono::steady_clock;
 
 double Ms(Clock::duration d) {
     return std::chrono::duration<double, std::milli>(d).count();
-}
-
-// Drawn now: every widget up to the root is visible and its window is on screen.
-bool OnScreen(const ui::Widget* w) {
-    for (const ui::Widget* x = w; x; x = x->Parent())
-        if (!x->visible) return false;
-    const ui::Host* host = w->GetHost();
-    return host && host->Hwnd() && IsWindowVisible(host->Hwnd()) && !IsIconic(host->Hwnd());
 }
 
 }  // namespace
@@ -272,7 +265,7 @@ void VideoFeed::Notify() {
     }
     bool dropped = false;
     for (View& v : views_) {
-        if (OnScreen(v.widget)) {
+        if (WidgetOnScreen(v.widget)) {
             v.widget->Invalidate();
         } else if (v.shown) {
             v.shown = false;  // minimized or hidden: no more readings until it paints again
@@ -294,6 +287,7 @@ void VideoFeed::Run() {
     // readings, they space out (up to one in 2 s); after a few clean ones they speed up again.
     int backoff = 1, clean = 0;
     int64_t drops = -1;
+    scopes::Scratch scratch;  // freed when the feed stops
     std::unique_lock lock(mutex_);
     while (!quit_) {
         const auto now = Clock::now();
@@ -348,7 +342,7 @@ void VideoFeed::Run() {
         Clock::time_point t1 = t0;
         const bool ok = player.GrabFrame(mode, deep, [&](const uint8_t* px, int w, int h, int stride) {
             t1 = Clock::now();
-            scopes::Analyze(scopes::Frame{px, w, h, stride, deep}, req, result.get());
+            scopes::Analyze(scopes::Frame{px, w, h, stride, deep}, req, result.get(), &scratch);
             if (keep) {
                 const size_t bpp = deep ? 8 : 4;
                 frame = std::make_shared<Frame>();

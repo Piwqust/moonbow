@@ -260,10 +260,10 @@ playlists, bookmarks and per-file settings. History can be turned off under **Se
 features stay off until you turn them on: lyrics from LRCLIB, subtitles from OpenSubtitles, posters from TMDB,
 scrobbling to Last.fm and ListenBrainz, the status in Discord. All but LRCLIB need your own free key or account; the
 keys, passwords, tokens and sessions you enter are stored encrypted for your Windows account. Intros are found by
-sound on your computer, and nothing about them leaves it. Links to YouTube and other sites play only if you put your
-own `yt-dlp.exe` next to Moonbow; Moonbow itself downloads nothing. Torrents go online only while one you added
-plays or is being looked up: like any torrent client, it then shows your IP address to the other peers and uploads
-parts of what is playing to them. The torrent's content stays in memory; the list and the `.torrent` files are kept in
+sound on your computer, and nothing about them leaves it. Links to YouTube and other sites play only with your own
+`yt-dlp.exe`, next to Moonbow or in a folder on `PATH`; Moonbow itself downloads nothing. Torrents go online only
+while one you added plays or is being looked up: like any torrent client, it then shows your IP address to the other
+peers and uploads parts of what is playing to them. The torrent's content stays in memory; the list and the `.torrent` files are kept in
 the data folder.
 
 ## Questions

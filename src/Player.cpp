@@ -14,8 +14,12 @@
 #include "torrent/TorrentSource.h"
 #include "torrent/TorrentStream.h"
 
+#include <share.h>
+
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <string>
@@ -49,6 +53,18 @@ enum PropId : uint64_t {
     kPropSpdif,
     kPropAbLoopA,
     kPropAbLoopB,
+    kPropStart,
+};
+
+// ReadFileInfo's reads (Player::InfoSettled).
+constexpr struct {
+    PropId id;
+    const char* name;
+    mpv_format format;
+} kInfoProps[] = {
+    {kPropTimePos, "time-pos", MPV_FORMAT_DOUBLE},  {kPropDuration, "duration", MPV_FORMAT_DOUBLE},
+    {kPropTitle, "media-title", MPV_FORMAT_STRING}, {kPropMetadata, "metadata", MPV_FORMAT_NODE},
+    {kPropPath, "path", MPV_FORMAT_STRING},         {kPropStart, "start", MPV_FORMAT_STRING},
 };
 
 const mpv_node* MapGet(const mpv_node& map, const char* key) {
@@ -77,6 +93,12 @@ double NodeDouble(const mpv_node* n) {
 constexpr uint64_t kAppendReply = 1ull << 40;
 // reply_userdata of the track list read after a file loads; the low bits carry its loadSerial.
 constexpr uint64_t kTracksReply = 1ull << 41;
+// reply_userdata of ReadFileInfo's reads: loadSerial * 8 + the index in kInfoProps.
+constexpr uint64_t kInfoReply = 1ull << 42;
+// reply_userdata of the "af" read for the passthrough fallback.
+constexpr uint64_t kAfReply = 1ull << 43;
+// reply_userdata of Screenshot's command, plus a counter.
+constexpr uint64_t kShotReply = 1ull << 44;
 
 bool NodeFlag(const mpv_node* n) {
     return n && n->format == MPV_FORMAT_FLAG && n->u.flag;
@@ -193,7 +215,6 @@ bool Player::InitOnWorker(int64_t wid) {
     Trace("mpv load dll");
     if (!api_.Load(ExeDir() + L"libmpv-2.dll", &error_)) return false;
     Trace("mpv dll loaded");
-    requestLog_ = reinterpret_cast<decltype(requestLog_)>(GetProcAddress(api_.module, "mpv_request_log_messages"));
     getAsync_ = reinterpret_cast<decltype(getAsync_)>(GetProcAddress(api_.module, "mpv_get_property_async"));
     commandNode_ = reinterpret_cast<decltype(commandNode_)>(GetProcAddress(api_.module, "mpv_command_node"));
     freeNode_ = reinterpret_cast<decltype(freeNode_)>(GetProcAddress(api_.module, "mpv_free_node_contents"));
@@ -262,9 +283,13 @@ bool Player::InitOnWorker(int64_t wid) {
     std::wstring shots = KnownFolderPath(FOLDERID_Pictures, L"Moonbow");
     if (!shots.empty()) opt("screenshot-dir", WideToUtf8(shots));
 
-    std::string hwdec = settings::kAutoHwdec, vf;
+    std::string hwdec = settings::kAutoHwdec, vf, logFile;
     for (const auto& [name, value] : startOptions_) {
         if (CrossfadeOption(name, value)) continue;
+        if (name == "log-file") {  // SetLogFile writes it
+            logFile = value;
+            continue;
+        }
         opt(name.c_str(), value);
         if (name == "hwdec") hwdec = value;
         if (name == "vf") vf = value;
@@ -273,17 +298,19 @@ bool Player::InitOnWorker(int64_t wid) {
     // d3d11 frames mpv drops the filter. app/player/LiveState switches this live.
     if (!vf.empty() && vf.find("d3d11vpp") == std::string::npos) opt("hwdec", CopyBackHwdec(hwdec));
 
+    SetLogFile(logFile);  // before mpv_initialize: its start belongs in the log
     Trace("mpv initialize");
     int err = api_.mpv_initialize(mpv_);
     Trace("mpv initialized");
     if (err < 0) {
         error_ = L"mpv_initialize: " + Utf8ToWide(api_.mpv_error_string(err));
         Log("mpv: " + WideToUtf8(error_));
+        StopLogFile();  // mpv_terminate_destroy waits for every client, and an unstarted core tells none to go
         return false;
     }
     // Warnings and errors go to Moonbow's log. Not verbose: that makes every mpv module format its
     // verbose lines (+2% of a core at 1080p).
-    if (requestLog_) requestLog_(mpv_, "warn");
+    api_.mpv_request_log_messages(mpv_, "warn");
     // A .lrc next to a song is its lyrics (the music view shows them), not a subtitle track.
     const char* noLrc[] = {"change-list", "sub-auto-exts", "remove", "lrc", nullptr};
     api_.mpv_command(mpv_, noLrc);
@@ -367,6 +394,7 @@ unsigned Player::ProcessEvents() {
             }
             case MPV_EVENT_START_FILE: {
                 settledSerial_ = 0;
+                state_.startAt = 0;
                 mpvLogLines_ = 0;
                 // Another file before the fade began (mpv went on by itself): the plan is void.
                 if (crossfader_ && !crossfader_->Switched()) CancelCrossfade();
@@ -395,6 +423,11 @@ unsigned Player::ProcessEvents() {
                 break;
             }
             case MPV_EVENT_COMMAND_REPLY:
+                if (const auto shot = shots_.find(ev->reply_userdata); shot != shots_.end()) {
+                    const auto done = std::move(shot->second);
+                    shots_.erase(shot);
+                    done(ev->error >= 0);
+                }
                 if (ev->reply_userdata == kAppendReply + queueGen_ && ev->error >= 0 && !queuedNext_.empty()) {
                     const auto* cmd = static_cast<const mpv_event_command*>(ev->data);
                     queuedEntry_ = cmd ? NodeInt(MapGet(cmd->result, "playlist_entry_id")) : 0;
@@ -410,6 +443,28 @@ unsigned Player::ProcessEvents() {
                 if (ev->reply_userdata == kTracksReply + state_.loadSerial && ev->error >= 0) {
                     changes |= OnProperty(static_cast<mpv_event_property*>(ev->data), kPropTrackList);
                     tracksSerial_ = state_.loadSerial;
+                }
+                if (const uint64_t i = ev->reply_userdata - (kInfoReply + state_.loadSerial * 8);
+                    i < std::size(kInfoProps) && infoLeft_ > 0) {
+                    // A property the file lacks (a live stream's duration) reads as none.
+                    mpv_event_property none{kInfoProps[i].name, MPV_FORMAT_NONE, nullptr};
+                    changes |= OnProperty(ev->error >= 0 && ev->data ? static_cast<mpv_event_property*>(ev->data) : &none,
+                                          kInfoProps[i].id);
+                    if (--infoLeft_ == 0) {
+                        infoSerial_ = state_.loadSerial;
+                        changes |= kChangeSettled | kChangeMeta;
+                    }
+                }
+                if (ev->reply_userdata == kAfReply) {
+                    // The passthrough fallback dropped the audio filters: set them again, then seek.
+                    const auto* p = ev->error >= 0 ? static_cast<const mpv_event_property*>(ev->data) : nullptr;
+                    const char* af = p && p->format == MPV_FORMAT_STRING ? *static_cast<char**>(p->data) : nullptr;
+                    if (af && *af) {
+                        const std::string chain = af;
+                        SetString("af", "");
+                        SetString("af", chain);
+                    }
+                    Cmd({"seek", "0", "relative+exact"});
                 }
                 break;
             case MPV_EVENT_FILE_LOADED:
@@ -430,6 +485,7 @@ unsigned Player::ProcessEvents() {
                 if (state_.fileLoaded && state_.shownSerial != state_.loadSerial) {
                     Trace("playback started");
                     state_.shownSerial = state_.loadSerial;
+                    ReadFileInfo();
                     changes |= kChangeState;
                 }
                 break;
@@ -451,11 +507,11 @@ unsigned Player::ProcessEvents() {
                 if (spdif_ && std::strcmp(m->prefix, "ao") == 0 &&
                     std::strncmp(m->text, "Failed to initialize audio driver", 33) == 0) {
                     Trace("passthrough unsupported, audio decoded instead");
-                    if (const std::string af = GetPropertyString("af"); !af.empty()) {
-                        SetString("af", "");
-                        SetString("af", af);
-                    }
-                    Cmd({"seek", "0", "relative+exact"});
+                    // Read async (a sync read waits on mpv's core): the reply sets "af" again and seeks.
+                    if (getAsync_)
+                        getAsync_(mpv_, kAfReply, "af", MPV_FORMAT_STRING);
+                    else
+                        Cmd({"seek", "0", "relative+exact"});
                 }
                 break;
             }
@@ -468,9 +524,10 @@ unsigned Player::ProcessEvents() {
                 if (end->reason == MPV_END_FILE_REASON_ERROR) {
                     state_.lastError = Utf8ToWide(api_.mpv_error_string(end->error));
                     state_.failedPath = startedPath_;
-                    const size_t slash = startedPath_.find_last_of(L"\\/");
-                    Log("playback error: " + WideToUtf8(state_.lastError) + " (" +
-                        WideToUtf8(slash == std::wstring::npos ? startedPath_ : startedPath_.substr(slash + 1)) + ")");
+                    // Redacted first: after the last "/" of "rtsp://user:password@camera" stands the password.
+                    std::string name = RedactSecrets(WideToUtf8(startedPath_));
+                    if (const size_t slash = name.find_last_of("\\/"); slash != std::string::npos) name.erase(0, slash + 1);
+                    Log("playback error: " + WideToUtf8(state_.lastError) + " (" + name + ")");
                     // The previous file's "loaded" must not outlive it: opened after a playing file,
                     // the path change would otherwise count as a load and clear the error at once.
                     state_.fileLoaded = false;
@@ -514,6 +571,7 @@ unsigned Player::OnProperty(const mpv_event_property* prop, uint64_t id) {
         case kPropMute: state_.mute = flag(); SyncCrossfade(); return kChangeVolume;
         case kPropTitle: state_.title = str(); return kChangeMeta;
         case kPropPath: state_.path = str(); return kChangeFile;
+        case kPropStart: state_.startAt = has ? std::atof(*static_cast<char**>(prop->data)) : 0.0; return 0;
         case kPropIdle:
             state_.idle = flag();
             if (state_.idle) {
@@ -604,6 +662,17 @@ unsigned Player::OnProperty(const mpv_event_property* prop, uint64_t id) {
     }
 }
 
+void Player::ReadFileInfo() {
+    infoSerial_ = 0;
+    if (!getAsync_) {
+        infoSerial_ = state_.loadSerial;
+        return;
+    }
+    infoLeft_ = std::size(kInfoProps);
+    for (size_t i = 0; i < std::size(kInfoProps); ++i)
+        getAsync_(mpv_, kInfoReply + state_.loadSerial * 8 + i, kInfoProps[i].name, kInfoProps[i].format);
+}
+
 // Commands from the UI thread are async: mpv's video window is a child of our
 // window, so a synchronous call that waits on mpv's VO thread could deadlock.
 void Player::Cmd(std::initializer_list<const char*> args) {
@@ -650,6 +719,10 @@ void Player::SetProperty(const char* name, const std::string& value) {
 
 void Player::ApplySetting(const std::string& name, const std::string& value) {
     if (CrossfadeOption(name, value)) return;
+    if (name == "log-file") {
+        if (state_.ready) SetLogFile(value);
+        return;
+    }
     // The colorist's grade maps these on every change of a wheel or a curve: an unchanged list would
     // make mpv reload the shaders for nothing.
     if (name == "glsl-shaders" || name == "glsl-shader-opts") {
@@ -667,12 +740,6 @@ std::string Player::GetPropertyString(const char* name) {
     std::string out = v;
     api_.mpv_free(v);
     return out;
-}
-
-double Player::GetPropertyDouble(const char* name, double fallback) {
-    double v = fallback;
-    if (!mpv_ || api_.mpv_get_property(mpv_, name, MPV_FORMAT_DOUBLE, &v) < 0) return fallback;
-    return v;
 }
 
 uint64_t Player::Observe(const char* name, mpv_format format, PropertyCallback cb) {
@@ -713,9 +780,11 @@ std::string Player::LoadfileOptions(const std::wstring& path) const {
     // mpv does not know a torrent stream is a network one: with its cache on, reads that wait for
     // peers don't stall playback, and the seek bar shows what is buffered. After a stall it waits
     // for 5 s of video, not 1: a swarm slower than the video then stops it now and then instead
-    // of every couple of seconds.
+    // of every couple of seconds. The torrent engine already holds the pieces in memory, so mpv's
+    // own cache stays small (by default another 150 MiB ahead and 50 MiB behind).
     if (torrent::IsStreamUrl(path)) {
-        opts += opts.empty() ? "cache=yes,cache-pause-wait=5" : ",cache=yes,cache-pause-wait=5";
+        if (!opts.empty()) opts += ',';
+        opts += "cache=yes,cache-pause-wait=5,demuxer-max-bytes=48MiB,demuxer-max-back-bytes=8MiB";
         if (const std::string subs = TorrentSubtitles(path); !subs.empty()) opts += "," + subs;
     }
     // Songs always start from the top, also when an older Moonbow saved a position for them. Long
@@ -906,18 +975,19 @@ void Player::AddAudio(const std::wstring& path, bool quiet) {
     Cmd({"audio-add", p.c_str(), "select"});
 }
 
-void Player::Screenshot(const std::wstring& file, bool withSubtitles) {
-    if (!state_.fileLoaded) return;
+void Player::Screenshot(const std::wstring& file, bool withSubtitles, std::function<void(bool)> done) {
+    if (!state_.fileLoaded || !mpv_) return;
     const char* mode = withSubtitles ? "subtitles" : "video";
+    const std::string f = WideToUtf8(file);
+    const char* shot[] = {"screenshot", mode, nullptr};
+    const char* toFile[] = {"screenshot-to-file", f.c_str(), mode, nullptr};
+    const uint64_t reply = done ? kShotReply + ++nextShot_ : 0;
+    if (done) shots_[reply] = std::move(done);
     // A scopes' frame grab sets mpv's screenshot options for itself: let it put them back first
-    // (at most one grab, tens of milliseconds). mpv then runs this before the next grab's changes.
+    // (at most one grab, tens of milliseconds; its analysis runs unlocked). mpv then runs this
+    // before the next grab's changes.
     std::lock_guard serial(grabSerial_);
-    if (file.empty()) {
-        Cmd({"screenshot", mode});
-    } else {
-        const std::string f = WideToUtf8(file);
-        Cmd({"screenshot-to-file", f.c_str(), mode});
-    }
+    api_.mpv_command_async(mpv_, reply, file.empty() ? shot : toFile);
 }
 
 void Player::SetRecording(const std::wstring& file) {
@@ -944,7 +1014,7 @@ bool Player::GrabFrame(GrabMode mode, bool deep, const FrameUse& use) {
     std::shared_lock lock(grabLock_);
     mpv_handle* mpv = grabMpv_.load();
     if (!mpv || !commandNode_ || !freeNode_) return false;
-    std::lock_guard serial(grabSerial_);
+    std::unique_lock serial(grabSerial_);
     // mpv's screenshot options decide what the grab is (player/screenshot.c): with a format that can
     // carry a colour space (PNG, tagged) the GPU renders the frame in the video's own space, not
     // converted to sRGB; screenshot-sw skips the GPU. Set around the grab and put back after, so the
@@ -992,6 +1062,7 @@ bool Player::GrabFrame(GrabMode mode, bool deep, const FrameUse& use) {
     bool ok = commandNode_(mpv, &cmd, &result) >= 0;
     for (const Saved& o : opts)
         if (o.value != o.want && !o.value.empty()) api_.mpv_set_option_string(mpv, o.name, o.value.c_str());
+    serial.unlock();  // `use` reads this grab's own pixels: a screenshot needn't wait for it
     if (!ok) return false;
     int64_t w = NodeInt(MapGet(result, "w")), h = NodeInt(MapGet(result, "h")), stride = NodeInt(MapGet(result, "stride"));
     const mpv_node* data = MapGet(result, "data");
@@ -1046,8 +1117,52 @@ void Player::Shutdown() {
         api_.mpv_terminate_destroy(mpv);
         Trace("close: mpv destroyed");
     }
+    if (logThread_.joinable()) logThread_.join();  // ended with mpv's shutdown event
     if (state_.ready) state_.ready = false;
     stopped_ = true;
+}
+
+// --- mpv.log -----------------------------------------------------------------------------------
+
+void Player::SetLogFile(const std::string& path) {
+    if (path == logPath_) return;
+    StopLogFile();
+    logPath_ = path;
+    if (path.empty() || !mpv_) return;
+    mpv_handle* client = api_.mpv_create_client(mpv_, "moonbow-log");
+    if (!client) return;
+    FILE* file = _wfsopen(Utf8ToWide(path).c_str(), L"wb", _SH_DENYWR);
+    if (!file) {
+        api_.mpv_destroy(client);
+        return;
+    }
+    api_.mpv_request_log_messages(client, "debug");  // what mpv's own log-file holds
+    logClient_ = client;
+    logStop_ = false;
+    logThread_ = std::thread([this, client, file] {
+        const auto start = std::chrono::steady_clock::now();
+        while (!logStop_) {
+            const mpv_event* ev = api_.mpv_wait_event(client, -1);
+            if (ev->event_id == MPV_EVENT_SHUTDOWN) break;
+            if (ev->event_id != MPV_EVENT_LOG_MESSAGE) continue;
+            const auto* m = static_cast<const mpv_event_log_message*>(ev->data);
+            const std::string text = RedactSecrets(m->text);  // the text ends with "\n"
+            fprintf(file, "[%8.3f][%c][%s] %s",
+                    std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count(), m->level[0],
+                    m->prefix, text.c_str());
+            fflush(file);  // a crash right after must not lose the line
+        }
+        fclose(file);
+        api_.mpv_destroy(client);
+    });
+}
+
+void Player::StopLogFile() {
+    if (!logThread_.joinable()) return;
+    logStop_ = true;
+    api_.mpv_wakeup(logClient_);
+    logThread_.join();
+    logPath_.clear();
 }
 
 // --- crossfade ---------------------------------------------------------------------------------

@@ -11,6 +11,7 @@
 #include "core/Log.h"
 #include "core/Paths.h"
 #include "library/MediaTypes.h"
+#include "ui/Anim.h"
 
 #include <windows.h>
 
@@ -33,6 +34,16 @@ constexpr double kScanSeconds = 600;  // the intro is in the first 10 minutes...
 constexpr double kScanShare = 0.45;   // ...and in the first half: shared end credits are not it
 constexpr double kScanAtLeast = 180;  // short episodes: their first three minutes all the same
 constexpr size_t kMaxEntries = 4000;
+constexpr double kHealthyMs = 120000;  // playback without a stall before a scan starts
+
+// Reading ten minutes of two episodes over the network would compete with the playing one.
+bool OnNetwork(std::wstring_view p) {
+    if (p.starts_with(LR"(\\?\)") && !p.substr(4).starts_with(LR"(UNC\)")) p.remove_prefix(4);
+    if (p.starts_with(LR"(\\)")) return true;
+    if (p.size() < 2 || p[1] != L':') return false;
+    const wchar_t root[] = {p[0], L':', L'\\', 0};
+    return GetDriveTypeW(root) == DRIVE_REMOTE;
+}
 
 struct Entry {
     std::wstring path;
@@ -106,8 +117,21 @@ public:
     }
 
 private:
+    // The playing episode has run two minutes without a stall, or is paused: the scan won't hold
+    // up its start. UI thread; asked again and again as playback goes on (the skip button).
+    bool GoodTimeToScan(const std::wstring& key) {
+        const PlayerState& s = TheApp().player().State();
+        const double now = ui::AnimFloat::Now();
+        if (key != watched_ || s.buffering) {
+            watched_ = key;
+            healthySince_ = now;
+        }
+        return s.paused || now - healthySince_ >= kHealthyMs;
+    }
+
     // UI thread, mu_ held: queue a comparison with a neighbouring episode, once a session.
     void Request(const std::wstring& path, const std::wstring& key) {
+        if (!GoodTimeToScan(key) || OnNetwork(path)) return;
         if (!asked_.insert(key).second) return;
         const std::vector<std::wstring> siblings = ListSiblingMedia(path);
         std::wstring neighbour;
@@ -266,6 +290,8 @@ private:
     std::deque<std::pair<std::wstring, std::wstring>> jobs_;
     std::map<std::wstring, Entry> store_;       // PathKey -> result
     std::set<std::wstring> asked_, checked_;    // this session: compared / size verified
+    std::wstring watched_;                      // GoodTimeToScan: the file and since when
+    double healthySince_ = 0;
     std::deque<std::pair<std::wstring, std::shared_ptr<audio::intro::Print>>> prints_;  // worker only
 };
 

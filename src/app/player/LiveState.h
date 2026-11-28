@@ -22,6 +22,8 @@ struct LiveValues {
     double audioDelay = 0, subDelay = 0, subScale = 1, subPos = 100, subSpeed = 1;
     double brightness = 0, contrast = 0, saturation = 0, gamma = 0, hue = 0;
     double zoom = 0, rotate = 0, panX = 0, panY = 0;
+    double aspectOverride = -1;   // video-aspect-override, -1: none
+    bool recording = false;       // stream-record is set
     double abA = NAN, abB = NAN;  // A-B loop points, NaN = not set
     int64_t secondarySid = 0;
     bool subVisible = true;
@@ -40,6 +42,16 @@ public:
 
     // Observes the mpv properties as soon as the player is ready (safe to call any time).
     void Start();
+    // Records the stream to `file` ("" stops); V().recording follows at once, so a quick second
+    // press stops what the first one started.
+    void SetRecording(const std::wstring& file);
+    // hwdec-extra-frames for the preset, smooth motion and mpv's deinterlace (settings::
+    // HwdecExtraFrames); also App::UpdatePowerSaving.
+    void ApplyExtraFrames();
+    // The main window has been minimized a while (MainWindow): decoding the video stops while the
+    // sound plays on, until `off` is false again. Not for music, a video without sound, a finished
+    // file or while recording. A new file comes with its video on; asked again, it goes off too.
+    void SetVideoOff(bool off);
     void RefreshDevices();
 
     // --- Moonbow-managed video tweaks ---------------------------------------------------
@@ -79,7 +91,8 @@ public:
     int sleepMinutes = 0;  // 0 = off
     void SetSleepTimer(int minutes);
     bool stopAfter = false;  // pause at the end of the current item (one-shot)
-    void SetStopAfter(bool on);
+    // `queueNext` off when the item has ended: mpv would start a newly queued one at once.
+    void SetStopAfter(bool on, bool queueNext = true);
 
     // --- presets (ui.json "player.presets") -----------------------------------------------
     struct Preset {
@@ -156,6 +169,10 @@ private:
     int64_t areaW_ = 0, areaH_ = 0;  // video area (osd-dimensions), the upscaler's target
     uintptr_t areaTimer_ = 0;
     std::string appliedHwdec_;     // hwdec mpv runs with (copy-back while CPU filters are on)
+    std::string appliedExtraFrames_;  // hwdec-extra-frames mpv has
+    bool videoOff_ = false;        // SetVideoOff: the track offVid_ of load offSerial_ is off
+    int64_t offVid_ = 0;
+    uint64_t offSerial_ = 0;
     bool vfPending_ = false;       // CPU filters wait for the decoder to switch to copy-back
     uintptr_t vfTimer_ = 0;        // applies them anyway if it never reports that
     // Per-file settings of the loaded file.

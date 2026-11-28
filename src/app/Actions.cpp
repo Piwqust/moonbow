@@ -339,11 +339,12 @@ void ChangeSpeed(double delta, bool reset = false) {
     Toast(buf, "speed");
 }
 
+// Current values come from LiveState's observed ones: a sync read would wait on mpv's core, which
+// can be busy with its video window, a child of ours (Player.cpp).
 void Zoom(double delta, bool reset = false) {
-    Player& p = TheApp().player();
-    double z = reset ? 0 : p.GetPropertyDouble("video-zoom", 0) + delta;
+    double z = reset ? 0 : Live().V().zoom + delta;
     z = std::clamp(z, -2.0, 3.0);
-    p.SetProperty("video-zoom", z);
+    TheApp().player().SetProperty("video-zoom", z);
     Toast(Fmt(Tr(L"Zoom {0}%"), static_cast<long long>(std::lround(std::pow(2.0, z) * 100))), "zoom");
 }
 
@@ -502,9 +503,9 @@ void ShowCommandPalette() {
 bool Enabled(Action a) {
     const PlayerState& s = PS();
     switch (a) {
+        case Action::Snapshot: return s.fileLoaded && s.hasVideo;
         case Action::PlayPause:
         case Action::Stop:
-        case Action::Snapshot:
         case Action::Record:
         case Action::SeekForward:
         case Action::SeekBackward:
@@ -624,12 +625,12 @@ void Run(Action a) {
             break;
         case Action::ABLoop: {
             // mpv's ab-loop cycles: set A, set B, clear.
-            const std::string pa = p.GetPropertyString("ab-loop-a"), pb = p.GetPropertyString("ab-loop-b");
+            const double a0 = Live().V().abA, b0 = Live().V().abB;  // NaN = not set
             p.Command({"ab-loop"});
-            if (pa.empty() || pa == "no")
+            if (std::isnan(a0))
                 Toast(Fmt(Tr(L"Loop start {0}"), {Clock(s.position)}), "repeat_right");
-            else if (pb.empty() || pb == "no")
-                Toast(Fmt(Tr(L"Loop {0} – {1}"), {Clock(std::atof(pa.c_str())), Clock(s.position)}), "repeat_right");
+            else if (std::isnan(b0))
+                Toast(Fmt(Tr(L"Loop {0} – {1}"), {Clock(a0), Clock(s.position)}), "repeat_right");
             else
                 Toast(Tr(L"Loop off"), "repeat_right");
             break;
@@ -668,21 +669,21 @@ void Run(Action a) {
         }
         case Action::AudioDelayUp:
         case Action::AudioDelayDown: {
-            const double d = p.GetPropertyDouble("audio-delay", 0) + (a == Action::AudioDelayUp ? 0.05 : -0.05);
+            const double d = Live().V().audioDelay + (a == Action::AudioDelayUp ? 0.05 : -0.05);
             p.SetProperty("audio-delay", d);
             Toast(Fmt(Tr(L"Audio delay {0} ms"), static_cast<long long>(std::lround(d * 1000))), "audio");
             break;
         }
         case Action::CycleSubtitles: p.CycleTrack("sid"); break;  // named by OnTrackChoice
         case Action::ToggleSubtitles: {
-            const bool shown = p.GetPropertyString("sub-visibility") != "no";
+            const bool shown = Live().V().subVisible;
             p.Command({"cycle", "sub-visibility"});
             Toast(shown ? Tr(L"Subtitles hidden") : Tr(L"Subtitles shown"), "subtitles");
             break;
         }
         case Action::SubtitleDelayUp:
         case Action::SubtitleDelayDown: {
-            const double d = p.GetPropertyDouble("sub-delay", 0) + (a == Action::SubtitleDelayUp ? 0.05 : -0.05);
+            const double d = Live().V().subDelay + (a == Action::SubtitleDelayUp ? 0.05 : -0.05);
             p.SetProperty("sub-delay", d);
             Toast(Fmt(Tr(L"Subtitle delay {0} ms"), static_cast<long long>(std::lround(d * 1000))), "subtitles");
             break;
@@ -711,23 +712,26 @@ void Run(Action a) {
             w->SetPictureInPicture(!w->PictureInPicture());
             break;
         case Action::Snapshot: {
-            if (!s.fileLoaded) break;
+            if (!Enabled(a)) break;  // a song has no picture
             std::wstring dir = Utf8ToWide(app.config().GetString("video.screenshotDir"));
             if (dir.empty()) dir = KnownFolderPath(FOLDERID_Pictures, L"Moonbow");
             if (!PrepareOutputFolder(dir)) {
                 CantSaveToast(dir, "video");
                 break;
             }
-            p.Screenshot({}, app.config().GetBool("video.screenshotSubtitles"));
-            SavedToast(Fmt(Tr(L"Snapshot saved to {0}"), {dir}), "snapshot", dir, false);
+            p.Screenshot({}, app.config().GetBool("video.screenshotSubtitles"), [dir](bool saved) {
+                if (saved)
+                    SavedToast(Fmt(Tr(L"Snapshot saved to {0}"), {dir}), "snapshot", dir, false);
+                else
+                    CantSaveToast(dir, "video");
+            });
             break;
         }
         case Action::Record: {
             static std::wstring dir, file;  // where the running recording goes
             // mpv's option is the truth: it is cleared when the file changes or closes
             // (reset-on-next-file), where a flag of our own went stale.
-            const bool start = p.GetPropertyString("stream-record").empty();
-            if (start) {
+            if (!Live().V().recording) {
                 dir = Utf8ToWide(app.config().GetString("recording.folder"));
                 if (dir.empty()) dir = KnownFolderPath(FOLDERID_Videos, L"Moonbow");
                 if (!PrepareOutputFolder(dir)) {
@@ -743,10 +747,10 @@ void Run(Action a) {
                 file = dir + name + L".mkv";
                 for (int n = 2; GetFileAttributesW(file.c_str()) != INVALID_FILE_ATTRIBUTES; ++n)
                     file = dir + name + L" (" + std::to_wstring(n) + L").mkv";
-                p.SetRecording(file);
+                Live().SetRecording(file);
                 Toast(Tr(L"Recording started"), "record");
             } else {
-                p.SetRecording(L"");
+                Live().SetRecording(L"");
                 SavedToast(Fmt(Tr(L"Recording saved to {0}"), {dir}), "record", file, true);
             }
             break;
@@ -759,7 +763,7 @@ void Run(Action a) {
             const wchar_t* labels[] = {L"Default", L"16:9", L"4:3", L"2.35:1", L"1:1"};
             // Continue from the real override (it resets per file and can be set elsewhere).
             const double ratios[] = {-1, 16.0 / 9, 4.0 / 3, 2.35, 1};
-            const double cur = p.GetPropertyDouble("video-aspect-override", -1);
+            const double cur = Live().V().aspectOverride;
             int i = 0;
             for (int k = 0; k < 5; ++k)
                 if (std::abs(cur - ratios[k]) < 0.01) i = k;
@@ -769,7 +773,7 @@ void Run(Action a) {
             break;
         }
         case Action::Rotate: {
-            const int r = (static_cast<int>(p.GetPropertyDouble("video-rotate", 0)) + 90) % 360;
+            const int r = (static_cast<int>(Live().V().rotate) + 90) % 360;
             p.SetProperty("video-rotate", std::to_string(r));  // a choice option: mpv rejects a double
             Toast(Fmt(Tr(L"Rotation {0}°"), r), "refresh");
             break;
@@ -964,10 +968,9 @@ void ShowOpenNote(OpenNote& note, const std::wstring& text, const char* icon) {
 // Once per file: mpv's watch-later put it back where it was left (its file-local "start").
 void ResumeToast() {
     const PlayerState& s = PS();
-    if (!s.fileLoaded || s.loadSerial == g_resumeChecked) return;
+    if (!TheApp().player().InfoSettled() || s.loadSerial == g_resumeChecked) return;
     g_resumeChecked = s.loadSerial;
-    const double start = std::atof(TheApp().player().GetPropertyString("start").c_str());
-    if (start >= 1) ShowOpenNote(g_resumeNote, Fmt(Tr(L"Resuming from {0}"), {Clock(start)}), "play");
+    if (s.startAt >= 1) ShowOpenNote(g_resumeNote, Fmt(Tr(L"Resuming from {0}"), {Clock(s.startAt)}), "play");
 }
 
 }  // namespace
@@ -1000,13 +1003,14 @@ void OnPlayerChangeForOsd(unsigned changes) {
         }
         return title;
     };
+    // With the new file's own title (kChangeSettled): right after a move on, the old one lingers.
     // Screen readers hear the new track as it starts (the title bar changes silently).
     static uint64_t announced = 0;
-    if ((changes & kChangeFile) && PS().fileLoaded && PS().loadSerial != announced) {
+    if ((changes & kChangeSettled) && PS().loadSerial != announced) {
         announced = PS().loadSerial;
         ui::a11y::Announce(Win(), titleNow());
     }
-    if ((changes & kChangeFile) && PS().loadSerial != g_toastSerial) {
+    if ((changes & kChangeSettled) && PS().loadSerial != g_toastSerial) {
         // Whatever was pending or on screen was about the previous file.
         g_pendingOsd = PendingOsd::None;
         if (ui::AnimFloat::Now() - g_toastAt < kToastMs) {
@@ -1017,7 +1021,7 @@ void OnPlayerChangeForOsd(unsigned changes) {
         ResumeToast();
         return;
     }
-    if (changes & kChangeFile) ResumeToast();
+    if (changes & kChangeSettled) ResumeToast();
     if (g_pendingOsd == PendingOsd::None) return;
     if (ui::AnimFloat::Now() > g_pendingUntil) {
         g_pendingOsd = PendingOsd::None;

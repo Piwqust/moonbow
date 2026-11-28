@@ -131,6 +131,34 @@ void Save() {
     json::WriteFileAtomic(path, json::Serialize(doc, true));
 }
 
+// A batch rejected for what is in it would be sent again forever, holding the later listens back.
+// It then goes one listen at a time, and one rejected alone is dropped. After three in a row the
+// rest waits: more likely something else is wrong than every listen.
+struct Retry {
+    size_t oneByOne = 0;  // this many still to send singly
+    int droppedInRow = 0;
+
+    size_t BatchSize(size_t pending) const { return std::min(pending, oneByOne ? size_t{1} : kBatch); }
+    void Sent(size_t n) {
+        oneByOne -= std::min(oneByOne, n);
+        droppedInRow = 0;
+    }
+    // True when the rejected batch of `n` should be tried again now (singly, or without its one bad listen).
+    bool Rejected(std::vector<net::ListenInfo>& list, size_t n, const char* service) {
+        if (n > 1) {
+            oneByOne = n;
+            return true;
+        }
+        if (droppedInRow >= 3 || list.empty()) return false;
+        ++droppedInRow;
+        Log(std::string(service) + ": a rejected listen is dropped: " + json::ToUtf8(list.front().artist + L" - " + list.front().title));
+        list.erase(list.begin());
+        if (oneByOne) --oneByOne;
+        Save();
+        return true;
+    }
+};
+
 // --- Last.fm ---------------------------------------------------------------------------------
 
 const wchar_t kLastfmApi[] = L"https://ws.audioscrobbler.com/2.0/";
@@ -211,12 +239,13 @@ void LastfmSignedOut() {
 }
 
 bool g_lastfmBusy = false;
+Retry g_lastfmRetry;
 
 void FlushLastfm() {
     Pending& p = Loaded();
     Prune(p.lastfm, true);
     if (!LastfmOn() || !LastfmKeys() || LastfmSession().empty() || p.lastfm.empty() || g_lastfmBusy) return;
-    const size_t n = std::min(p.lastfm.size(), kBatch);
+    const size_t n = g_lastfmRetry.BatchSize(p.lastfm.size());
     std::map<std::string, std::string> params{{"method", "track.scrobble"}, {"sk", LastfmSession()}};
     for (size_t i = 0; i < n; ++i) {
         const net::ListenInfo& l = p.lastfm[i];
@@ -237,11 +266,13 @@ void FlushLastfm() {
             // Accepted or ignored (too old, a filtered name): either way done with them.
             p.lastfm.erase(p.lastfm.begin(), p.lastfm.begin() + static_cast<std::ptrdiff_t>(std::min(n, p.lastfm.size())));
             Save();
+            g_lastfmRetry.Sent(n);
             if (!p.lastfm.empty()) FlushLastfm();
             return;
         }
         Log("lastfm: scrobble failed, status " + std::to_string(resp.status) + ", error " + std::to_string(a.error));
         if (a.error == 9) LastfmSignedOut();
+        if (a.error == 6 && g_lastfmRetry.Rejected(p.lastfm, n, "lastfm")) FlushLastfm();  // invalid parameters
         // Anything else (offline, 11/16 service down, 29 rate limit): they wait for the next one.
     });
 }
@@ -286,6 +317,7 @@ net::Request ListenBrainzPost(const char* type, const std::vector<net::ListenInf
 
 bool g_listenBrainzBusy = false;
 bool g_listenBrainzRefusedSaid = false;
+Retry g_listenBrainzRetry;
 
 void ListenBrainzRefused() {
     if (g_listenBrainzRefusedSaid) return;
@@ -297,7 +329,7 @@ void FlushListenBrainz() {
     Pending& p = Loaded();
     Prune(p.listenbrainz, false);
     if (!ListenBrainzOn() || p.listenbrainz.empty() || g_listenBrainzBusy) return;
-    const size_t n = std::min(p.listenbrainz.size(), kBatch);
+    const size_t n = g_listenBrainzRetry.BatchSize(p.listenbrainz.size());
     const std::vector<net::ListenInfo> batch(p.listenbrainz.begin(), p.listenbrainz.begin() + static_cast<std::ptrdiff_t>(n));
     g_listenBrainzBusy = true;
     net::Send(ListenBrainzPost(n == 1 ? "single" : "import", batch), [n](const net::Response& resp) {
@@ -307,11 +339,14 @@ void FlushListenBrainz() {
             p.listenbrainz.erase(p.listenbrainz.begin(),
                                  p.listenbrainz.begin() + static_cast<std::ptrdiff_t>(std::min(n, p.listenbrainz.size())));
             Save();
+            g_listenBrainzRetry.Sent(n);
             if (!p.listenbrainz.empty()) FlushListenBrainz();
             return;
         }
         Log("listenbrainz: submit failed, status " + std::to_string(resp.status));
         if (resp.error == net::Error::None && resp.status == 401) ListenBrainzRefused();
+        if (resp.status == 400 && g_listenBrainzRetry.Rejected(p.listenbrainz, n, "listenbrainz"))
+            FlushListenBrainz();  // 400: the listens themselves are refused
     });
 }
 
@@ -341,7 +376,9 @@ Play& Current() {
 void OnPlayerChanged(unsigned changes) {
     if (!LastfmOn() && !ListenBrainzOn()) return;
     const PlayerState& s = TheApp().player().State();
-    if (!s.fileLoaded || s.path.empty()) return;
+    // Only the file's own values: right after a gapless move on, the previous song's tags linger and
+    // the first ones taken stay.
+    if (!TheApp().player().InfoSettled() || s.path.empty()) return;
     Play& p = Current();
     if (s.loadSerial != p.serial) {
         p = Play{};
