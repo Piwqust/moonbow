@@ -1952,7 +1952,9 @@ LRESULT Host::WndProc(UINT msg, WPARAM wp, LPARAM lp) {
             break;
 
         case WM_SIZE:
-            if (wp != SIZE_MINIMIZED) {
+            if (wp == SIZE_MINIMIZED) {
+                if (onMinimized) onMinimized();
+            } else {
                 const bool drawnAhead = surface_.Resize(LOWORD(lp), HIWORD(lp));
                 layoutDirty_ = true;
                 OnResize();

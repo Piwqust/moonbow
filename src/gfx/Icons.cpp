@@ -38,16 +38,15 @@ struct DocKey {
     const IconSource* icon;
     uint32_t primary;
     uint32_t secondary;
-    uint32_t generation;
     bool operator==(const DocKey& o) const {
-        return icon == o.icon && primary == o.primary && secondary == o.secondary && generation == o.generation;
+        return icon == o.icon && primary == o.primary && secondary == o.secondary;
     }
 };
 
 struct DocKeyHash {
     size_t operator()(const DocKey& k) const {
         return std::hash<const void*>()(k.icon) ^ (static_cast<size_t>(k.primary) << 7) ^
-               (static_cast<size_t>(k.secondary) << 31) ^ k.generation;
+               (static_cast<size_t>(k.secondary) << 31);
     }
 };
 
@@ -91,8 +90,15 @@ void Icons::Draw(ID2D1DeviceContext5* ctx, std::string_view name, const ui::Rect
     const IconSource* icon = Find(name);
     if (!icon || box.Empty() || primary.a <= 0.001f) return;
 
-    DocKey key{icon, primary.Rgb(), secondary.Rgb(), Gpu::Get().Generation()};
+    const DocKey key{icon, primary.Rgb(), secondary.Rgb()};
     auto& cache = Cache();
+    // A document belongs to its device: all go with it (the startup software device's would keep
+    // that device alive).
+    static uint32_t generation = 0;
+    if (const uint32_t now = Gpu::Get().Generation(); now != generation) {
+        cache.clear();
+        generation = now;
+    }
     auto it = cache.find(key);
     if (it == cache.end()) {
         if (cache.size() > 1500) cache.clear();

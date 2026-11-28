@@ -675,7 +675,11 @@ PlayerView::PlayerView(MainWindow* window) : window_(window) {
             if (px != thinPx_) Invalidate();
         }
     });
-    screenConn_ = Connect(TheApp().screenChanged, [this] { UpdateStats(); });
+    screenConn_ = Connect(TheApp().screenChanged, [this] {
+        UpdateStats();
+        if (TheApp().PlayerShown()) TheApp().images().Trim();  // the library's pictures are out of sight
+    });
+    window->onMinimized = [] { TheApp().images().Trim(); };
     coloristConn_ = Connect(Colorist::Get().changed, [this] { Invalidate(); });
     sampleConn_ = Connect(Colorist::Get().sampled, [this] { Invalidate(); });
     // Subtitles shown, moved or resized: the skip / next-episode chips keep clear of them.
