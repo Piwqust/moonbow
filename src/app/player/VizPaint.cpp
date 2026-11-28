@@ -82,15 +82,75 @@ void VizPaint::Spectrum(Painter& p, const Rect& r, const audio::VisualFrame& fra
     const float pitch = seg + space;
     const int rows = std::max(1, static_cast<int>(r.h * (wing ? 0.45f : 0.9f) / pitch));
     const float base = wing ? std::round(r.Cy() + pitch / 2) : r.Bottom();
-    for (int i = 0; i < n; ++i) {
+    auto column = [&](int i, float& x0, float& x1) {
         const int slot = reverse ? n - 1 - i : i;
-        const float x0 = std::round(r.x + slot * step), x1 = std::round(r.x + (slot + 0.78f) * step);
+        x0 = std::round(r.x + slot * step);
+        x1 = std::round(r.x + (slot + 0.78f) * step);
+    };
+    auto segments = [&](Painter& to, int i, int lit) {
+        float x0, x1;
+        column(i, x0, x1);
         const float fade = wing ? 1.0f - 0.7f * i / (n - 1) : 1.0f;
-        const int lit = rest ? 1 : std::max(1, static_cast<int>(std::round(frame.bands[i] * rows)));
         for (int k = 0; k < lit; ++k) {
             const Color c = white.Fade((0.38f + 0.5f * k / rows) * fade);
-            p.Fill({x0, base - (k + 1) * pitch + space, x1 - x0, seg}, c);
-            if (wing && k > 0) p.Fill({x0, base + space + (k - 1) * pitch, x1 - x0, seg}, c);
+            to.Fill({x0, base - (k + 1) * pitch + space, x1 - x0, seg}, c);
+            if (wing && k > 0) to.Fill({x0, base + space + (k - 1) * pitch, x1 - x0, seg}, c);
+        }
+    };
+
+    ID2D1DeviceContext5* ctx = p.Ctx();
+    float dpi = 96, dpiY = 96;
+    ctx->GetDpi(&dpi, &dpiY);
+    const float scale = dpi / 96;
+    LitBars& cache = lit_[reverse ? 1 : 0];
+    const uint32_t gen = gfx::Gpu::Get().Generation();
+    if (cache.r.x != r.x || cache.r.y != r.y || cache.r.w != r.w || cache.r.h != r.h || cache.scale != scale ||
+        cache.generation != gen || cache.white.r != white.r || cache.white.g != white.g || cache.white.b != white.b ||
+        cache.white.a != white.a || cache.wing != wing) {
+        cache = {r, scale, gen, white, wing, nullptr, {}};
+        // Copying is exact only while a whole pixel boundary lies in every gap between segments
+        // and between bars: each copy then holds one bar's segments and nothing of the next.
+        bool apart = space * scale >= 1;
+        for (int slot = 0; apart && slot + 1 < n; ++slot) {
+            const float end = std::round(r.x + (slot + 0.78f) * step), next = std::round(r.x + (slot + 1) * step);
+            apart = std::ceil(end * scale) <= std::floor(next * scale);
+        }
+        const float top = base - rows * pitch + space, bottom = wing ? base + (rows - 1) * pitch : base;
+        cache.origin = {std::floor(r.x * scale) / scale, std::floor(top * scale) / scale};
+        const D2D1_SIZE_U px = D2D1::SizeU(static_cast<UINT32>(std::ceil((r.Right() - cache.origin.x) * scale)) + 1,
+                                           static_cast<UINT32>(std::ceil((bottom - cache.origin.y) * scale)) + 1);
+        const D2D1_SIZE_F size = D2D1::SizeF(static_cast<float>(px.width) / scale, static_cast<float>(px.height) / scale);
+        gfx::ComPtr<ID2D1BitmapRenderTarget> target;
+        gfx::ComPtr<ID2D1DeviceContext5> dc;
+        if (apart && SUCCEEDED(ctx->CreateCompatibleRenderTarget(&size, &px, nullptr,
+                                                                 D2D1_COMPATIBLE_RENDER_TARGET_OPTIONS_NONE, &target)) &&
+            SUCCEEDED(target.As(&dc))) {
+            dc->BeginDraw();
+            dc->Clear(D2D1::ColorF(0, 0, 0, 0));
+            dc->SetTransform(D2D1::Matrix3x2F::Translation(-cache.origin.x, -cache.origin.y));
+            {
+                Painter all(dc.Get());
+                for (int i = 0; i < n; ++i) segments(all, i, rows);
+            }
+            if (SUCCEEDED(dc->EndDraw())) target->GetBitmap(&cache.bitmap);
+        }
+    }
+
+    for (int i = 0; i < n; ++i) {
+        float x0, x1;
+        column(i, x0, x1);
+        const float fade = wing ? 1.0f - 0.7f * i / (n - 1) : 1.0f;
+        const int lit = rest ? 1 : std::clamp(static_cast<int>(std::round(frame.bands[i] * rows)), 1, rows);
+        if (cache.bitmap) {
+            // From the gap above the top lit segment to the gap below the lowest one, in whole pixels.
+            const float below = wing ? base + (lit - 1) * pitch : base;
+            const D2D1_RECT_F to = D2D1::RectF(std::floor(x0 * scale) / scale, std::ceil((base - lit * pitch) * scale) / scale,
+                                               std::ceil(x1 * scale) / scale, std::ceil(below * scale) / scale);
+            const D2D1_RECT_F from = D2D1::RectF(to.left - cache.origin.x, to.top - cache.origin.y,
+                                                 to.right - cache.origin.x, to.bottom - cache.origin.y);
+            ctx->DrawBitmap(cache.bitmap.Get(), &to, p.Opacity(), D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR, &from);
+        } else {
+            segments(p, i, lit);
         }
         if (peaks && !rest && frame.peaks[i] > 0.02f) {
             // A drop sits on its bar, never inside it.
