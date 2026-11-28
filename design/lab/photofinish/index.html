@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Фотофиниш: лаборатория Moonbow</title>
+<link rel="icon" href="data:,">
+<style>
+:root { --ground: #08090C; --raised: #14161C; --ink: #EEF1F6; --muted: #8E939C; --line: #262A33; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: var(--ground); color: var(--ink); font: 14px/1.45 OnestPF, system-ui, sans-serif; }
+.lab { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; padding: 20px; align-items: start; }
+.stage canvas { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; cursor: crosshair; touch-action: none; }
+.stage canvas:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.hint { color: var(--muted); margin-top: 10px; font-size: 13px; }
+aside { display: grid; gap: 14px; }
+h1 { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
+fieldset { border: 0; display: grid; gap: 8px; }
+.tabs { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line); }
+.tabs button { border: 0; border-radius: 0; }
+button, select { font: inherit; color: var(--ink); background: var(--raised); border: 1px solid var(--line); padding: 7px 10px; cursor: pointer; }
+button:hover { border-color: #4a505c; }
+button[aria-pressed="true"] { background: #fff; color: #0B0C10; }
+button.main { background: #fff; color: #0B0C10; font-weight: 600; border-color: #fff; }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.row > select { flex: 1; min-width: 0; }
+.seed { font-variant-numeric: tabular-nums; color: var(--muted); margin-right: auto; }
+label.knob { display: grid; grid-template-columns: 1fr auto; row-gap: 2px; font-size: 13px; }
+label.knob output { color: var(--muted); font-variant-numeric: tabular-nums; }
+label.knob input { grid-column: 1 / -1; width: 100%; accent-color: #fff; }
+.status { min-height: 1.45em; color: var(--muted); font-size: 13px; }
+.rail { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.rail button { padding: 0; display: grid; text-align: left; }
+.rail canvas { width: 100%; height: auto; display: block; }
+.rail span { padding: 4px 6px; font-size: 12px; color: var(--muted); }
+@media (max-width: 1180px) {
+  .lab { grid-template-columns: 1fr; padding: 12px; }
+  aside { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  aside > .wide { grid-column: 1 / -1; }
+}
+@media (max-width: 640px) { aside { grid-template-columns: 1fr; } }
+body.bare .lab { display: block; padding: 0; }
+body.bare aside, body.bare .hint { display: none; }
+</style>
+</head>
+<body>
+<div class="lab">
+  <div class="stage">
+    <canvas id="photo" tabindex="0" role="img" aria-label="Фотофиниш запуска Moonbow, VLC и MPC-HC"></canvas>
+    <p class="hint">Щелчок по снимку: новый вариант. Потяните по снимку (или стрелки ← →, с Shift шаг больше): судейская черта. Времена взяты из замера и не настраиваются.</p>
+  </div>
+  <aside>
+    <h1 class="wide">Фотофиниш</h1>
+    <fieldset>
+      <div class="tabs" id="modes"><button type="button" data-mode="screen">Экран</button><button type="button" data-mode="print">Распечатка</button></div>
+      <div class="row"><select id="frame" aria-label="Кадр фильма"></select></div>
+      <div class="row"><select id="after" aria-label="Что после первого плана"><option value="next">Дальше: следующий план</option><option value="hold">Дальше: застывший кадр</option></select></div>
+      <div class="row"><select id="order" aria-label="Порядок дорожек"><option value="top">Moonbow сверху</option><option value="middle">Moonbow посередине</option></select></div>
+      <div class="row"><span class="seed" id="seed"></span><button type="button" id="again">Новый вариант</button></div>
+      <div class="row" id="snaps" aria-label="Черта на первый кадр"></div>
+    </fieldset>
+    <fieldset id="knobs"></fieldset>
+    <fieldset class="wide">
+      <div class="row"><button type="button" class="main" id="save">Сохранить</button><button type="button" id="reset">Сбросить</button></div>
+      <p class="status" id="status" role="status"></p>
+      <div class="rail" id="rail"></div>
+    </fieldset>
+  </aside>
+</div>
+<script type="module">
+import { render, loadAssets, selfCheck, frameFor, xToTime, DEFAULTS, KNOBS, FRAMES, PLAYERS, LANE_Y, W, H } from './render.js';
+
+const $ = (id) => document.getElementById(id);
+const canvas = $('photo');
+if (new URLSearchParams(location.search).has('bare')) document.body.classList.add('bare');
+
+let cfg = { ...DEFAULTS };
+const assets = await loadAssets('./');
+const SCALE = 1.5;
+
+let queued = false;
+function draw() {
+  if (queued) return;
+  queued = true;
+  setTimeout(() => { queued = false; render(canvas, cfg, assets, SCALE); sync(); document.title = 'Фотофиниш: лаборатория Moonbow'; }, 0);
+}
+function set(patch) { cfg = { ...cfg, ...patch }; cfg.hairline = Math.min(cfg.hairline, cfg.span); draw(); }
+const newSeed = () => set({ seed: Math.floor(Math.random() * 1e6) });
+
+// Panel
+$('frame').innerHTML = '<option value="auto">Кадр: по seed</option>' + Object.entries(FRAMES).map(([k, f]) => `<option value="${k}">Кадр: ${f.label}</option>`).join('');
+$('frame').addEventListener('change', (e) => set({ frame: e.target.value }));
+$('order').addEventListener('change', (e) => set({ order: e.target.value }));
+$('after').addEventListener('change', (e) => set({ after: e.target.value }));
+$('modes').addEventListener('click', (e) => { const m = e.target.dataset.mode; if (m) set({ mode: m }); });
+$('again').addEventListener('click', newSeed);
+$('reset').addEventListener('click', () => set({ ...DEFAULTS }));
+for (const p of Object.values(PLAYERS)) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.textContent = `${p.name} ${p.first.toFixed(2).replace('.', ',')}`;
+  b.title = `Черта на первый кадр ${p.name}`;
+  b.addEventListener('click', () => set({ hairline: p.first }));
+  $('snaps').append(b);
+}
+const fmt = (k, v) => (k.step >= 1 ? String(v) : v.toFixed(k.step < 0.01 ? 3 : 2).replace('.', ',')) + (k.unit || '');
+for (const k of KNOBS) {
+  const label = document.createElement('label');
+  label.className = 'knob';
+  label.innerHTML = `<span>${k.label}</span><output id="o-${k.key}"></output><input id="k-${k.key}" type="range" min="${k.min}" max="${k.max}" step="${k.step}">`;
+  label.querySelector('input').addEventListener('input', (e) => set({ [k.key]: Number(e.target.value) }));
+  $('knobs').append(label);
+}
+function sync() {
+  for (const k of KNOBS) {
+    const input = $(`k-${k.key}`);
+    if (k.key === 'hairline') input.max = cfg.span;
+    input.value = cfg[k.key];
+    $(`o-${k.key}`).textContent = fmt(k, cfg[k.key]);
+  }
+  $('frame').value = cfg.frame;
+  $('order').value = cfg.order;
+  $('after').value = cfg.after;
+  for (const b of $('modes').children) b.setAttribute('aria-pressed', String(b.dataset.mode === cfg.mode));
+  $('seed').textContent = `seed ${cfg.seed} · ${FRAMES[frameFor(cfg)].label}`;
+}
+
+// The picture: a click is a new variation, a drag moves the judges' line.
+let down = null;
+const at = (e) => { const r = canvas.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H }; };
+const moveLine = (x) => set({ hairline: Math.round(Math.min(cfg.span, Math.max(0, xToTime(cfg, x))) * 1000) / 1000 });
+canvas.addEventListener('pointerdown', (e) => { down = { x: e.clientX, moved: false }; canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener('pointermove', (e) => {
+  if (!down) return;
+  if (Math.abs(e.clientX - down.x) > 4) down.moved = true;
+  if (down.moved) moveLine(at(e).x);
+});
+canvas.addEventListener('pointerup', (e) => {
+  if (!down) return;
+  if (!down.moved) { const p = at(e); if (p.y < LANE_Y[0]) moveLine(p.x); else newSeed(); }
+  down = null;
+});
+canvas.addEventListener('pointercancel', () => { down = null; });
+canvas.addEventListener('keydown', (e) => {
+  const step = e.shiftKey ? 0.1 : 0.01;
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+    e.preventDefault();
+    set({ hairline: Math.round(Math.min(cfg.span, Math.max(0, cfg.hairline + (e.key === 'ArrowRight' ? step : -step))) * 1000) / 1000 });
+  } else if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); newSeed(); }
+});
+
+// Saved variants: the file the first screen will read is config.json (the latest save).
+function rail(saved) {
+  $('rail').replaceChildren(...saved.map((s) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    const thumb = document.createElement('canvas');
+    render(thumb, s, assets, 0.2);
+    const cap = document.createElement('span');
+    cap.textContent = `seed ${s.seed} · ${FRAMES[frameFor(s)].label}`;
+    b.append(thumb, cap);
+    b.addEventListener('click', () => set({ ...DEFAULTS, ...s }));
+    return b;
+  }));
+}
+$('save').addEventListener('click', async () => {
+  try {
+    const res = await fetch('/__lab/photofinish/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cfg) });
+    if (!res.ok) throw new Error(`сервер ответил ${res.status}`);
+    const { path, saved } = await res.json();
+    rail(saved);
+    let copied = '';
+    try { await navigator.clipboard.writeText(JSON.stringify(cfg, null, 2)); copied = ' и скопировано в буфер'; } catch { /* clipboard needs a focused page */ }
+    $('status').textContent = `Сохранено в ${path}${copied}.`;
+  } catch (err) {
+    $('status').textContent = `Не сохранено: ${err.message}. Запустите страницу через server.py.`;
+  }
+});
+try {
+  const res = await fetch('./saved.json', { cache: 'no-store' });
+  if (res.ok) rail(await res.json());
+} catch { /* nothing saved yet */ }
+
+window.lab = { get cfg() { return cfg; }, set, selfCheck: () => selfCheck(assets, 1) };
+draw();
+</script>
+</body>
+</html>
