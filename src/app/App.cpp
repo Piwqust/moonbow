@@ -1297,7 +1297,14 @@ void App::OpenFolderDialog() {
 
 void App::OpenSubtitleDialog() {
     if (!player_.State().fileLoaded) return;
-    for (const auto& f : FileDialog(main_->Hwnd(), false, true, true)) player_.AddSubtitle(f);
+    // The file the subtitles are for: playback goes on while the dialog is open (B11).
+    const std::wstring media = player_.LoadedPath();
+    const std::vector<std::wstring> files = FileDialog(main_->Hwnd(), false, true, true);
+    if (!files.empty() && (!player_.State().fileLoaded || player_.LoadedPath() != media)) {
+        ShowToast(main_.get(), Tr(L"Another file is playing now: nothing was added"), "info", 4000);
+        return;
+    }
+    for (const auto& f : files) player_.AddSubtitle(f);
 }
 
 void App::OpenUrl(const std::wstring& url) {
