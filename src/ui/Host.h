@@ -319,6 +319,7 @@ private:
     UINT_PTR contentTimer_ = 0;    // set on the first show
     AnimFloat contentAppear_{0.0f};
     bool layoutDirty_ = true;
+    uint64_t laidOutSteps_ = 0;  // AnimFloat::TickAll's count at this window's last frame
     bool fullscreen_ = false;
     WINDOWPLACEMENT placement_{sizeof(WINDOWPLACEMENT)};
     RECT windowedRect_{};  // the window's rect before fullscreen (maximized or not)

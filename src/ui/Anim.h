@@ -22,8 +22,10 @@ public:
     void Set(float v);  // jump, no animation
     bool Active() const { return active_; }
 
-    // Advances every active animation to `nowMs`. Returns true if any is still running.
-    static bool TickAll(double nowMs);
+    // Advances every active animation to `nowMs`. Returns a count that changes whenever that moved
+    // one: a window whose count is stale lays out again, also for an animation's last step, and for
+    // one another window's frame took.
+    static uint64_t TickAll(double nowMs);
     static bool AnyActive();
     static double Now();
     // Windows "Animation effects" is off (Host reads it): every To() jumps to its target.

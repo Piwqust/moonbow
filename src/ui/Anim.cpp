@@ -11,6 +11,7 @@ namespace ui {
 namespace {
 
 bool g_reducedMotion = false;
+uint64_t g_steps = 0;  // TickAll's count
 
 std::vector<AnimFloat*>& ActiveList() {
     static std::vector<AnimFloat*> list;
@@ -80,11 +81,12 @@ void AnimFloat::Step(double nowMs) {
     }
 }
 
-bool AnimFloat::TickAll(double nowMs) {
+uint64_t AnimFloat::TickAll(double nowMs) {
     auto& list = ActiveList();
+    if (!list.empty()) ++g_steps;
     for (AnimFloat* a : list) a->Step(nowMs);  // Step never adds or removes: no copy each frame
     list.erase(std::remove_if(list.begin(), list.end(), [](AnimFloat* a) { return !a->active_; }), list.end());
-    return !list.empty();
+    return g_steps;
 }
 
 bool AnimFloat::AnyActive() {

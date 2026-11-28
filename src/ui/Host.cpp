@@ -934,8 +934,10 @@ void Host::Render() {
     // layout then runs with the first frame, not inside ShowWindow, where it waited for the fonts.
     if (!gfx::Gpu::Get().Ready()) return;
     const double t0 = AnimFloat::Now();
-    const bool animating = AnimFloat::TickAll(t0);
-    if (layoutDirty_ || animating) DoLayout();
+    const uint64_t steps = AnimFloat::TickAll(t0);
+    const bool animating = AnimFloat::AnyActive();
+    if (layoutDirty_ || steps != laidOutSteps_) DoLayout();
+    laidOutSteps_ = steps;
     if (wheeled_) {
         // Rows scrolled by the wheel move under a pointer that stays put: hover and the tooltip
         // follow the row now under it (no WM_MOUSEMOVE comes), until the smooth scroll ends.
