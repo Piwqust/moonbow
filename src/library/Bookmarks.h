@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace library {
@@ -70,6 +71,7 @@ public:
 
 private:
     std::vector<std::wstring> paths_;
+    std::unordered_set<std::wstring> keys_;  // PathKey of each: every card asks Contains
     bool dirty_ = false;
     bool loaded_ = false;
     bool readOnly_ = false;  // the file exists but could not be read: never overwrite it

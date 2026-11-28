@@ -1,9 +1,10 @@
 #pragma once
 // Small asynchronous HTTPS client for Moonbow's online features (LRCLIB, OpenSubtitles, TMDB).
 //
-// - WinHTTP on a pool of at most two worker threads. The threads start with the first request
-//   and exit after 20 s without work, so a session that never goes online has no thread, no
-//   window and no allocation here.
+// - WinHTTP on a pool of at most two worker threads, and one more for bulk work (the update's
+//   download and hashing), so API calls and pictures never wait behind it. The threads start with
+//   the first request and exit after 20 s without work, so a session that never goes online has no
+//   thread, no window and no allocation here.
 // - HTTPS only. Plain http is accepted for 127.0.0.1 / localhost in --automation runs (the
 //   test mock servers) and nowhere else.
 // - Responses come back on the UI thread: Send() must be called on the UI thread, and the
@@ -40,6 +41,8 @@ struct Request {
     std::vector<std::pair<std::wstring, std::wstring>> headers;  // besides User-Agent / Accept-Encoding
     std::string body;            // POST body (sent as is)
     int timeoutMs = 15000;       // connect + each receive
+    int deadlineMs = 60000;      // the whole transfer: a server that trickles can't hold a worker for good
+    bool bulk = false;           // a large download: on the bulk worker
     size_t maxBytes = 4u << 20;  // larger bodies fail with TooLarge
     bool user = false;           // the user asked for it: tried even while offline
     // Cache: when `cacheKey` is set, a fresh entry answers without the network and a 2xx answer
@@ -77,8 +80,8 @@ using Callback = std::function<void(const Response&)>;
 uint64_t Send(Request request, Callback done);
 void Cancel(uint64_t id);
 // Runs `work` on a net worker and then `done` on the UI thread (file hashing, saving a
-// download, loading a store). UI thread.
-void Async(std::function<void()> work, std::function<void()> done = {});
+// download, loading a store). `bulk`: long work, on the bulk worker. UI thread.
+void Async(std::function<void()> work, std::function<void()> done = {}, bool bulk = false);
 
 // MOONBOW_TRACE: every request that reaches the network is logged to %TEMP%\moonbow-net-<pid>.txt as
 // "<ms> <method> <host><path without the query> -> <status or error>" (no keys, no query values).

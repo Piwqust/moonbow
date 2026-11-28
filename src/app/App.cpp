@@ -33,6 +33,7 @@
 #include "core/SettingsSchema.h"
 #include "gfx/Gpu.h"
 #include "net/Http.h"
+#include "net/Online.h"
 #include "setup/Installer.h"
 #include "torrent/TorrentSource.h"
 #include "ui/Controls.h"
@@ -397,6 +398,8 @@ void App::FlushStores(bool periodic) {
         bookmarks_.Load();
         favorites_.Load();
         Live().ReloadFileSettings();
+        torrents::Reload();
+        net::online::Reload();
         libraryChanged.Emit();
     }
     SaveWindowPlacement();
@@ -631,7 +634,10 @@ int App::Run(HINSTANCE instance, std::vector<std::wstring> args) {
     library_.SetOptions({config_.GetBool("library.showHidden"), config_.GetBool("library.readTags")});
     library_.SetNotifyWindow(main_->Hwnd(), kLibraryMessage);
     thumbnails_.SetNotifyWindow(main_->Hwnd(), kThumbnailsMessage);
-    if (config_.GetBool("library.scanOnStartup") || !library_.Current()) library_.Rescan();
+    if (config_.GetBool("library.scanOnStartup"))
+        library_.Rescan();
+    else
+        library_.ShowCached();  // the last scan's files, without walking the folders
     started_ = true;
     ControlLayoutChanged().Connect([this] { SetUiValue("controls.layout", CurrentControlLayout().Serialize()); });
     main_->StartTimer(3000, [this] { FlushStores(true); }, true);

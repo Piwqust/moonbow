@@ -40,7 +40,7 @@ if /i "%CONFIG%"=="libfuzzer" (
 )
 set "LIBS=user32.lib gdi32.lib shell32.lib shlwapi.lib ole32.lib propsys.lib uuid.lib dbghelp.lib"
 
-cl %CFLAGS% /Fo"%OBJ%\\" /Fd"%OBJ%\\" "%ROOT%tests\fuzz\fuzz.cpp" "%ROOT%src\core\*.cpp" "%ROOT%src\library\*.cpp" "%ROOT%src\app\player\Lyrics.cpp" "%ROOT%src\net\Cache.cpp" "%ROOT%src\net\Http.cpp" "%ROOT%src\net\OnlineData.cpp" "%ROOT%src\net\Secret.cpp" /Fe"%OUT%\%EXE%" /link %LFLAGS% %LIBS% || exit /b 1
+cl %CFLAGS% /I"%ROOT%src" /Fo"%OBJ%\\" /Fd"%OBJ%\\" "%ROOT%tests\fuzz\fuzz.cpp" "%ROOT%src\core\*.cpp" "%ROOT%src\library\*.cpp" "%ROOT%src\app\player\Lyrics.cpp" "%ROOT%src\net\Cache.cpp" "%ROOT%src\net\Http.cpp" "%ROOT%src\net\OnlineData.cpp" "%ROOT%src\net\Secret.cpp" "%ROOT%src\video\Grade.cpp" /Fe"%OUT%\%EXE%" /link %LFLAGS% %LIBS% || exit /b 1
 if /i "%CONFIG%"=="libfuzzer" (
     copy /y "%VCToolsInstallDir%bin\Hostx64\x64\clang_rt.asan_dynamic-x86_64.dll" "%OUT%\" >nul
     exit /b 0

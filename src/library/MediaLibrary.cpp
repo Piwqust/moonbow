@@ -1,5 +1,6 @@
 #include "MediaLibrary.h"
 
+#include "ExitWait.h"
 #include "TagReader.h"
 #include "../core/Json.h"
 #include "../core/Paths.h"
@@ -17,6 +18,7 @@
 #include <functional>
 #include <cwctype>
 #include <thread>
+#include <unordered_set>
 
 namespace library {
 
@@ -27,7 +29,9 @@ using Clock = std::chrono::steady_clock;
 constexpr double kInlineMetadataMs = 3.0;  // per file; above this the metadata pass runs after a first publish
 constexpr int kProbeFiles = 8;
 constexpr double kInlineMetadataTotalMs = 300;  // estimated rest of the pass; above it, publish first
-constexpr auto kProgressInterval = std::chrono::seconds(2);
+// A slow first scan shows and saves what it has read this often: each time copies the snapshot and rewrites
+// the whole cache.
+constexpr auto kProgressInterval = std::chrono::seconds(30);
 constexpr size_t kMetadataChunk = 192;  // files read in parallel between progress checks
 constexpr int kCacheVersion = 5;        // library-cache.json format, see LoadCache
 // A scan still running after this tells the window once (pages then follow its progress); quicker
@@ -62,13 +66,28 @@ struct TempFolder {
     std::vector<MediaItem> items;
 };
 
+bool IsFolder(const std::wstring& path) {
+    const DWORD attr = GetFileAttributesW(LongPath(path).c_str());
+    return attr != INVALID_FILE_ATTRIBUTES && (attr & FILE_ATTRIBUTE_DIRECTORY);
+}
+
+bool IsCloudOnly(DWORD attr) {
+    return (attr & (FILE_ATTRIBUTE_OFFLINE | FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS | FILE_ATTRIBUTE_RECALL_ON_OPEN)) != 0;
+}
+
+// `failed`: folders whose listing broke off (a share that dropped, a folder without access): what they
+// hold is not known, which is not "nothing".
 void Enumerate(TempFolder& node, const ScanOptions& opt, const std::atomic<bool>& cancel, ScanStats& stats,
-               std::atomic<size_t>& found, const std::function<void()>& tick) {
+               std::atomic<size_t>& found, const std::function<void()>& tick, std::vector<std::wstring>& failed) {
     tick();
     WIN32_FIND_DATAW fd;
-    HANDLE h = FindFirstFileExW(Join(node.path, L"*").c_str(), FindExInfoBasic, &fd, FindExSearchNameMatch, nullptr,
-                                FIND_FIRST_EX_LARGE_FETCH);
-    if (h == INVALID_HANDLE_VALUE) return;
+    HANDLE h = FindFirstFileExW(LongPath(Join(node.path, L"*")).c_str(), FindExInfoBasic, &fd, FindExSearchNameMatch,
+                                nullptr, FIND_FIRST_EX_LARGE_FETCH);
+    if (h == INVALID_HANDLE_VALUE) {
+        // An empty drive root has no "." entry and answers "not found".
+        if (GetLastError() != ERROR_FILE_NOT_FOUND) failed.push_back(node.path);
+        return;
+    }
     do {
         if (cancel.load(std::memory_order_relaxed)) break;
         const wchar_t* name = fd.cFileName;
@@ -81,8 +100,10 @@ void Enumerate(TempFolder& node, const ScanOptions& opt, const std::atomic<bool>
             auto child = std::make_unique<TempFolder>();
             child->path = Join(node.path, name);
             child->name = name;
-            Enumerate(*child, opt, cancel, stats, found, tick);
-            if (!child->items.empty() || !child->children.empty()) {
+            const size_t failedBefore = failed.size();
+            Enumerate(*child, opt, cancel, stats, found, tick, failed);
+            // A folder that failed stays in the tree for now: the cache may know what is in it.
+            if (!child->items.empty() || !child->children.empty() || failed.size() > failedBefore) {
                 ++stats.folders;
                 node.children.push_back(std::move(child));
             }
@@ -99,16 +120,23 @@ void Enumerate(TempFolder& node, const ScanOptions& opt, const std::atomic<bool>
         it.size = (static_cast<uint64_t>(fd.nFileSizeHigh) << 32) | fd.nFileSizeLow;
         it.mtime = FileTimeToUnixMs((static_cast<uint64_t>(fd.ftLastWriteTime.dwHighDateTime) << 32) |
                                     fd.ftLastWriteTime.dwLowDateTime);
-        it.offline = (attr & (FILE_ATTRIBUTE_OFFLINE | FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS |
-                              FILE_ATTRIBUTE_RECALL_ON_OPEN)) != 0;
+        it.offline = it.cloud = IsCloudOnly(attr);
         node.items.push_back(std::move(it));
         ++stats.files;
         found.fetch_add(1, std::memory_order_relaxed);
     } while (FindNextFileW(h, &fd));
+    if (!cancel && GetLastError() != ERROR_NO_MORE_FILES) failed.push_back(node.path);
     FindClose(h);
 }
 
+// Folders without media are left out (one that failed and has nothing in the cache).
+bool HasItems(const TempFolder& t) {
+    return !t.items.empty() || std::any_of(t.children.begin(), t.children.end(),
+                                           [](const auto& child) { return HasItems(*child); });
+}
+
 int Flatten(TempFolder& t, int parent, Snapshot& s) {
+    std::erase_if(t.children, [](const auto& child) { return !HasItems(*child); });
     int index = static_cast<int>(s.folders.size());
     s.folders.emplace_back();
     s.folders[index].path = t.path;
@@ -183,8 +211,9 @@ void FirstGenre(std::wstring& genre) {
 void ReadShellMetadata(MediaItem& it, bool headRead) {
     IPropertyStore* store = nullptr;
     if (FAILED(SHGetPropertyStoreFromParsingName(it.path.c_str(), nullptr, GPS_DEFAULT, IID_PPV_ARGS(&store)))) {
-        // The MP4 handler refuses files whose index is cut off (an interrupted download).
-        if (headRead && LengthAlwaysKnown(it.path)) it.damaged = true;
+        // The MP4 handler refuses files whose index is cut off (an interrupted download). The shell opens
+        // no long path at all, which says nothing about the file.
+        if (headRead && LengthAlwaysKnown(it.path) && it.path.size() < MAX_PATH) it.damaged = true;
         return;
     }
     PROPVARIANT v;
@@ -274,10 +303,16 @@ struct CacheEntry {
     bool damaged = false;
     int64_t firstSeen = 0;
     bool stale = false;  // an older format: only firstSeen is kept, the tags are read again
+    bool cloud = false;  // a cloud placeholder when last listed
 };
 
-std::unordered_map<std::wstring, CacheEntry> LoadCache() {
-    std::unordered_map<std::wstring, CacheEntry> cache;
+struct Cache {
+    std::unordered_map<std::wstring, CacheEntry> entries;  // by PathKey
+    bool cloudKnown = false;  // written with the cloud-only flags (caches from before have none)
+};
+
+Cache LoadCache() {
+    Cache cache;
     std::string text;
     if (!json::ReadFileUtf8(DataFilePath(L"library-cache.json"), &text)) return cache;
     std::optional<json::Value> doc = json::Parse(text);
@@ -289,6 +324,7 @@ std::unordered_map<std::wstring, CacheEntry> LoadCache() {
     if (version < 4) return cache;
     const json::Value* items = doc->Find("items");
     if (!items) return cache;
+    cache.cloudKnown = doc->GetBool("cloudFlags");
     for (const json::Value& e : items->AsArray()) {
         CacheEntry c;
         c.path = e.GetWString("p");
@@ -306,7 +342,8 @@ std::unordered_map<std::wstring, CacheEntry> LoadCache() {
         c.albumArtist = e.GetWString("aa");
         c.firstSeen = e.GetInt("f");
         c.stale = version < kCacheVersion || e.GetBool("o");
-        cache.emplace(PathKey(c.path), std::move(c));
+        c.cloud = e.GetBool("c");
+        cache.entries.emplace(PathKey(c.path), std::move(c));
     }
     return cache;
 }
@@ -354,40 +391,162 @@ void ReadMetadataParallel(Snapshot& snap, const std::vector<size_t>& pending, si
     for (std::thread& t : pool) t.join();
 }
 
-// A library root that is not reachable (a USB disk unplugged, a renamed folder) keeps the files
-// the cache knows under it, as offline items: the library doesn't look wiped, and the tags are
-// there when the drive comes back. `root.path` is the root; adds the subfolders on the way.
-void AddCachedItem(TempFolder& root, const CacheEntry& c) {
+// The tags a cache entry has (not one from an older format: those are read again).
+void TakeTags(MediaItem& it, CacheEntry c) {
+    if (c.stale) return;
+    it.duration = c.duration;
+    it.title = std::move(c.title);
+    it.artist = std::move(c.artist);
+    it.album = std::move(c.album);
+    it.albumArtist = std::move(c.albumArtist);
+    it.genre = std::move(c.genre);
+    it.track = c.track;
+    it.year = c.year;
+    it.disc = c.disc;
+    it.damaged = c.damaged;
+}
+
+using FolderMap = std::unordered_map<std::wstring, TempFolder*>;  // PathKey -> folder of a tree
+
+void MapFolders(TempFolder& node, FolderMap& out) {
+    out.emplace(PathKey(node.path), &node);
+    for (auto& child : node.children) MapFolders(*child, out);
+}
+
+// Adds a cached file below `root`, making the folders on the way (`folders`: the tree's, MapFolders).
+void AddCachedItem(TempFolder& root, const CacheEntry& c, FolderMap& folders) {
     const size_t start = root.path.size() + (root.path.back() == L'\\' ? 0 : 1);
-    if (c.path.size() <= start) return;
+    const MediaKind kind = KindOf(c.path);
+    if (c.path.size() <= start || kind == MediaKind::Other) return;
     TempFolder* node = &root;
     for (size_t at = start, slash; (slash = c.path.find(L'\\', at)) != std::wstring::npos; at = slash + 1) {
-        const std::wstring name = c.path.substr(at, slash - at);
-        auto it = std::find_if(node->children.begin(), node->children.end(),
-                               [&](const auto& child) { return child->name == name; });
-        if (it == node->children.end()) {
+        const std::wstring path = c.path.substr(0, slash);
+        const auto [it, added] = folders.try_emplace(PathKey(path), nullptr);
+        if (added) {
             node->children.push_back(std::make_unique<TempFolder>());
-            node->children.back()->path = c.path.substr(0, slash);
-            node->children.back()->name = name;
-            it = node->children.end() - 1;
+            node->children.back()->path = path;
+            node->children.back()->name = c.path.substr(at, slash - at);
+            it->second = node->children.back().get();
         }
-        node = it->get();
+        node = it->second;
     }
     MediaItem it;
     it.path = c.path;
     it.name = StemOf(c.path);
     it.folder = node->path;
-    it.kind = KindOf(c.path);
+    it.kind = kind;
     it.size = c.size;
     it.mtime = c.mtime;
+    it.cloud = c.cloud;
     it.offline = true;
-    if (it.kind != MediaKind::Other) node->items.push_back(std::move(it));
+    node->items.push_back(std::move(it));
+}
+
+std::wstring FolderPrefix(const std::wstring& folder) {
+    std::wstring key = PathKey(folder);
+    if (key.empty() || key.back() != L'\\') key += L'\\';
+    return key;
+}
+
+// A root that is not reachable (a USB disk unplugged, a renamed folder) keeps the files the cache knows
+// under it, as offline items: the library doesn't look wiped, and the tags are there when the drive comes
+// back.
+void AddCachedRoot(TempFolder& root, const Cache& cache) {
+    const std::wstring prefix = FolderPrefix(root.path);
+    FolderMap folders;
+    MapFolders(root, folders);
+    for (const auto& [key, entry] : cache.entries)
+        if (key.starts_with(prefix)) AddCachedItem(root, entry, folders);
+}
+
+void CollectKeys(const TempFolder& node, std::unordered_set<std::wstring>& out) {
+    for (const MediaItem& it : node.items) out.insert(PathKey(it.path));
+    for (const auto& child : node.children) CollectKeys(*child, out);
+}
+
+// Under folders whose listing failed, the files the cache knows and the listing didn't give stay, offline:
+// dropped now, they would come back as "new".
+void KeepUnlisted(TempFolder& root, const Cache& cache, const std::vector<std::wstring>& failed) {
+    std::unordered_set<std::wstring> broken, listed;
+    for (const std::wstring& f : failed) {
+        std::wstring key = FolderPrefix(f);
+        key.pop_back();  // "D:\" -> "D:"
+        broken.insert(std::move(key));
+    }
+    CollectKeys(root, listed);
+    const std::wstring prefix = FolderPrefix(root.path);
+    FolderMap folders;
+    MapFolders(root, folders);
+    for (const auto& [key, entry] : cache.entries) {
+        if (!key.starts_with(prefix) || listed.count(key)) continue;
+        for (size_t slash = key.rfind(L'\\'); slash != std::wstring::npos && slash + 1 >= prefix.size();
+             slash = slash ? key.rfind(L'\\', slash - 1) : std::wstring::npos)
+            if (broken.count(key.substr(0, slash))) {
+                AddCachedItem(root, entry, folders);
+                break;
+            }
+    }
+}
+
+TempFolder RootFolder(const std::wstring& root) {
+    TempFolder t;
+    t.path = root;
+    t.name = FileNameOf(root);
+    if (t.name.empty() || (root.size() == 3 && root[1] == L':')) t.name = root;  // "D:\"
+    return t;
+}
+
+// What the library showed after the last scan, without walking the folders: the cache's files under the
+// current roots (a removed root's are left out), offline under a root that isn't reachable. Null when
+// cancelled. `checkCloud`: a cache from before the cloud flags, so each file's attributes say which are
+// cloud-only (a thumbnail of one would download it).
+std::shared_ptr<Snapshot> CachedSnapshot(uint64_t generation, const std::vector<std::wstring>& roots,
+                                         const ScanOptions& options, const Cache& cache, bool checkCloud,
+                                         const std::atomic<bool>& cancel) {
+    auto snap = std::make_shared<Snapshot>();
+    snap->generation = generation;
+    snap->roots = roots;
+    std::vector<std::wstring> reachable;  // FolderPrefix of the roots that are there
+    for (const std::wstring& root : roots) {
+        if (cancel) return nullptr;
+        TempFolder t = RootFolder(root);
+        if (IsFolder(root))
+            reachable.push_back(FolderPrefix(root));
+        else
+            snap->missingRoots.push_back(root);
+        AddCachedRoot(t, cache);
+        if (HasItems(t)) Flatten(t, -1, *snap);
+    }
+    for (MediaItem& it : snap->items) {
+        if (cancel) return nullptr;
+        const std::wstring key = PathKey(it.path);
+        const bool there = std::any_of(reachable.begin(), reachable.end(),
+                                       [&](const std::wstring& prefix) { return key.starts_with(prefix); });
+        if (there && checkCloud) {
+            const DWORD attr = GetFileAttributesW(LongPath(it.path).c_str());
+            it.cloud = attr != INVALID_FILE_ATTRIBUTES && IsCloudOnly(attr);
+            it.offline = attr == INVALID_FILE_ATTRIBUTES || it.cloud;
+        } else {
+            it.offline = !there || it.cloud;
+        }
+        if (const auto c = cache.entries.find(key); c != cache.entries.end()) {
+            it.firstSeen = c->second.firstSeen;
+            if (options.readMetadata) TakeTags(it, c->second);
+        }
+        FillSearchKey(it);
+        snap->newestFirstSeen = std::max(snap->newestFirstSeen, it.firstSeen);
+    }
+    snap->stats.files = snap->items.size();
+    snap->stats.folders = snap->folders.size();
+    snap->BuildIndex();
+    return snap;
 }
 
 // `unread` (by item index): files whose metadata is not read yet (still queued, or cloud-only)
 // are written as stale entries: only their first-seen time is kept, so they don't turn "new"
-// again, and the tags are read on a later scan.
-void SaveCache(const Snapshot& s, const std::vector<char>& unread) {
+// again, and the tags are read on a later scan. `keep` (a scan with tag reading off): an unchanged
+// file keeps its old entry, tags and all.
+void SaveCache(const Snapshot& s, const std::vector<char>& unread, const Cache* keep) {
     json::Value items = json::Value::MakeArray();
     items.MutArray().reserve(s.items.size());
     auto add = [&](const std::wstring& path, const CacheEntry& c) {
@@ -407,24 +566,36 @@ void SaveCache(const Snapshot& s, const std::vector<char>& unread) {
         if (c.damaged) e.Set("b", true);
         if (c.firstSeen > 0) e.Set("f", c.firstSeen);
         if (c.stale) e.Set("o", true);  // tags not read yet (or from an older format)
+        if (c.cloud) e.Set("c", true);
         items.Push(std::move(e));
     };
     for (size_t i = 0; i < s.items.size(); ++i) {
         const MediaItem& it = s.items[i];
         if (unread[i]) {
+            if (keep) {
+                const auto old = keep->entries.find(PathKey(it.path));
+                if (old != keep->entries.end() && old->second.size == it.size && old->second.mtime == it.mtime) {
+                    CacheEntry c = old->second;
+                    c.cloud = it.cloud;
+                    add(it.path, c);
+                    continue;
+                }
+            }
             CacheEntry stale;
             stale.size = it.size;
             stale.mtime = it.mtime;
             stale.firstSeen = it.firstSeen;
             stale.stale = true;
+            stale.cloud = it.cloud;
             add(it.path, stale);
             continue;
         }
         add(it.path, {it.path, it.size, it.mtime, it.duration, it.title, it.artist, it.album, it.albumArtist, it.genre,
-                      it.track, it.year, it.disc, it.damaged, it.firstSeen});
+                      it.track, it.year, it.disc, it.damaged, it.firstSeen, false, it.cloud});
     }
     json::Value doc = json::Value::MakeObject();
     doc.Set("version", kCacheVersion);
+    doc.Set("cloudFlags", true);
     doc.Set("items", std::move(items));
     json::WriteFileAtomic(DataFilePath(L"library-cache.json"), json::Serialize(doc));
 }
@@ -602,10 +773,20 @@ void SortFileEntries(std::vector<FileEntry>& files, std::string_view order) {
 
 // --- MediaLibrary -------------------------------------------------------------------------------
 
-MediaLibrary::MediaLibrary() : current_(std::make_shared<Snapshot>()) {}
+MediaLibrary::MediaLibrary() = default;
 
 MediaLibrary::~MediaLibrary() {
-    Cancel();
+    if (cancel_) *cancel_ = true;
+    if (JoinWithin(thread_, kExitWaitMs)) return;
+    // Stuck, most likely reading a dead share. A cache write already under way gets a little longer (it
+    // goes to a temporary file, so a cut-off one changes nothing); then the scan is left behind with its
+    // state, writes nothing more and ends with the process.
+    {
+        std::unique_lock lock(state_->saving, std::chrono::milliseconds(kExitWaitMs));
+        state_->abandoned = true;
+    }
+    thread_.detach();
+    state_.release();  // never freed: the thread may still use it
 }
 
 bool MediaLibrary::Load() {
@@ -647,8 +828,7 @@ bool MediaLibrary::Save() const {
 
 bool MediaLibrary::AddRoot(const std::wstring& folder) {
     std::wstring path = NormalizePath(folder);
-    DWORD attr = GetFileAttributesW(path.c_str());
-    if (path.empty() || attr == INVALID_FILE_ATTRIBUTES || !(attr & FILE_ATTRIBUTE_DIRECTORY)) return false;
+    if (path.empty() || !IsFolder(path)) return false;
     std::wstring key = PathKey(path);
     auto inside = [](const std::wstring& child, const std::wstring& parent) {
         if (child.size() <= parent.size() || child.compare(0, parent.size(), parent) != 0) return false;
@@ -690,8 +870,8 @@ void MediaLibrary::SetRoots(std::vector<std::wstring> folders) {
 }
 
 void MediaLibrary::SetNotifyWindow(HWND hwnd, UINT msg) {
-    notifyMsg_ = msg;
-    notifyWnd_ = hwnd;
+    state_->notifyMsg = msg;
+    state_->notifyWnd = hwnd;
 }
 
 void MediaLibrary::MarkSeen() {
@@ -701,124 +881,164 @@ void MediaLibrary::MarkSeen() {
     Save();
 }
 
+bool MediaLibrary::Scanning() const {
+    return state_->scanning.load();
+}
+
+uint64_t MediaLibrary::Generation() const {
+    return state_->generation.load();
+}
+
 ScanProgress MediaLibrary::Progress() const {
     ScanProgress p;
-    p.scanning = scanning_.load();
+    p.scanning = state_->scanning.load();
     if (!p.scanning) return p;
-    p.counting = counting_.load();
-    p.done = progressDone_.load(std::memory_order_relaxed);
-    p.total = progressTotal_.load(std::memory_order_relaxed);
+    p.counting = state_->counting.load();
+    p.done = state_->progressDone.load(std::memory_order_relaxed);
+    p.total = state_->progressTotal.load(std::memory_order_relaxed);
     const int64_t now = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count();
-    p.elapsedMs = static_cast<double>(now - scanStartMs_.load());
+    p.elapsedMs = static_cast<double>(now - state_->scanStartMs.load());
     return p;
 }
 
 std::shared_ptr<const Snapshot> MediaLibrary::Current() const {
-    std::lock_guard lock(mutex_);
-    return current_;
+    std::lock_guard lock(state_->mutex);
+    return state_->current;
 }
 
-void MediaLibrary::Publish(std::shared_ptr<const Snapshot> snapshot) {
+void MediaLibrary::Publish(State& state, std::shared_ptr<const Snapshot> snapshot) {
     uint64_t generation = snapshot->generation;
     bool complete = snapshot->complete;
     {
-        std::lock_guard lock(mutex_);
-        current_ = std::move(snapshot);
+        std::lock_guard lock(state.mutex);
+        state.current = std::move(snapshot);
     }
     // Before the message, so the UI sees a finished scan (unless a newer one has started).
-    if (complete && generation == generation_) scanning_ = false;
-    HWND hwnd = notifyWnd_.load();
-    if (hwnd) PostMessageW(hwnd, notifyMsg_.load(), complete ? 1 : 0, static_cast<LPARAM>(generation));
+    if (complete && generation == state.generation) state.scanning = false;
+    HWND hwnd = state.notifyWnd.load();
+    if (hwnd) PostMessageW(hwnd, state.notifyMsg.load(), complete ? 1 : 0, static_cast<LPARAM>(generation));
 }
 
 void MediaLibrary::Cancel() {
     if (cancel_) *cancel_ = true;
     if (thread_.joinable()) thread_.join();
-    scanning_ = false;
+    state_->scanning = false;
 }
 
 uint64_t MediaLibrary::Rescan() {
+    return Start(false);
+}
+
+uint64_t MediaLibrary::ShowCached() {
+    return Start(true);
+}
+
+uint64_t MediaLibrary::Start(bool cachedOnly) {
     // No join here: a scan of a sleeping NAS or USB disk can take seconds to notice the cancel.
     // The new thread waits for the old one (so publishes and cache writes stay in order).
     if (cancel_) *cancel_ = true;
     auto cancel = std::make_shared<std::atomic<bool>>(false);
     cancel_ = cancel;
     auto previous = std::make_shared<std::thread>(std::move(thread_));
-    const uint64_t generation = ++generation_;
-    scanStartMs_ = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count();
-    counting_ = true;
-    progressDone_ = progressTotal_ = 0;
-    scanning_ = true;
+    State& state = *state_;
+    const uint64_t generation = ++state.generation;
+    state.scanStartMs = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count();
+    state.counting = true;
+    state.progressDone = state.progressTotal = 0;
+    state.scanning = true;
     try {
-        thread_ = std::thread([this, generation, roots = roots_, options = options_, cancel, previous]() mutable {
-            if (previous->joinable()) previous->join();
-            ScanThread(generation, std::move(roots), options, *cancel);
-        });
+        thread_ = std::thread(
+            [&state, generation, roots = roots_, options = options_, cancel, previous, cachedOnly]() mutable {
+                if (previous->joinable()) previous->join();
+                ScanThread(state, generation, std::move(roots), options, *cancel, cachedOnly);
+            });
     } catch (...) {
         if (previous->joinable()) previous->join();
-        scanning_ = false;
+        state.scanning = false;
         return 0;
     }
     return generation;
 }
 
-void MediaLibrary::ScanThread(uint64_t generation, std::vector<std::wstring> roots, ScanOptions options,
-                              const std::atomic<bool>& cancel) {
-    HRESULT com = options.readMetadata ? CoInitializeEx(nullptr, COINIT_MULTITHREADED | COINIT_DISABLE_OLE1DDE) : E_FAIL;
+void MediaLibrary::ScanThread(State& state, uint64_t generation, std::vector<std::wstring> roots, ScanOptions options,
+                              const std::atomic<bool>& cancel, bool cachedOnly) {
+    const bool reading = options.readMetadata && !cachedOnly;
+    HRESULT com = reading ? CoInitializeEx(nullptr, COINIT_MULTITHREADED | COINIT_DISABLE_OLE1DDE) : E_FAIL;
 
     auto snap = std::make_shared<Snapshot>();
     snap->generation = generation;
     snap->roots = roots;
-    counting_ = true;  // again: the scan before this one may have touched the counters
-    progressDone_ = progressTotal_ = 0;
+    state.counting = true;  // again: the scan before this one may have touched the counters
+    state.progressDone = state.progressTotal = 0;
     const int64_t scanTime = UnixMsNow();
     const auto started = Clock::now();
     bool announced = false;
     auto announce = [&] {
         if (announced || MsSince(started) < kAnnounceMs) return;
         announced = true;
-        if (HWND hwnd = notifyWnd_.load()) PostMessageW(hwnd, notifyMsg_.load(), 0, static_cast<LPARAM>(generation));
+        if (HWND hwnd = state.notifyWnd.load())
+            PostMessageW(hwnd, state.notifyMsg.load(), 0, static_cast<LPARAM>(generation));
+    };
+    auto finish = [&] {
+        if (SUCCEEDED(com)) CoUninitialize();
+        // Covers a scan that ended without a complete publish; a newer scan keeps the flag.
+        if (generation == state.generation) state.scanning = false;
     };
 
-    // 1. Enumerate.
+    // 1. Enumerate. The first scan of a session shows what the last one saved meanwhile: a large library
+    // is there at once.
     auto t0 = Clock::now();
-    auto cache = options.readMetadata ? LoadCache() : std::unordered_map<std::wstring, CacheEntry>();
+    Cache cache = LoadCache();
+    bool first = false;
+    {
+        std::lock_guard lock(state.mutex);
+        first = state.current->generation == 0;
+    }
+    if (cachedOnly || (first && cache.cloudKnown)) {
+        auto cached = CachedSnapshot(generation, roots, options, cache, !cache.cloudKnown, cancel);
+        if (cached && (cachedOnly || !cached->items.empty())) {
+            cached->complete = cachedOnly;
+            Publish(state, std::move(cached));
+        }
+    }
+    if (cachedOnly) return finish();
     for (const std::wstring& root : roots) {
         if (cancel) break;
-        TempFolder t;
-        t.path = root;
-        t.name = FileNameOf(root);
-        if (t.name.empty() || (root.size() == 3 && root[1] == L':')) t.name = root;  // "D:\"
-        DWORD attr = GetFileAttributesW(root.c_str());
-        if (attr == INVALID_FILE_ATTRIBUTES || !(attr & FILE_ATTRIBUTE_DIRECTORY)) {
+        TempFolder t = RootFolder(root);
+        if (!IsFolder(root)) {
             snap->missingRoots.push_back(root);
-            std::wstring key = PathKey(root);
-            if (key.empty() || key.back() != L'\\') key += L'\\';
-            for (const auto& [path, entry] : cache)
-                if (path.compare(0, key.size(), key) == 0) AddCachedItem(t, entry);
-            if (!t.items.empty() || !t.children.empty()) Flatten(t, -1, *snap);
+            AddCachedRoot(t, cache);
+            if (HasItems(t)) Flatten(t, -1, *snap);
             continue;
         }
-        Enumerate(t, options, cancel, snap->stats, progressTotal_, announce);
+        std::vector<std::wstring> failed;
+        Enumerate(t, options, cancel, snap->stats, state.progressTotal, announce, failed);
+        if (!failed.empty() && !cancel) {
+            KeepUnlisted(t, cache, failed);
+            // The root itself (listed first or last) failed: said like an unreachable one.
+            if (failed.front() == root || failed.back() == root) snap->missingRoots.push_back(root);
+        }
         ++snap->stats.folders;
         Flatten(t, -1, *snap);
     }
     snap->stats.enumerateMs = MsSince(t0);
+    if (cancel) return finish();  // a partial listing must not replace the cache
 
     // 2. Metadata: cached values first, then probe the cost of reading the rest.
     std::vector<size_t> pending;
     std::vector<char> unread(snap->items.size(), 0);  // see SaveCache
-    bool uncached = false;                             // a file the cache doesn't know yet
-    if (options.readMetadata && !cancel) {
+    // Whether the cache must be written: it differs from what was found (new files, gone files or roots,
+    // cloud-only changes, an older format). A start without a scan shows exactly what is in it.
+    bool outdated = !cache.cloudKnown;
+    {
         // A root the cache knows nothing about (a new library, a folder just added) is scanned for
         // the first time: its files aren't "new", they are the library.
         std::vector<std::wstring> rootKeys;
         std::vector<char> knownRoot(roots.size(), 0);
         for (size_t r = 0; r < roots.size(); ++r) {
-            std::wstring key = PathKey(roots[r]);
-            if (key.empty() || key.back() != L'\\') key += L'\\';
-            for (const auto& entry : cache)
-                if (entry.first.compare(0, key.size(), key) == 0) {
+            std::wstring key = FolderPrefix(roots[r]);
+            for (const auto& entry : cache.entries)
+                if (entry.first.starts_with(key)) {
                     knownRoot[r] = 1;
                     break;
                 }
@@ -826,58 +1046,58 @@ void MediaLibrary::ScanThread(uint64_t generation, std::vector<std::wstring> roo
         }
         int lastRoot = -1;
         std::wstring lastFolder;
+        size_t known = 0;
         for (size_t i = 0; i < snap->items.size(); ++i) {
             MediaItem& it = snap->items[i];
             const std::wstring pathKey = PathKey(it.path);
-            auto c = cache.find(pathKey);
-            if (c != cache.end()) {
+            auto c = cache.entries.find(pathKey);
+            if (c != cache.entries.end()) {
+                ++known;
+                outdated = outdated || c->second.cloud != it.cloud;
                 it.firstSeen = c->second.firstSeen;
             } else {
-                uncached = true;
+                outdated = true;
                 if (it.folder != lastFolder) {  // items come folder by folder
                     lastFolder = it.folder;
                     lastRoot = -1;
                     for (size_t r = 0; r < roots.size() && lastRoot < 0; ++r)
-                        if (pathKey.compare(0, rootKeys[r].size(), rootKeys[r]) == 0) lastRoot = static_cast<int>(r);
+                        if (pathKey.starts_with(rootKeys[r])) lastRoot = static_cast<int>(r);
                 }
                 it.firstSeen = lastRoot >= 0 && knownRoot[static_cast<size_t>(lastRoot)] ? scanTime : 0;
             }
+            if (!options.readMetadata) {
+                unread[i] = 1;  // SaveCache keeps the cached tags of an unchanged file
+                continue;
+            }
             // Files marked damaged are few and are checked again (the rule may have changed since
             // the cache was written); everything else comes from the cache.
-            if (c != cache.end() && c->second.size == it.size && c->second.mtime == it.mtime && !c->second.damaged &&
-                !c->second.stale) {
-                it.duration = c->second.duration;
-                it.title = std::move(c->second.title);
-                it.artist = std::move(c->second.artist);
-                it.album = std::move(c->second.album);
-                it.albumArtist = std::move(c->second.albumArtist);
-                it.genre = std::move(c->second.genre);
-                it.track = c->second.track;
-                it.year = c->second.year;
-                it.disc = c->second.disc;
-                it.damaged = c->second.damaged;
+            if (c != cache.entries.end() && c->second.size == it.size && c->second.mtime == it.mtime &&
+                !c->second.damaged && !c->second.stale) {
+                TakeTags(it, std::move(c->second));
             } else if (!it.offline) {
                 pending.push_back(i);
             } else {
                 unread[i] = 1;  // reading would download it from the cloud
             }
         }
+        outdated = outdated || known != cache.entries.size();
     }
+    if (options.readMetadata) cache.entries = {};  // used up: as large as the library
     for (MediaItem& it : snap->items) {
         FillSearchKey(it);
         snap->newestFirstSeen = std::max(snap->newestFirstSeen, it.firstSeen);
     }
     snap->BuildIndex();
-    progressTotal_ = snap->items.size();
-    progressDone_ = snap->items.size() - pending.size();
-    counting_ = false;
+    state.progressTotal = snap->items.size();
+    state.progressDone = snap->items.size() - pending.size();
+    state.counting = false;
 
     size_t done = 0;
     auto tm = Clock::now();
     while (done < pending.size() && done < kProbeFiles && !cancel) {
         ReadItem(snap->items[pending[done]]);
         ++done;
-        ++progressDone_;
+        ++state.progressDone;
         announce();
     }
     double probeMs = MsSince(tm);
@@ -888,24 +1108,20 @@ void MediaLibrary::ScanThread(uint64_t generation, std::vector<std::wstring> roo
     snap->stats.metadataSecondPass =
         done > 0 && done < pending.size() && (perFile > kInlineMetadataMs || restMs > kInlineMetadataTotalMs);
 
-    if (cancel) {
-        if (SUCCEEDED(com)) CoUninitialize();
-        return;
-    }
+    if (snap->stats.metadataSecondPass && !cancel) Publish(state, std::make_shared<Snapshot>(*snap));
 
-    if (snap->stats.metadataSecondPass || pending.empty() || !options.readMetadata) {
-        snap->complete = pending.size() == done;
-        Publish(std::make_shared<Snapshot>(*snap));
-    }
-
-    // 3. Remaining metadata in parallel chunks, publishing progress (and saving what is read)
-    // every few seconds.
+    // 3. Remaining metadata in parallel chunks, publishing progress (and saving what is read) now and
+    // then.
+    auto save = [&] {
+        std::lock_guard lock(state.saving);
+        if (!state.abandoned) SaveCache(*snap, unread, options.readMetadata ? nullptr : &cache);
+    };
     auto lastPublish = Clock::now();
     const int threads = MetadataThreads();
     for (size_t i = done; i < pending.size(); ++i) unread[pending[i]] = 1;
     while (done < pending.size() && !cancel) {
         const size_t last = std::min(pending.size(), done + kMetadataChunk);
-        ReadMetadataParallel(*snap, pending, done, last, threads, cancel, progressDone_);
+        ReadMetadataParallel(*snap, pending, done, last, threads, cancel, state.progressDone);
         if (cancel) break;
         for (size_t i = done; i < last; ++i) unread[pending[i]] = 0;
         done = last;
@@ -914,16 +1130,14 @@ void MediaLibrary::ScanThread(uint64_t generation, std::vector<std::wstring> roo
         // show the files now and fill in the rest as a second pass.
         if (!snap->stats.metadataSecondPass && done < pending.size() && MsSince(tm) > kInlineLimitMs) {
             snap->stats.metadataSecondPass = true;
-            snap->complete = false;
             snap->stats.metadataFiles = done;
-            if (options.readMetadata) SaveCache(*snap, unread);
-            Publish(std::make_shared<Snapshot>(*snap));
+            Publish(state, std::make_shared<Snapshot>(*snap));
             lastPublish = Clock::now();
         }
         if (snap->stats.metadataSecondPass && Clock::now() - lastPublish > kProgressInterval && done < pending.size()) {
             snap->stats.metadataFiles = done;
-            if (options.readMetadata) SaveCache(*snap, unread);
-            Publish(std::make_shared<Snapshot>(*snap));
+            save();
+            Publish(state, std::make_shared<Snapshot>(*snap));
             lastPublish = Clock::now();
         }
     }
@@ -931,15 +1145,14 @@ void MediaLibrary::ScanThread(uint64_t generation, std::vector<std::wstring> roo
     snap->stats.metadataFiles = done;
     snap->stats.metadataMsPerFile = done ? snap->stats.metadataMs / static_cast<double>(done) : 0;
 
-    // Files only found (cloud-only ones are never read) are saved too, or they'd be new every scan.
-    if (!cancel && options.readMetadata && (done > 0 || uncached)) SaveCache(*snap, unread);
-    if (!cancel && (!snap->complete || done > 0)) {
+    // Files only found (cloud-only ones are never read) are saved too, or they'd be new every scan. A
+    // cancelled scan saves what it read: the next one goes on from there.
+    if (done > 0 || outdated) save();
+    if (!cancel) {
         snap->complete = true;
-        Publish(std::make_shared<const Snapshot>(std::move(*snap)));
+        Publish(state, std::make_shared<const Snapshot>(std::move(*snap)));
     }
-    if (SUCCEEDED(com)) CoUninitialize();
-    // Also covers a scan that ended without a complete publish; a newer scan keeps the flag.
-    if (generation == generation_) scanning_ = false;
+    finish();
 }
 
 }  // namespace library

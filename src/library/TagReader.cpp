@@ -1,5 +1,6 @@
 #include "TagReader.h"  // relative: the unit tests build without /I src
 
+#include "MediaTypes.h"
 #include "../core/Json.h"
 
 #include <windows.h>
@@ -1329,8 +1330,8 @@ size_t MemorySource::Read(uint64_t offset, void* buf, size_t n) {
 }
 
 FileSource::FileSource(const std::wstring& path) {
-    HANDLE f = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
-                           OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    HANDLE f = CreateFileW(LongPath(path).c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                           nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (f == INVALID_HANDLE_VALUE) return;
     LARGE_INTEGER size{};
     if (!GetFileSizeEx(f, &size) || size.QuadPart < 0) {
@@ -1429,7 +1430,9 @@ bool ReadsCovers(std::wstring_view path) {
     return false;
 }
 
-bool ReadTags(ByteSource& src, TagInfo* out, const TagOptions& opt) {
+namespace {
+
+bool ParseTags(ByteSource& src, TagInfo* out, const TagOptions& opt) {
     if (!out) return false;
     *out = TagInfo{};
     TagInfo& t = *out;
@@ -1476,6 +1479,17 @@ bool ReadTags(ByteSource& src, TagInfo* out, const TagOptions& opt) {
     else if (head[0] == 'w') t.duration = WavPackDuration(r);
     else if (head[0] == 'M' && head[1] == 'A') t.duration = MonkeyDuration(r);
     return true;
+}
+
+}  // namespace
+
+bool ReadTags(ByteSource& src, TagInfo* out, const TagOptions& opt) {
+    const bool ok = ParseTags(src, out, opt);
+    // A tag can hold a megabyte of "title": lists, search and requests need no more than this.
+    if (out)
+        for (std::wstring* field : {&out->title, &out->artist, &out->album, &out->albumArtist, &out->genre})
+            if (field->size() > 4096) field->resize(4096);
+    return ok;
 }
 
 bool ReadTagsFromFile(const std::wstring& path, TagInfo* out, const TagOptions& opt) {

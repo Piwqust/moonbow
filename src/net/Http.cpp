@@ -43,17 +43,26 @@ struct Job {
     Request req;
     Callback cb;
     std::function<void()> work, done;  // Async() tasks
+    bool bulk = false;
     Response resp;
+};
+
+// A queue and the threads that serve it.
+struct Pool {
+    explicit Pool(int threadLimit) : limit(threadLimit) {}
+    std::condition_variable cv;
+    std::deque<std::shared_ptr<Job>> queue;
+    int limit, threads = 0, waiting = 0;
 };
 
 struct State {
     std::mutex mu;
-    std::condition_variable cv;
-    std::deque<std::shared_ptr<Job>> queue;
+    Pool api{kMaxWorkers}, bulk{1};
+    bool pruneAsked = false, pruneDue = false;  // the disk cache's once-a-session sweep
     std::vector<std::shared_ptr<Job>> completed;
     std::unordered_set<uint64_t> open;       // ids not delivered yet
     std::unordered_set<uint64_t> cancelled;  // a subset of open
-    int threads = 0, waiting = 0, running = 0;
+    int running = 0;
     bool posted = false;
     HWND wnd = nullptr;
     HINTERNET session = nullptr;
@@ -263,6 +272,7 @@ void Fetch(Job& job) {
         return;
     }
     ++S().networkRequests;
+    const int64_t started = NowMs();
     HINTERNET conn = WinHttpConnect(session, host.c_str(), uc.nPort, 0);
     HINTERNET req = conn ? WinHttpOpenRequest(conn, json::ToWide(rq.method).c_str(), path.c_str(), nullptr,
                                               WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
@@ -324,13 +334,20 @@ void Fetch(Job& job) {
             size_t total = 0;
             std::vector<char> buf(64 * 1024);
             while (resp.error == Error::None) {
-                DWORD read = 0;
-                if (!WinHttpReadData(req, buf.data(), static_cast<DWORD>(buf.size()), &read)) {
+                // Only what has arrived: a read of the whole buffer waits to fill it, and a server that
+                // trickles would hold that one call past any deadline.
+                DWORD read = 0, available = 0;
+                if (!WinHttpQueryDataAvailable(req, &available) ||
+                    !WinHttpReadData(req, buf.data(), std::min<DWORD>(available, static_cast<DWORD>(buf.size())), &read)) {
                     fail(Error::Network);
                     break;
                 }
                 if (read == 0) break;
                 total += read;
+                if (NowMs() - started > rq.deadlineMs) {
+                    resp.error = Error::Timeout;
+                    break;
+                }
                 if (total > rq.maxBytes) {
                     resp.error = Error::TooLarge;
                     break;
@@ -415,26 +432,34 @@ void Process(Job& job) {
     }
 }
 
-void Worker() {
+void Worker(Pool* pool) {
     State& s = S();
     std::unique_lock lock(s.mu);
     for (;;) {
-        if (s.queue.empty()) {
-            ++s.waiting;
-            const bool woke = s.cv.wait_for(lock, kWorkerIdle, [&s] { return !s.queue.empty(); });
-            --s.waiting;
+        if (pool->queue.empty()) {
+            if (s.pruneDue) {  // once a session, after the first requests are answered
+                s.pruneDue = false;
+                lock.unlock();
+                SharedDisk().Prune();
+                lock.lock();
+                continue;
+            }
+            ++pool->waiting;
+            const bool woke = pool->cv.wait_for(lock, kWorkerIdle, [pool] { return !pool->queue.empty(); });
+            --pool->waiting;
             if (!woke) {
                 // The last worker closes the session too: WinHTTP would otherwise keep idle
                 // keep-alive sockets to the services open for minutes.
-                if (--s.threads == 0 && s.running == 0 && s.session) {
+                --pool->threads;
+                if (s.api.threads == 0 && s.bulk.threads == 0 && s.running == 0 && s.session) {
                     WinHttpCloseHandle(s.session);
                     s.session = nullptr;
                 }
                 return;
             }
         }
-        std::shared_ptr<Job> job = s.queue.front();
-        s.queue.pop_front();
+        std::shared_ptr<Job> job = pool->queue.front();
+        pool->queue.pop_front();
         ++s.running;
         const bool cancelled = s.cancelled.count(job->id) > 0;
         lock.unlock();
@@ -447,12 +472,12 @@ void Worker() {
 }
 
 // mutex held
-void WakeWorkerLocked(State& s) {
-    if (s.waiting > 0) {
-        s.cv.notify_one();
-    } else if (s.threads < kMaxWorkers) {
-        ++s.threads;
-        std::thread(Worker).detach();
+void WakeWorkerLocked(Pool& pool) {
+    if (pool.waiting > 0) {
+        pool.cv.notify_one();
+    } else if (pool.threads < pool.limit) {
+        ++pool.threads;
+        std::thread(Worker, &pool).detach();
     }
 }
 
@@ -462,8 +487,10 @@ uint64_t Enqueue(std::shared_ptr<Job> job) {
     std::lock_guard lock(s.mu);
     job->id = s.nextId++;
     s.open.insert(job->id);
-    s.queue.push_back(job);
-    WakeWorkerLocked(s);
+    if (!job->req.cacheKey.empty() && !s.pruneAsked) s.pruneAsked = s.pruneDue = true;
+    Pool& pool = job->bulk ? s.bulk : s.api;
+    pool.queue.push_back(job);
+    WakeWorkerLocked(pool);
     return job->id;
 }
 
@@ -471,6 +498,7 @@ uint64_t Enqueue(std::shared_ptr<Job> job) {
 
 uint64_t Send(Request request, Callback done) {
     auto job = std::make_shared<Job>();
+    job->bulk = request.bulk;
     job->req = std::move(request);
     job->cb = std::move(done);
     // A memory hit skips the worker but still answers through the queue, never inside Send.
@@ -492,10 +520,11 @@ uint64_t Send(Request request, Callback done) {
     return Enqueue(std::move(job));
 }
 
-void Async(std::function<void()> work, std::function<void()> done) {
+void Async(std::function<void()> work, std::function<void()> done, bool bulk) {
     auto job = std::make_shared<Job>();
     job->work = work ? std::move(work) : [] {};
     job->done = std::move(done);
+    job->bulk = bulk;
     Enqueue(std::move(job));
 }
 
@@ -514,7 +543,7 @@ bool Offline() {
 size_t Pending() {
     State& s = S();
     std::lock_guard lock(s.mu);
-    return s.queue.size() + static_cast<size_t>(s.running) + s.completed.size();
+    return s.api.queue.size() + s.bulk.queue.size() + static_cast<size_t>(s.running) + s.completed.size();
 }
 
 uint64_t NetworkRequests() {

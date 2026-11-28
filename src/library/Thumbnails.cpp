@@ -1,5 +1,6 @@
 #include "Thumbnails.h"
 
+#include "ExitWait.h"
 #include "MediaTypes.h"
 #include "TagReader.h"
 
@@ -293,7 +294,7 @@ std::shared_ptr<ThumbnailBitmap> ExtractThumbnail(const std::wstring& path, int 
     std::wstring folder = ParentFolder(path);
     for (const wchar_t* name : {L"cover.jpg", L"folder.jpg", L"front.jpg", L"cover.png", L"folder.png", L"AlbumArt.jpg"}) {
         std::wstring candidate = folder + (folder.empty() || folder.back() == L'\\' ? L"" : L"\\") + name;
-        DWORD attr = GetFileAttributesW(candidate.c_str());
+        DWORD attr = GetFileAttributesW(LongPath(candidate).c_str());
         if (attr == INVALID_FILE_ATTRIBUTES || (attr & FILE_ATTRIBUTE_DIRECTORY)) continue;
         if ((bmp = FromShell(candidate, size))) return bmp;
     }
@@ -308,8 +309,21 @@ Thumbnails::~Thumbnails() {
         stop_ = true;
     }
     cv_.notify_all();
+    // At exit: a worker stuck reading a dead share is left behind (it touches nothing of this object once
+    // `gone` is set), so the closed Moonbow can end.
+    const ULONGLONG deadline = GetTickCount64() + kExitWaitMs;
+    bool stuck = false;
+    for (std::thread& t : workers_) {
+        const ULONGLONG now = GetTickCount64();
+        stuck = !JoinWithin(t, now < deadline ? static_cast<DWORD>(deadline - now) : 0) || stuck;
+    }
+    if (!stuck) return;
+    {
+        std::lock_guard alive(life_->mutex);
+        life_->gone = true;
+    }
     for (std::thread& t : workers_)
-        if (t.joinable()) t.join();
+        if (t.joinable()) t.detach();
 }
 
 void Thumbnails::SetNotifyWindow(HWND hwnd, UINT msg) {
@@ -427,14 +441,14 @@ void Thumbnails::StartWorkers() {
     if (!workers_.empty() || stop_) return;
     for (int i = 0; i < workerCount_; ++i) {
         try {
-            workers_.emplace_back(&Thumbnails::Worker, this);
+            workers_.emplace_back(&Thumbnails::Worker, this, life_);
         } catch (...) {
             break;  // run with fewer workers
         }
     }
 }
 
-void Thumbnails::Worker() {
+void Thumbnails::Worker(std::shared_ptr<Life> life) {
     HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED | COINIT_DISABLE_OLE1DDE);
     std::unique_lock lock(mutex_);
     while (true) {
@@ -449,6 +463,8 @@ void Thumbnails::Worker() {
         job->running = true;
         lock.unlock();
         std::shared_ptr<const ThumbnailBitmap> bmp = ExtractThumbnail(job->path, job->size);
+        std::lock_guard alive(life->mutex);
+        if (life->gone) break;  // left behind at exit: not this object's thread any more
         lock.lock();
         if (bmp) {
             Insert(job->key, bmp);
@@ -457,8 +473,12 @@ void Thumbnails::Worker() {
             missing_.insert(job->key);
         }
         Complete(job, std::move(bmp));
+        if (stop_) {
+            lock.unlock();  // while the destructor still waits for `alive`
+            break;
+        }
     }
-    lock.unlock();
+    if (lock.owns_lock()) lock.unlock();
     if (SUCCEEDED(com)) CoUninitialize();
 }
 

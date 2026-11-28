@@ -6,8 +6,10 @@
 // A snapshot never changes after it is published, so the UI may keep one as long as it likes
 // and read it without locks; Current() swaps under a short mutex.
 //
+// The first scan of a session publishes library-cache.json's files first, while it walks the folders.
+//
 // Scan order: (1) enumerate files (FindFirstFileExW + FIND_FIRST_EX_LARGE_FETCH, recursive,
-// hidden/system skipped) and publish; (2) read duration and tags (title, artist, album, album
+// hidden/system skipped; what the cache knows under a folder whose listing fails is kept, offline) and publish; (2) read duration and tags (title, artist, album, album
 // artist, genre, track, disc, year) with Moonbow's own reader (TagReader.h) and publish again. The
 // Windows property system is the fallback for the formats the reader doesn't cover (MKV, AVI,
 // WMA...) and for durations it can't get cheaply. Step 2 is skipped
@@ -45,7 +47,8 @@ struct MediaItem {
     int year = 0;   // release year tag, 0 = none
     int disc = 0;   // disc number tag, 0 = none
     std::wstring genre;  // first genre tag, may be empty
-    bool offline = false;    // cloud placeholder (OneDrive etc.): content not on this disk
+    bool offline = false;    // content not on this disk (a cloud placeholder) or not reachable now
+    bool cloud = false;      // a cloud placeholder (OneDrive etc.); kept in the cache for a start without a scan
     // The metadata pass found the file unplayable: its header isn't the promised container, or
     // an MP4-family file has no readable length (truncated download). Never set for offline files.
     bool damaged = false;
@@ -164,7 +167,7 @@ struct ScanOptions {
 class MediaLibrary {
 public:
     MediaLibrary();
-    ~MediaLibrary();  // cancels and joins the scan thread
+    ~MediaLibrary();  // cancels the scan and waits a few seconds for it
     MediaLibrary(const MediaLibrary&) = delete;
     MediaLibrary& operator=(const MediaLibrary&) = delete;
 
@@ -187,10 +190,13 @@ public:
     // Starts a scan of the current roots on a background thread, cancelling a running one.
     // Returns the generation of the new scan (0 if the thread could not be started).
     uint64_t Rescan();
+    // A start without a scan (library.scanOnStartup off): the same, but it only publishes the last scan's
+    // files from the cache, without walking the folders (removed roots left out, unreachable ones offline).
+    uint64_t ShowCached();
     void Cancel();
-    bool Scanning() const { return scanning_.load(); }
+    bool Scanning() const;
     ScanProgress Progress() const;
-    uint64_t Generation() const { return generation_.load(); }
+    uint64_t Generation() const;
 
     // "New" badges: files first found after the user last looked at the library. The threshold
     // is fixed for the session (the time saved in library.json); MarkSeen, called when a library
@@ -203,29 +209,35 @@ public:
     std::shared_ptr<const Snapshot> Current() const;
 
 private:
-    void ScanThread(uint64_t generation, std::vector<std::wstring> roots, ScanOptions options,
-                    const std::atomic<bool>& cancel);
-    void Publish(std::shared_ptr<const Snapshot> snapshot);
+    // Everything the scan thread touches: a scan stuck at exit outlives the library with it.
+    struct State {
+        std::mutex mutex;  // guards current
+        std::shared_ptr<const Snapshot> current = std::make_shared<Snapshot>();
+        std::atomic<HWND> notifyWnd{nullptr};
+        std::atomic<UINT> notifyMsg{0};
+        std::atomic<bool> scanning{false};
+        std::atomic<uint64_t> generation{0};
+        // Progress of the latest scan.
+        std::atomic<int64_t> scanStartMs{0};  // steady clock
+        std::atomic<bool> counting{false};
+        std::atomic<size_t> progressDone{0}, progressTotal{0};
+        std::timed_mutex saving;             // held while the cache is written
+        std::atomic<bool> abandoned{false};  // left behind at exit: writes nothing more
+    };
+
+    uint64_t Start(bool cachedOnly);
+    static void ScanThread(State& state, uint64_t generation, std::vector<std::wstring> roots, ScanOptions options,
+                           const std::atomic<bool>& cancel, bool cachedOnly);
+    static void Publish(State& state, std::shared_ptr<const Snapshot> snapshot);
 
     std::vector<std::wstring> roots_;
     ScanOptions options_;
-    std::atomic<HWND> notifyWnd_{nullptr};
-    std::atomic<UINT> notifyMsg_{0};
-
-    mutable std::mutex mutex_;  // guards current_
-    std::shared_ptr<const Snapshot> current_;
-    std::thread thread_;                          // the latest scan; it joins the one before it
-    std::shared_ptr<std::atomic<bool>> cancel_;   // the latest scan's cancel flag
-    std::atomic<bool> scanning_{false};
-    std::atomic<uint64_t> generation_{0};
+    std::unique_ptr<State> state_ = std::make_unique<State>();
+    std::thread thread_;                         // the latest scan; it joins the one before it
+    std::shared_ptr<std::atomic<bool>> cancel_;  // the latest scan's cancel flag
     int64_t newSince_ = 0;  // Unix ms
     int64_t seenSaved_ = 0;  // "seen" in library.json
     bool readOnly_ = false;  // library.json exists but could not be read: never overwrite it
-
-    // Progress of the latest scan.
-    std::atomic<int64_t> scanStartMs_{0};  // steady clock
-    std::atomic<bool> counting_{false};
-    std::atomic<size_t> progressDone_{0}, progressTotal_{0};
 };
 
 }  // namespace library

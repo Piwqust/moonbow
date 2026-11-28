@@ -336,11 +336,37 @@ int wmain(int argc, wchar_t** argv) {
     char one = 0;
     Check(stream->Read(&one, 1) == 0, "reading past the end returns 0");
 
+    // Seek after seek over a slow seeder leaves half-downloaded pieces behind: they must go with the window,
+    // or memory grows past the budget with every one (C02).
+    seeder.handle.set_upload_limit(4 << 20);
+    bool hopped = true;
+    for (int i = 0; i < 30 && hopped; ++i)
+        hopped = ReadMatches(*stream, video, (static_cast<int64_t>(i * 37 % 80) << 21) + 1, 1);
+    seeder.handle.set_upload_limit(0);
+    std::this_thread::sleep_for(3s);
+    const torrent::Status settled = engine.StatusOf(hash);
+    std::printf("        after 30 seeks and 3 s: %.1f MB in memory, %.1f MB of it in unfinished pieces\n",
+                settled.memory / 1048576.0, settled.unfinished / 1048576.0);
+    Check(hopped, "30 seeks over a slow seeder read the right bytes");
+    Check(settled.unfinished == 0 && settled.memory <= kBudget + 2 * kPiece,
+          "half-downloaded pieces don't pile up past the budget");
+
     // A second stream (the subtitles) next to the first.
     std::unique_ptr<torrent::Stream> second = engine.OpenStream(hash, subs[0].index);
     Check(second && ReadMatches(*second, subtitle, 0, static_cast<int64_t>(subtitle.size())),
           "a second file streams beside the first");
     second.reset();
+
+    // A broken proxy: nothing goes on without it, and no new stream opens.
+    Check(engine.SetProxy("127.0.0.1"), "a proxy without a port takes the running torrent offline");
+    char none = 0;
+    Check(stream->Read(&none, 1) == -1 && !engine.StatusOf(hash).online && !engine.OpenStream(hash, playable[0].index),
+          "nothing streams while the proxy is broken");
+    stream.reset();
+    Check(!engine.SetProxy(""), "no proxy again");
+    stream = engine.OpenStream(hash, playable[0].index);
+    Check(stream && ReadMatches(*stream, video, 0, 1 << 20), "and it streams again");
+    if (!stream) return 1;
 
     // Cancel: with the seeder gone a read waits, and Cancel() ends it.
     seeder.session->pause();
@@ -374,6 +400,33 @@ int wmain(int argc, wchar_t** argv) {
     Check(engine.Find(hash) && engine.Find(hash)->HasMetadata(), "the list loads again with its files");
     engine.Remove(hash);
     Check(!engine.Find(hash), "a torrent can be removed");
+
+    // C05: a list that can't be read is never overwritten; a damaged one is copied first.
+    engine.Shutdown();
+    const fs::path list = root / "engine" / "list.json";
+    const auto contents = [&list] {
+        std::ifstream in(list, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    };
+    WriteFile(list, std::vector<char>{'{', '"'});
+    engine.Start(options);
+    bool copied = false;
+    for (const auto& f : fs::directory_iterator(root / "engine"))
+        copied = copied || f.path().filename().wstring().starts_with(L"list.corrupt-");
+    Check(engine.Entries().empty() && copied, "a damaged list is kept as a copy");
+    engine.Shutdown();
+    const std::string saved = R"({"torrents":[]})";
+    WriteFile(list, std::vector<char>(saved.begin(), saved.end()));
+    HANDLE locked = CreateFileW(list.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+    engine.Start(options);
+    CloseHandle(locked);
+    std::string added;
+    Check(engine.Add(std::wstring(seeder.magnet.begin(), seeder.magnet.end()), &added, &error) && contents() == saved,
+          "a list that was locked is not overwritten");
+    engine.Shutdown();
+    engine.Start(options);
+    engine.Reload();
+    Check(engine.Entries().empty(), "and is read again next time");
 
     // A magnet link still waiting for peers, then its .torrent file: the file's metadata is used.
     seeder.session->resume();

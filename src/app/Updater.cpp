@@ -289,6 +289,8 @@ void Updater::Download(size_t urlIndex, bool user) {
     r.saveTo = SetupPath();
     r.maxBytes = static_cast<size_t>(latest_.setupSize);
     r.timeoutMs = 30000;
+    r.deadlineMs = 2 * 60 * 60 * 1000;  // the whole setup: about 100 MB, even at 15 KB/s
+    r.bulk = true;
     r.user = user;
     r.allowLoopbackHttp = ui::Host::Automation();
     request_ = net::Send(std::move(r), [this, urlIndex, user](const net::Response& resp) {
@@ -325,7 +327,8 @@ void Updater::Verify(bool user, bool downloaded) {
                    error_ = Tr(L"the file did not pass the check");
                    SetStatus(Status::Failed);
                    Report(user, Fmt(Tr(L"Couldn't download Moonbow {0}: {1}"), {latest_.version, error_}), "info");
-               });
+               },
+               true);
 }
 
 void Updater::SetStatus(Status s) {
@@ -406,6 +409,12 @@ void Updater::InstallNow() {
 void Updater::OnExit() {
     if (launched_ || sessionEnding_ || status_ != Status::Ready || !AutoInstallAllowed()) return;
     if (!FileExists(SetupPath())) return;
+    // The silent setup closes every Moonbow of this install: with another window open (one may be playing),
+    // the update waits for a later exit.
+    if (setup::MoonbowRunning(InstallDir())) {
+        Log("update: another Moonbow window is open, Moonbow " + U8(latest_.version) + " waits for a later exit");
+        return;
+    }
     if (!LaunchSetup(L"--silent")) return;
     Log("update: installing Moonbow " + U8(latest_.version) + " after the exit");
     TheApp().SetUiValue("update.attempt", U8(latest_.version));

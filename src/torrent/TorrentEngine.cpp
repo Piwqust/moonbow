@@ -2,6 +2,7 @@
 
 #include "core/Json.h"
 #include "core/Log.h"
+#include "core/Paths.h"
 #include "torrent/TorrentDisk.h"
 
 #include <libtorrent/add_torrent_params.hpp>
@@ -35,8 +36,14 @@ using Clock = std::chrono::steady_clock;
 namespace {
 
 constexpr auto kIdleKeep = std::chrono::seconds(45);     // a torrent nothing reads stays this long
+// A stream read this long before the newest read (of any stream) is not being read: no read-ahead for it.
+constexpr int64_t kReadingMs = 10000;
 constexpr auto kSessionKeep = std::chrono::seconds(60);  // and the session this long after the last one
 constexpr int64_t kMaxTorrentFile = 16 << 20;
+
+int64_t NowMs() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count();
+}
 
 std::string Hex(const lt::sha1_hash& h) {
     static const char* digits = "0123456789abcdef";
@@ -54,25 +61,22 @@ std::string KeyOf(const lt::info_hash_t& h) {
     return Hex(h.has_v1() ? h.v1 : lt::sha1_hash(h.v2.data()));
 }
 
-// "host:port" (or "socks5://host:port") as libtorrent's proxy settings; anything else turns it off.
+bool BrokenProxy(const std::string& setting) { return ParseProxy(setting).kind == ProxyKind::Invalid; }
+
+// The proxy setting as libtorrent's (an Invalid one never reaches a session: see Online and SetProxy).
 // Port forwarding on the router (UPnP, NAT-PMP) only for a normal client without one: through a
 // proxy nobody connects to us.
-void ApplyProxy(lt::settings_pack& s, std::string proxy, bool forward) {
-    s.set_bool(lt::settings_pack::enable_upnp, forward && proxy.empty());
-    s.set_bool(lt::settings_pack::enable_natpmp, forward && proxy.empty());
-    if (const size_t scheme = proxy.find("://"); scheme != std::string::npos) proxy.erase(0, scheme + 3);
-    while (!proxy.empty() && proxy.back() == '/') proxy.pop_back();
-    const size_t colon = proxy.rfind(':');
-    const int port = colon == std::string::npos ? 0 : std::atoi(proxy.c_str() + colon + 1);
-    if (colon == 0 || port <= 0 || port > 65535) {
+void ApplyProxy(lt::settings_pack& s, const std::string& setting, bool forward) {
+    const Proxy proxy = ParseProxy(setting);
+    s.set_bool(lt::settings_pack::enable_upnp, forward && proxy.kind == ProxyKind::None);
+    s.set_bool(lt::settings_pack::enable_natpmp, forward && proxy.kind == ProxyKind::None);
+    if (proxy.kind != ProxyKind::Socks5) {
         s.set_int(lt::settings_pack::proxy_type, lt::settings_pack::none);
         return;
     }
-    std::string host = proxy.substr(0, colon);
-    if (host.size() > 2 && host.front() == '[' && host.back() == ']') host = host.substr(1, host.size() - 2);
     s.set_int(lt::settings_pack::proxy_type, lt::settings_pack::socks5);
-    s.set_str(lt::settings_pack::proxy_hostname, host);
-    s.set_int(lt::settings_pack::proxy_port, port);
+    s.set_str(lt::settings_pack::proxy_hostname, proxy.host);
+    s.set_int(lt::settings_pack::proxy_port, proxy.port);
     s.set_bool(lt::settings_pack::proxy_hostnames, true);
     s.set_bool(lt::settings_pack::proxy_peer_connections, true);
     s.set_bool(lt::settings_pack::proxy_tracker_connections, true);
@@ -141,6 +145,8 @@ struct Engine::Impl {
     std::condition_variable wake;
     bool stopping = false;
     bool changed = false;  // onChange is due (called without the lock)
+    bool retire = false;   // the session goes as soon as nothing is in it
+    bool readOnly = false;  // list.json exists but could not be read: never overwrite it
 
     std::wstring ListPath() const { return options.dir + L"\\list.json"; }
     std::wstring TorrentPath(const std::string& hash) const {
@@ -156,13 +162,20 @@ struct Engine::Impl {
     // --- the saved list (mutex held) ------------------------------------------------------
 
     void Load() {
+        readOnly = false;
         std::string text;
-        if (!json::ReadFileUtf8(ListPath(), &text)) return;
+        if (!json::ReadFileUtf8(ListPath(), &text)) {
+            const DWORD err = GetLastError();
+            if (err == ERROR_FILE_NOT_FOUND || err == ERROR_PATH_NOT_FOUND) return;
+            Log("torrent: list.json can't be opened (" + std::to_string(err) + "), not saved this session");
+            readOnly = true;  // locked by a backup or sync tool: saving now would drop the list in it
+            return;
+        }
         const auto doc = json::Parse(text);
-        const json::Value* list = doc ? doc->Find("torrents") : nullptr;
-        if (!list) {
-            Log("torrent: list.json can't be read");
-            CopyFileW(ListPath().c_str(), (ListPath() + L".corrupt").c_str(), FALSE);
+        const json::Value* list = doc && doc->IsObject() ? doc->Find("torrents") : nullptr;
+        if (!list || !list->IsArray()) {
+            Log("torrent: list.json is damaged, a copy is kept");
+            BackupCorruptFile(ListPath());  // the next save would overwrite it
             return;
         }
         for (const json::Value& v : list->AsArray()) {
@@ -181,6 +194,7 @@ struct Engine::Impl {
     }
 
     void Save() const {
+        if (readOnly) return;
         json::Value list = json::Value::MakeArray();
         for (const Entry& e : entries) {
             json::Value v = json::Value::MakeObject();
@@ -256,7 +270,7 @@ struct Engine::Impl {
 
     // The torrent in the session, added when it isn't there. Null when it can't be.
     std::shared_ptr<Active> Online(const std::string& hash) {
-        if (stopping) return nullptr;
+        if (stopping || BrokenProxy(options.proxy)) return nullptr;
         if (const auto it = active.find(hash); it != active.end()) return it->second;
         Entry* entry = FindEntry(hash);
         if (!entry) return nullptr;
@@ -384,6 +398,7 @@ public:
         first = static_cast<int>(offset_ / pieceLength_);
         last = static_cast<int>((offset_ + std::max<int64_t>(size_, 1) - 1) / pieceLength_);
         piece = first;
+        readAt = NowMs();
     }
 
     ~StreamImpl() override {
@@ -400,6 +415,7 @@ public:
         const int64_t at = offset_ + position_;
         const int want = static_cast<int>(at / pieceLength_);
         const int64_t within = at % pieceLength_;
+        readAt = NowMs();
         {
             std::lock_guard lock(engine_->mutex);
             if (a_->dead) return -1;
@@ -427,6 +443,7 @@ public:
                 if (n <= 0) return -1;
                 std::memcpy(buffer, data.data() + within, static_cast<size_t>(n));
                 position_ += n;
+                readAt = NowMs();
                 return n;
             }
             waiting = true;
@@ -451,6 +468,7 @@ public:
     int first = 0, last = 0;
     int piece = 0;
     std::atomic<bool> waiting{false};
+    std::atomic<int64_t> readAt{0};  // NowMs of the last read
     int64_t FileOffset() const { return offset_; }
 
 private:
@@ -468,8 +486,12 @@ void Engine::Impl::Plan(Active& a) {
     if (a.dead || !a.info || !a.handle.is_valid()) return;
     const int count = a.info->num_pieces();
     const int64_t pieceBytes = a.info->piece_length();
+    // Relative to the newest read, so a paused film keeps filling its window.
+    int64_t newest = 0;
+    for (const StreamImpl* s : a.streams) newest = std::max<int64_t>(newest, s->readAt);
     std::vector<ReadPos> readers;
-    for (const StreamImpl* s : a.streams) readers.push_back({s->piece, s->first, s->last});
+    for (const StreamImpl* s : a.streams)
+        readers.push_back({s->piece, s->first, s->last, s->waiting || newest - s->readAt <= kReadingMs});
     int64_t budget = options.memoryBytes;
     if (readers.empty() && a.holds > 0) {
         // The UI is waiting to play it: fetch the start of what will play, a few pieces only.
@@ -493,20 +515,24 @@ void Engine::Impl::Plan(Active& a) {
     for (const auto& [piece, priority] : plan.wanted)
         if (piece >= 0 && piece < count)
             priorities[static_cast<size_t>(piece)] = lt::download_priority_t(static_cast<uint8_t>(priority));
+    // Half-downloaded pieces that left the window (a seek) would keep their memory for good. libtorrent
+    // forgets their blocks and then has the disk drop them: dropped here first, a block still on its way
+    // would leave a piece with holes that fails its hash.
+    std::vector<lt::piece_index_t> gone;
+    for (const int piece : a.store->Unfinished())
+        if (piece >= 0 && piece < count && priorities[static_cast<size_t>(piece)] == lt::dont_download)
+            gone.push_back(lt::piece_index_t(piece));
     // After an eviction libtorrent may rebuild its piece table from the file priorities, so the
     // priorities are sent again then.
-    if (priorities != a.sent || !plan.evict.empty()) {
+    if (priorities != a.sent || !plan.evict.empty() || !gone.empty()) {
         a.handle.prioritize_pieces(priorities);
         a.sent = std::move(priorities);
     }
-    if (!plan.evict.empty()) {
-        std::vector<lt::piece_index_t> gone;
-        for (const int piece : plan.evict) {
-            a.store->Drop(piece);
-            gone.push_back(lt::piece_index_t(piece));
-        }
-        a.handle.evict_pieces(std::move(gone));
+    for (const int piece : plan.evict) {
+        a.store->Drop(piece);
+        gone.push_back(lt::piece_index_t(piece));
     }
+    if (!gone.empty()) a.handle.evict_pieces(std::move(gone));
     std::set<int> deadlines;
     int order = 0;
     for (const int piece : plan.urgent) {
@@ -617,7 +643,10 @@ void Engine::Impl::Work() {
                 if (a->streams.empty() && a->holds == 0 && now - a->idleSince > kIdleKeep) idle.push_back(hash);
             for (const std::string& hash : idle) Offline(hash);
             if (!active.empty()) emptySince = now;
-            if (active.empty() && now - emptySince > kSessionKeep && !stopping) retired = std::move(session);
+            if (active.empty() && (retire || now - emptySince > kSessionKeep) && !stopping) {
+                retired = std::move(session);
+                retire = false;
+            }
             if (changed) {
                 changed = false;
                 notify = onChange;
@@ -650,6 +679,25 @@ void Engine::Start(Options options) {
     impl_->Load();
 }
 
+void Engine::Reload() {
+    std::function<void()> notify;
+    {
+        std::lock_guard lock(impl_->mutex);
+        std::vector<Entry> mine = std::move(impl_->entries);
+        impl_->entries.clear();
+        impl_->Load();
+        if (impl_->readOnly) {
+            impl_->entries = std::move(mine);
+        } else {
+            // What plays or is waited for here stays in the list.
+            for (Entry& e : mine)
+                if (impl_->active.count(e.hash) && !impl_->FindEntry(e.hash)) impl_->entries.push_back(std::move(e));
+        }
+        notify = impl_->onChange;
+    }
+    if (notify) notify();
+}
+
 void Engine::SetOnChange(std::function<void()> onChange) {
     std::lock_guard lock(impl_->mutex);
     impl_->onChange = std::move(onChange);
@@ -667,15 +715,29 @@ void Engine::SetLimits(int64_t memoryBytes, int uploadLimit) {
     for (const auto& [hash, a] : impl_->active) impl_->Plan(*a);
 }
 
-void Engine::SetProxy(const std::string& proxy) {
+bool Engine::SetProxy(const std::string& proxy) {
     std::lock_guard lock(impl_->mutex);
-    if (impl_->options.proxy == proxy) return;
+    if (impl_->options.proxy == proxy) return false;
     impl_->options.proxy = proxy;
+    if (BrokenProxy(proxy)) {
+        // Never online without the proxy that was asked for: everything goes offline. Until the worker drops
+        // it, the session keeps its old settings.
+        const bool had = !impl_->active.empty();
+        while (!impl_->active.empty()) {
+            const std::string hash = impl_->active.begin()->first;
+            impl_->Offline(hash);
+        }
+        impl_->retire = true;
+        impl_->wake.notify_all();
+        return had;
+    }
+    impl_->retire = false;
     if (impl_->session) {
         lt::settings_pack s;
         ApplyProxy(s, proxy, impl_->options.network == Network::Full);
         impl_->session->apply_settings(std::move(s));
     }
+    return false;
 }
 
 std::vector<Entry> Engine::Entries() const {
@@ -741,7 +803,7 @@ bool Engine::Add(const std::wstring& input, std::string* hash, std::wstring* err
         // from the file on the next use.
         if (const auto it = impl_->active.find(entry.hash); !file.empty() && it != impl_->active.end() && !it->second->info)
             impl_->Offline(entry.hash);
-        if (!impl_->FindEntry(entry.hash)->HasMetadata()) {
+        if (!impl_->FindEntry(entry.hash)->HasMetadata() && !BrokenProxy(impl_->options.proxy)) {
             const auto a = impl_->Online(entry.hash);
             if (!a) return fail(L"start");
             a->idleSince = Clock::now();
@@ -796,6 +858,11 @@ Status Engine::StatusOf(const std::string& hash) const {
     Status s = a.status;
     s.online = true;
     s.memory = a.store->Bytes();
+    {
+        std::lock_guard storeLock(a.store->mutex);
+        for (const auto& [index, piece] : a.store->pieces)
+            if (!piece.ready) s.unfinished += static_cast<int64_t>(piece.data.size());
+    }
     for (const StreamImpl* stream : a.streams) s.waiting = s.waiting || stream->waiting;
     if (a.info && !a.streams.empty()) {
         const StreamImpl& newest = *a.streams.front();

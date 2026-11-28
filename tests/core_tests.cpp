@@ -41,12 +41,14 @@
 #include "../src/video/Scopes.h"
 
 #include <windows.h>
+#include <winioctl.h>
 #include <winsock2.h>
 #include <objbase.h>
 #include <shellapi.h>
 #include <shlobj.h>
 
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -1255,6 +1257,11 @@ void TestHistory() {
         CHECK(h.UpdatePosition(L"e:\\music\\B.mp3", 42.4, 200.2) && !h.Dirty());
         CHECK(h.UpdatePosition(L"E:\\Music\\b.mp3", 43.5, 200) && h.Dirty() && h.Flush());
         CHECK(h.Find(L"E:\\Music\\b.mp3")->position == 43.5);
+        // P14: the keyed lookup follows every reorder.
+        h.RecordPlay(L"E:\\Music\\a.flac");
+        for (const library::HistoryEntry& entry : h.Entries()) CHECK(h.Find(entry.path) == &entry);
+        h.RecordPlay(L"e:\\music\\B.MP3");
+        for (const library::HistoryEntry& entry : h.Entries()) CHECK(h.Find(entry.path) == &entry);
     }
     {
         library::History h;
@@ -2233,6 +2240,260 @@ void TestLibraryCacheTags() {
     SetFileAttributesW(tagged.c_str(), FILE_ATTRIBUTE_NORMAL);
 }
 
+// The next publish of `gen` (or the completing one), with the snapshot it shows.
+std::shared_ptr<const library::Snapshot> NextPublish(library::MediaLibrary& lib, uint64_t gen, WPARAM* complete) {
+    constexpr UINT kMsg = WM_APP + 41;
+    const bool got = WaitForMessage(kMsg, 20000, [&](const MSG& m) {
+        if (static_cast<uint64_t>(m.lParam) != gen) return false;
+        if (complete) *complete = m.wParam;
+        return true;
+    });
+    CHECK_MSG(got, "no publish");
+    return lib.Current();
+}
+
+// B01: a start without a scan shows the last scan's files from the cache. P13: a session's first scan shows
+// them before it walks the folders.
+void TestLibraryCachedStart() {
+    FreshDataDir(L"library-cached");
+    const std::wstring root = MakeDir(L"cached\\Music");
+    const std::wstring usb = MakeDir(L"cached\\Usb");
+    const std::wstring song = root + L"\\Album\\01.mp3", gone = root + L"\\Album\\02.mp3", away = usb + L"\\Away.mp3";
+    for (const std::wstring& f : {song, gone, away}) WriteFile(f, std::string(64, 'x'));
+    auto showCached = [](library::MediaLibrary& lib) {
+        constexpr UINT kMsg = WM_APP + 41;
+        lib.SetNotifyWindow(MessageWindow(), kMsg);
+        const uint64_t gen = lib.ShowCached();
+        WPARAM complete = 0;
+        auto snap = NextPublish(lib, gen, &complete);
+        CHECK(complete == 1 && snap && snap->generation == gen && snap->complete && !lib.Scanning());
+        return snap;
+    };
+    {
+        library::MediaLibrary lib;
+        lib.SetRoots({root, usb});
+        auto snap = ScanAndWait(lib);
+        CHECK(snap && snap->items.size() == 3);
+        // A rescan that finds a file gone rewrites the cache (nothing was read), so it doesn't come back.
+        CHECK(DeleteFileW(gone.c_str()));
+        snap = ScanAndWait(lib);
+        CHECK(snap && snap->items.size() == 2);
+    }
+    const std::wstring unplugged = usb + L"-off";
+    CHECK(MoveFileW(usb.c_str(), unplugged.c_str()));
+    {
+        library::MediaLibrary lib;
+        CHECK(lib.Load());
+        auto snap = showCached(lib);
+        CHECK(snap && snap->items.size() == 2 && snap->FindItem(gone) == nullptr);
+        const library::MediaItem* m = snap ? snap->FindItem(song) : nullptr;
+        CHECK(m && !m->offline && m->folder == root + L"\\Album" && m->damaged);  // read once: 64 bytes of "x"
+        m = snap ? snap->FindItem(away) : nullptr;
+        CHECK(m && m->offline);
+        CHECK(snap && snap->missingRoots.size() == 1 && snap->Folder(usb) && snap->Folder(root + L"\\Album"));
+        CHECK(lib.RemoveRoot(usb));  // a removed folder's files are left out of the cached list
+        snap = showCached(lib);
+        CHECK(snap && snap->items.size() == 1 && snap->missingRoots.empty());
+    }
+    CHECK(MoveFileW(unplugged.c_str(), usb.c_str()));
+    {  // the first scan of a session publishes the cached files first, then what it finds
+        library::MediaLibrary lib;
+        lib.SetRoots({root});
+        constexpr UINT kMsg = WM_APP + 41;
+        lib.SetNotifyWindow(MessageWindow(), kMsg);
+        WriteFile(root + L"\\New.mp3", std::string(64, 'n'));
+        const uint64_t gen = lib.Rescan();
+        std::vector<std::pair<WPARAM, size_t>> seen;
+        WaitForMessage(kMsg, 20000, [&](const MSG& msg) {
+            if (static_cast<uint64_t>(msg.lParam) != gen) return false;
+            seen.push_back({msg.wParam, lib.Current()->items.size()});
+            return msg.wParam == 1;
+        });
+        CHECK(!seen.empty() && seen.front().first == 0);  // a publish before the finished one
+        CHECK(!seen.empty() && seen.back().first == 1 && seen.back().second == 2);
+    }
+    // Tag reading off: the cache still lists the files (a start without a scan shows them), and keeps the
+    // tags of unchanged ones for when reading is on again.
+    {
+        const std::wstring tagged = root + L"\\Tagged.mp3";
+        std::string id3("ID3\x03\x00\x00\x00\x00\x00\x10" "TIT2\x00\x00\x00\x06\x00\x00\x00Title", 26);
+        id3 += std::string("\xFF\xFB\x90\x00", 4) + std::string(413, '\0');
+        WriteFile(tagged, id3);
+        library::MediaLibrary lib;
+        lib.SetRoots({root});
+        auto snap = ScanAndWait(lib);
+        const library::MediaItem* m = snap ? snap->FindItem(tagged) : nullptr;
+        CHECK(m && m->title == L"Title");
+        library::ScanOptions off;
+        off.readMetadata = false;
+        lib.SetOptions(off);
+        WriteFile(root + L"\\Later.mp3", std::string(64, 'l'));
+        snap = ScanAndWait(lib);
+        CHECK(snap && snap->items.size() == 4);
+        snap = showCached(lib);  // reading off: names only
+        m = snap ? snap->FindItem(tagged) : nullptr;
+        CHECK(snap && snap->items.size() == 4 && m && m->title.empty());
+        lib.SetOptions({});
+        snap = ScanAndWait(lib);
+        m = snap ? snap->FindItem(tagged) : nullptr;
+        CHECK(m && m->title == L"Title");
+    }
+}
+
+// C06: a folder whose listing fails (here: opened elsewhere without sharing, as a dropped share fails too)
+// keeps what the cache knows under it, so nothing turns "new" when it is back.
+void TestLibraryListingErrors() {
+    FreshDataDir(L"library-errors");
+    const std::wstring root = MakeDir(L"errors");
+    const std::wstring a = root + L"\\A\\one.mp3", b = root + L"\\Broken\\Deep\\two.mp3", c = root + L"\\Broken\\three.mp3";
+    for (const std::wstring& f : {a, b, c}) WriteFile(f, std::string(64, 'x'));
+    library::MediaLibrary lib;
+    lib.SetRoots({root});
+    auto snap = ScanAndWait(lib);
+    CHECK(snap && snap->items.size() == 3);
+    const library::MediaItem* m = snap ? snap->FindItem(b) : nullptr;
+    const int64_t seenB = m ? m->firstSeen : -1;
+    HANDLE lock = CreateFileW((root + L"\\Broken").c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING,
+                              FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+    CHECK(lock != INVALID_HANDLE_VALUE);
+    WIN32_FIND_DATAW fd;
+    const HANDLE probe = FindFirstFileW((root + L"\\Broken\\*").c_str(), &fd);
+    CHECK(probe == INVALID_HANDLE_VALUE);  // the lock does stop the listing
+    if (probe != INVALID_HANDLE_VALUE) FindClose(probe);
+    snap = ScanAndWait(lib);
+    CHECK(snap && snap->items.size() == 3 && snap->missingRoots.empty());
+    m = snap ? snap->FindItem(b) : nullptr;
+    CHECK(m && m->offline && m->firstSeen == seenB);
+    m = snap ? snap->FindItem(c) : nullptr;
+    CHECK(m && m->offline);
+    CloseHandle(lock);
+    snap = ScanAndWait(lib);
+    m = snap ? snap->FindItem(b) : nullptr;
+    CHECK(snap && snap->items.size() == 3 && m && !m->offline && m->firstSeen == seenB);
+}
+
+// C07: paths over 260 characters are listed and read like any other.
+void TestLibraryLongPaths() {
+    FreshDataDir(L"library-long");
+    const std::wstring root = MakeDir(L"long");
+    std::wstring deep = root;
+    for (int i = 0; i < 3; ++i) {
+        deep += L"\\" + std::wstring(100, static_cast<wchar_t>(L'a' + i));
+        CHECK(CreateDirectoryW(library::LongPath(deep).c_str(), nullptr));
+    }
+    const std::wstring song = deep + L"\\Song.mp3";
+    CHECK(song.size() > 300);
+    CHECK(library::LongPath(song).starts_with(L"\\\\?\\"));
+    CHECK(library::LongPath(L"D:\\short.mp3") == L"D:\\short.mp3");
+    CHECK(library::LongPath(L"\\\\server\\share\\" + std::wstring(300, L'x')).starts_with(L"\\\\?\\UNC\\server\\"));
+    std::string id3("ID3\x03\x00\x00\x00\x00\x00\x10" "TIT2\x00\x00\x00\x06\x00\x00\x00" "Deep!", 26);
+    id3 += std::string("\xFF\xFB\x90\x00", 4) + std::string(413, '\0');
+    HANDLE f = CreateFileW(library::LongPath(song).c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+                           FILE_ATTRIBUTE_NORMAL, nullptr);
+    CHECK(f != INVALID_HANDLE_VALUE);
+    DWORD written = 0;
+    if (f != INVALID_HANDLE_VALUE) {
+        ::WriteFile(f, id3.data(), static_cast<DWORD>(id3.size()), &written, nullptr);
+        CloseHandle(f);
+    }
+    library::MediaLibrary lib;
+    CHECK(lib.AddRoot(root));
+    auto snap = ScanAndWait(lib);
+    const library::MediaItem* m = snap ? snap->FindItem(song) : nullptr;
+    CHECK(m && m->path == song && m->size == id3.size() && m->title == L"Deep!" && !m->damaged);
+    CHECK(DeleteFileW(library::LongPath(song).c_str()));
+    for (; deep != root; deep = library::ParentFolder(deep)) CHECK(RemoveDirectoryW(library::LongPath(deep).c_str()));
+}
+
+// Holds a read/write/handle oplock on a file: any other open of it waits until Release, as a read of a
+// file on a dead share would.
+class StuckFile {
+public:
+    explicit StuckFile(const std::wstring& path) {
+        file_ = CreateFileW(path.c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                            nullptr, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, nullptr);
+        broken_ = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+        ov_.hEvent = broken_;
+        in_ = {REQUEST_OPLOCK_CURRENT_VERSION, sizeof(in_),
+               OPLOCK_LEVEL_CACHE_READ | OPLOCK_LEVEL_CACHE_WRITE | OPLOCK_LEVEL_CACHE_HANDLE,
+               REQUEST_OPLOCK_INPUT_FLAG_REQUEST};
+        const BOOL done = DeviceIoControl(file_, FSCTL_REQUEST_OPLOCK, &in_, sizeof(in_), &out_, sizeof(out_), nullptr, &ov_);
+        granted = !done && GetLastError() == ERROR_IO_PENDING;
+    }
+    // Someone else is opening the file now, and waits.
+    bool Waited(DWORD ms) { return WaitForSingleObject(broken_, ms) == WAIT_OBJECT_0; }
+    void Release() {
+        if (file_ != INVALID_HANDLE_VALUE) CloseHandle(file_);
+        file_ = INVALID_HANDLE_VALUE;
+    }
+    ~StuckFile() {
+        Release();
+        if (broken_) CloseHandle(broken_);
+    }
+    bool granted = false;
+
+private:
+    HANDLE file_ = INVALID_HANDLE_VALUE;
+    HANDLE broken_ = nullptr;
+    OVERLAPPED ov_{};
+    REQUEST_OPLOCK_INPUT_BUFFER in_{};
+    REQUEST_OPLOCK_OUTPUT_BUFFER out_{};
+};
+
+// Destroys `thing` while `stuck` holds its read; how long that took. A regression that waits for the read
+// ends after 15 s (the watchdog lets it go), as a failure instead of a hang.
+template <typename T>
+ULONGLONG TimeDestroy(std::unique_ptr<T>& thing, StuckFile& stuck) {
+    std::atomic<bool> destroyed{false};
+    std::thread watchdog([&] {
+        for (int i = 0; i < 150 && !destroyed; ++i) Sleep(100);
+        if (!destroyed) stuck.Release();
+    });
+    const ULONGLONG from = GetTickCount64();
+    thing.reset();
+    const ULONGLONG took = GetTickCount64() - from;
+    destroyed = true;
+    watchdog.join();
+    return took;
+}
+
+// C19: a read that hangs doesn't keep the closed player alive: the thumbnail workers and the scan are left
+// behind after a few seconds, and the abandoned scan writes nothing.
+void TestExitWithStuckRead() {
+    const std::wstring data = FreshDataDir(L"stuck");
+    const std::wstring root = MakeDir(L"stuck-media");
+    const std::wstring song = root + L"\\Song.mp3";
+    WriteFile(song, std::string(4096, 'x'));
+    {
+        StuckFile stuck(song);
+        if (!stuck.granted) {
+            std::printf("  (no oplock here: skipped)\n");
+            return;
+        }
+        auto thumbs = std::make_unique<library::Thumbnails>(1);
+        thumbs->Request(song, 128, 1);
+        CHECK(stuck.Waited(10000));
+        const ULONGLONG took = TimeDestroy(thumbs, stuck);
+        CHECK_MSG(took >= 2500 && took < 8000, "%llu ms", took);
+        stuck.Release();
+        Sleep(300);  // the worker left behind ends without touching the destroyed object
+    }
+    {
+        StuckFile stuck(song);
+        if (!stuck.granted) return;
+        auto lib = std::make_unique<library::MediaLibrary>();
+        CHECK(lib->AddRoot(root));
+        lib->SetOptions({});
+        lib->Rescan();
+        CHECK(stuck.Waited(10000));
+        const ULONGLONG took = TimeDestroy(lib, stuck);
+        CHECK_MSG(took >= 2500 && took < 8000, "%llu ms", took);
+        stuck.Release();
+        Sleep(500);
+        CHECK(!FileExists(data + L"\\library-cache.json"));
+    }
+}
+
 // Real media from the Windows install, to measure property-store cost and check durations.
 void TestLibraryMetadata() {
     FreshDataDir(L"library-meta");
@@ -2975,6 +3236,50 @@ void TestLyricsWords() {
     CHECK(d.text == L"ab");
     for (size_t i = 1; i < d.words.size(); ++i) CHECK(d.words[i].second >= d.words[i - 1].second);
     CHECK(l.lines[5].words.empty() && l.SungChars(5, 60) == -1);
+}
+
+// C08: crafted lyrics and tags parse quickly into bounded results.
+void TestLyricsLimits() {
+    const ULONGLONG from = GetTickCount64();
+    // One line with thousands of stamps and a long text: copied at most 64 times, cut short.
+    std::wstring stamped;
+    for (int i = 0; i < 20000; ++i) stamped += L"[00:01.00]";
+    app::Lyrics l = app::ParseLyrics(stamped + std::wstring(100000, L'x'));
+    CHECK(l.lines.size() <= 64);
+    l = app::ParseLyrics(L"[00:01.00][00:02.00]" + std::wstring(100000, L'y'));
+    CHECK(l.lines.size() == 2 && l.lines[0].text.size() <= 2000);
+    // Megabytes of '<' with one '>' at the end: each looks only a few characters ahead.
+    l = app::ParseLyrics(L"[00:01.00]" + std::wstring(1 << 20, L'<') + L">");
+    CHECK(l.lines.size() == 1 && l.lines[0].text.size() <= 2000);
+    // A hundred thousand lines, and long ones: the number of lines and of characters are capped.
+    std::wstring many;
+    for (int i = 0; i < 100000; ++i) many += L"[00:01.00]line\n";
+    l = app::ParseLyrics(many);
+    CHECK(l.synced && l.lines.size() == 4000);
+    std::wstring longLines;
+    for (int i = 0; i < 3000; ++i) longLines += std::wstring(1500, L'z') + L"\n";
+    l = app::ParseLyrics(longLines);
+    size_t chars = 0;
+    for (const app::LyricLine& line : l.lines) chars += line.text.size();
+    CHECK(!l.synced && chars <= 201500);
+    // A lone "\r" ends a line too (iTunes writes lyrics tags so).
+    l = app::ParseLyrics(L"One\rTwo\r\nThree");
+    CHECK(l.lines.size() == 3 && l.lines[1].text == L"Two");
+    // An SYLT frame with a hundred thousand blank entries before its words, and a megabyte title.
+    namespace tb = tagbytes;
+    std::string sylt = std::string("\0eng\x02\x01\0", 7);
+    for (int i = 0; i < 100000; ++i) sylt += std::string(1, '\0') + tb::Be32(static_cast<uint32_t>(i));
+    sylt += std::string("words\0", 6) + tb::Be32(200000);
+    const std::string file = tb::Tag(3, tb::Frame("TIT2", tb::Text(0, std::string(300000, 't'))) +
+                                            tb::Frame("SYLT", sylt)) +
+                             tb::Mpeg(1, false);
+    const std::wstring path = FreshDataDir(L"lyrics-limits") + L"\\crafted.mp3";
+    WriteFile(path, file);
+    l = app::LoadEmbeddedLyrics(path);
+    CHECK(l.lines.size() <= 4000);
+    library::TagInfo tags;
+    CHECK(library::ReadTagsFromFile(path, &tags) && tags.title.size() == 4096);
+    CHECK_MSG(GetTickCount64() - from < 3000, "%llu ms", GetTickCount64() - from);
 }
 
 void TestLyricsLrc() {
@@ -4124,6 +4429,23 @@ void TestUserChoiceHash() {
 
 // The async client without the internet: refused URLs, a refused local port (offline state)
 // and an answer from the disk cache, all delivered through the message loop.
+// gzip with stored (uncompressed) deflate blocks: a real gzip body without a compressor.
+std::string GzipStored(const std::string& body) {
+    std::string out("\x1f\x8b\x08\0\0\0\0\0\0\xff", 10);
+    for (size_t at = 0; at < body.size();) {
+        const uint32_t n = static_cast<uint32_t>(std::min<size_t>(body.size() - at, 65535));
+        out += static_cast<char>(at + n == body.size() ? 1 : 0);
+        out += tagbytes::Le16(n) + tagbytes::Le16(~n) + body.substr(at, n);
+        at += n;
+    }
+    uint32_t crc = 0xFFFFFFFF;
+    for (const unsigned char c : body) {
+        crc ^= c;
+        for (int k = 0; k < 8; ++k) crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1)));
+    }
+    return out + tagbytes::Le32(~crc) + tagbytes::Le32(static_cast<uint32_t>(body.size()));
+}
+
 void TestHttpClient() {
     auto wait = [](const std::shared_ptr<bool>& done) {
         const ULONGLONG end = GetTickCount64() + 15000;
@@ -4213,17 +4535,20 @@ void TestHttpClient() {
                            listen(srv, 4) == 0 && getsockname(srv, reinterpret_cast<sockaddr*>(&addr), &addrLen) == 0;
     CHECK(listening);
     if (!listening) return;
-    std::thread server([srv] {
-        for (int served = 0; served < 3; ++served) {
+    const std::string large = "{\"ok\":\"" + std::string(200000, 'z') + "\"}";  // several reads
+    std::thread server([srv, &large] {
+        for (int served = 0; served < 4; ++served) {
             SOCKET c = accept(srv, nullptr, nullptr);
             if (c == INVALID_SOCKET) return;
             std::string req;
             char buf[1024];
             int n = 0;
             while (req.find("\r\n\r\n") == std::string::npos && (n = recv(c, buf, sizeof(buf), 0)) > 0) req.append(buf, n);
-            const std::string body = req.find("/json") != std::string::npos ? "{\"ok\":1}" : "<html>Sign in</html>";
+            const bool gzip = req.find("/gzip") != std::string::npos;
+            const std::string body = gzip ? GzipStored(large)
+                                     : req.find("/json") != std::string::npos ? "{\"ok\":1}" : "<html>Sign in</html>";
             const std::string out = "HTTP/1.1 200 OK\r\nContent-Length: " + std::to_string(body.size()) +
-                                    "\r\nConnection: close\r\n\r\n" + body;
+                                    (gzip ? "\r\nContent-Encoding: gzip" : "") + "\r\nConnection: close\r\n\r\n" + body;
             send(c, out.data(), static_cast<int>(out.size()), 0);
             shutdown(c, SD_SEND);
             closesocket(c);
@@ -4252,8 +4577,58 @@ void TestHttpClient() {
     CHECK(fetch(L"/json", "test:json") && got.Ok() && !got.fromCache);
     CHECK(net::SharedDisk().Get("test:json", &e) && e.body == "{\"ok\":1}");
     CHECK(net::NetworkRequests() == sent + 3);
-    closesocket(srv);  // ends the server's accept() even when a fetch above never arrived
+    // A gzip answer, larger than one read, arrives decompressed and whole.
+    CHECK(fetch(L"/gzip", "") && got.Ok() && got.body == large);
     server.join();
+
+    // P16: a server that trickles runs into the deadline, though no single read takes long.
+    std::thread slow([srv] {
+        SOCKET c = accept(srv, nullptr, nullptr);
+        if (c == INVALID_SOCKET) return;
+        char buf[1024];
+        recv(c, buf, sizeof(buf), 0);
+        const std::string head = "HTTP/1.1 200 OK\r\nContent-Length: 100\r\nConnection: close\r\n\r\n";
+        send(c, head.data(), static_cast<int>(head.size()), 0);
+        for (int i = 0; i < 60 && send(c, "x", 1, 0) == 1; ++i) Sleep(100);
+        closesocket(c);
+    });
+    {
+        net::Request q;
+        q.url = base + L"/slow";
+        q.allowLoopbackHttp = true;
+        q.user = true;
+        q.deadlineMs = 800;
+        *done = false;
+        const ULONGLONG from = GetTickCount64();
+        net::Send(q, [&, done](const net::Response& resp) {
+            got = resp;
+            *done = true;
+        });
+        CHECK(wait(done) && got.error == net::Error::Timeout && GetTickCount64() - from < 4000);
+    }
+    slow.join();
+
+    // P16: while bulk work (the update's download, hashing) holds its worker, other work goes on.
+    std::atomic<bool> release{false};
+    auto bulkDone = std::make_shared<int>(0);
+    for (int i = 0; i < 2; ++i)
+        net::Async(
+            [&release] {
+                while (!release) Sleep(5);
+            },
+            [bulkDone] { ++*bulkDone; }, true);
+    *done = false;
+    net::Async([] {}, [done] { *done = true; });
+    CHECK(wait(done) && *bulkDone == 0);
+    release = true;
+    const ULONGLONG until = GetTickCount64() + 5000;
+    for (MSG msg; *bulkDone < 2 && GetTickCount64() < until;)
+        if (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE))
+            DispatchMessageW(&msg);
+        else
+            Sleep(5);
+    CHECK(*bulkDone == 2);
+    closesocket(srv);  // ends the server's accept() even when a fetch above never arrived
     WSACleanup();
 }
 
@@ -4484,6 +4859,28 @@ void TestUpdateFeed() {
 }
 
 // The Inno beta's folder: plain files, no versions\. They are kept as a version of their own.
+// T05: the release workflow checks the feed it signed with Moonbow's own code and built-in keys:
+// MOONBOW_RELEASE_FEED, _SETUP and _VERSION, then core_tests.exe release_feed. Nothing to do otherwise.
+void TestReleaseFeed() {
+    auto env = [](const wchar_t* name) {
+        wchar_t value[1024];
+        const DWORD n = GetEnvironmentVariableW(name, value, 1024);
+        return std::wstring(value, n < 1024 ? n : 0);
+    };
+    const std::wstring path = env(L"MOONBOW_RELEASE_FEED");
+    if (path.empty()) return;
+    const int before = g_failures;
+    std::string feed, error;
+    CHECK(json::ReadFileUtf8(path, &feed));
+    setup::UpdateInfo info;
+    CHECK_MSG(setup::ParseUpdateFeed(feed, &info, &error), "installed Moonbows would refuse it: %s", error.c_str());
+    CHECK(info.version == env(L"MOONBOW_RELEASE_VERSION"));
+    CHECK(setup::SetupMatches(env(L"MOONBOW_RELEASE_SETUP"), info));
+    if (g_failures == before)
+        std::printf("release feed verified: %s, %llu bytes\n", U8(info.version).c_str(),
+                    static_cast<unsigned long long>(info.setupSize));
+}
+
 void TestSetupFromInno() {
     const std::wstring dir = MakeDir(L"inno") + L"\\Moonbow";
     WriteFile(dir + L"\\Moonbow.exe", ReadAll(FakeMoonbow(1)));
@@ -5079,6 +5476,43 @@ void TestGradeSettings() {
 
 // --- torrent streaming (the parts without libtorrent) ----------------------------------------
 
+// C05: settings.json with "values" of the wrong type is kept as a copy before anything overwrites it.
+void TestConfigWrongShape() {
+    const std::wstring dir = FreshDataDir(L"config-shape");
+    const std::wstring path = dir + L"\\settings.json";
+    for (const char* text : {R"({"version": 2, "values": "x"})", R"({"general.theme": "light"})"}) {
+        WriteFile(path, text);
+        Config config;
+        CHECK(!config.LoadFrom(path));
+        CHECK(CountFiles(dir, L"settings.corrupt-*.json") >= 1);
+    }
+    CHECK(CountFiles(dir, L"settings.corrupt-*.json") == 2);
+    TakeCorruptFileNotices();
+    WriteFile(path, "{}");
+    Config config;
+    CHECK(config.LoadFrom(path));
+    CHECK(CountFiles(dir, L"settings.corrupt-*.json") == 2);
+}
+
+// B05: a proxy that can't be used keeps torrents offline instead of connecting directly.
+void TestTorrentProxy() {
+    using torrent::ParseProxy;
+    using torrent::ProxyKind;
+    CHECK(ParseProxy("").kind == ProxyKind::None);
+    CHECK(ParseProxy("  \t").kind == ProxyKind::None);
+    const torrent::Proxy p = ParseProxy(" socks5://127.0.0.1:1080/ ");
+    CHECK(p.kind == ProxyKind::Socks5 && p.host == "127.0.0.1" && p.port == 1080);
+    CHECK(ParseProxy("SOCKS5H://localhost:9050").kind == ProxyKind::Socks5);
+    CHECK(ParseProxy("proxy.example:65535").kind == ProxyKind::Socks5);
+    const torrent::Proxy v6 = ParseProxy("[::1]:1080");
+    CHECK(v6.kind == ProxyKind::Socks5 && v6.host == "::1" && v6.port == 1080);
+    for (const char* bad : {"127.0.0.1", "socks5://127.0.0.1", "127.0.0.1:", "127.0.0.1:0", "127.0.0.1:65536",
+                            "127.0.0.1:1080x", "127.0.0.1:-1", ":1080", "socks5://:1080", "http://127.0.0.1:8080",
+                            "socks4://127.0.0.1:1080", "user:pass@127.0.0.1:1080", "::1:1080", "[::1]", "[]:1080",
+                            "127.0.0.1 :1080", "socks5://", "1080"})
+        CHECK_MSG(ParseProxy(bad).kind == ProxyKind::Invalid, "%s", bad);
+}
+
 void TestTorrentInput() {
     const std::wstring hex = L"dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c";
     CHECK(torrent::AsMagnet(hex) == L"magnet:?xt=urn:btih:" + hex);
@@ -5165,6 +5599,17 @@ void TestTorrentWindow() {
     // Huge pieces and a small budget: still a read-ahead.
     plan = torrent::PlanWindow({{0, 0, 999}}, {}, 16 << 20, 64 << 20);
     CHECK(priority(plan, 8) != 0);
+    // C03: dubs a player keeps open but doesn't read get nothing and don't shrink the film's read-ahead;
+    // what is cached of them goes first.
+    std::vector<torrent::ReadPos> dubbed{{500, 100, 1099}};
+    for (int i = 0; i < 24; ++i) dubbed.push_back({1100 + 10 * i, 1100 + 10 * i, 1109 + 10 * i, false});
+    const torrent::WindowPlan alone = torrent::PlanWindow({{500, 100, 1099}}, {}, kPiece, kBudget);
+    plan = torrent::PlanWindow(dubbed, {}, kPiece, kBudget);
+    CHECK(plan.wanted == alone.wanted && plan.urgent == alone.urgent);
+    cached.assign({1101});
+    for (int i = 470; i < 505; ++i) cached.push_back(i);  // over the 100 pieces that fit
+    plan = torrent::PlanWindow(dubbed, cached, kPiece, kBudget);
+    CHECK(!plan.evict.empty() && plan.evict.front() == 1101);
     // Nothing reads: nothing is fetched, the cache stays.
     plan = torrent::PlanWindow({}, {1, 2, 3}, kPiece, kBudget);
     CHECK(plan.wanted.empty() && plan.evict.empty() && plan.urgent.empty());
@@ -5208,6 +5653,10 @@ const TestCase kTests[] = {
     {"library_scan", TestLibraryScan},
     {"library_metadata", TestLibraryMetadata},
     {"library_cache_tags", TestLibraryCacheTags},
+    {"library_cached_start", TestLibraryCachedStart},
+    {"library_listing_errors", TestLibraryListingErrors},
+    {"library_long_paths", TestLibraryLongPaths},
+    {"exit_with_stuck_read", TestExitWithStuckRead},
     {"tag_reader", TestTagReader},
     {"tag_reader_fuzz", TestTagReaderFuzz},
     {"library_tag_reader", TestLibraryTagReader},
@@ -5218,6 +5667,7 @@ const TestCase kTests[] = {
     {"lyrics_fill", TestLyricsFill},
     {"lyrics_words", TestLyricsWords},
     {"lyrics_lrc", TestLyricsLrc},
+    {"lyrics_limits", TestLyricsLimits},
     {"play_queue", TestPlayQueue},
     {"queue_folder_order", TestQueueFolderOrder},
     {"shell_text", TestShellText},
@@ -5248,6 +5698,7 @@ const TestCase kTests[] = {
     {"setup_install_switch", TestSetupInstallSwitch},
     {"setup_from_inno", TestSetupFromInno},
     {"update_feed", TestUpdateFeed},
+    {"release_feed", TestReleaseFeed},
     {"scopes_math", TestScopesMath},
     {"scopes_analyze", TestScopesAnalyze},
     {"scopes_reuse", TestScopesReuse},
@@ -5261,6 +5712,8 @@ const TestCase kTests[] = {
     {"torrent_input", TestTorrentInput},
     {"torrent_files", TestTorrentFiles},
     {"torrent_window", TestTorrentWindow},
+    {"torrent_proxy", TestTorrentProxy},
+    {"config_wrong_shape", TestConfigWrongShape},
 };
 
 }  // namespace

@@ -26,6 +26,7 @@ struct Status {
     int64_t downloaded = 0;  // bytes since it went online
     int activeSeconds = 0;   // online this long
     int64_t memory = 0;    // bytes in the cache
+    int64_t unfinished = 0;  // of them, in pieces not complete yet
     int64_t ahead = 0;     // bytes ready ahead of the newest stream's position
     bool waiting = false;  // a stream waits for data right now
     std::wstring error;
@@ -42,8 +43,8 @@ struct Options {
     int64_t memoryBytes = 512ll << 20;
     int uploadLimit = 0;  // bytes a second, 0 = no limit
     Network network = Network::Full;
-    // "host:port" of a SOCKS5 proxy for peers, trackers and DHT; empty = none. Where the provider
-    // cuts BitTorrent, the only way peers answer.
+    // A SOCKS5 proxy for peers, trackers and DHT (ParseProxy); empty = none. Where the provider cuts
+    // BitTorrent, the only way peers answer. With an invalid one nothing goes online.
     std::string proxy;
     std::string userAgent = "Moonbow";
 };
@@ -64,10 +65,13 @@ public:
 
     // Once, before anything else: loads the list. Nothing goes online yet.
     void Start(Options options);
+    // Another Moonbow owned the data folder until now: reads the list it saved.
+    void Reload();
     // Called from engine threads when the list or a torrent's metadata changes.
     void SetOnChange(std::function<void()> onChange);
     void SetLimits(int64_t memoryBytes, int uploadLimit);
-    void SetProxy(const std::string& proxy);  // applies to the running session too
+    // Applies to the running session too. True when an invalid proxy took running torrents offline.
+    bool SetProxy(const std::string& proxy);
 
     std::vector<Entry> Entries() const;  // newest first
     std::optional<Entry> Find(const std::string& hash) const;

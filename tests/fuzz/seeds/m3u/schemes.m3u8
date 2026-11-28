@@ -1,0 +1,12 @@
+#EXTM3U
+av://lavfi:amovie=C\:/x.wav
+av://lavfi/testsrc
+edl://!mp4_dash,init
+lavf://concat:a|b
+archive://C:/a.zip|1
+memory://x
+file://C:/a.mp3
+slice://0-10@https://example.org/a
+appending://a.mkv
+subfile:,,0,end,1,,:a
+https://example.org/ok.mp3

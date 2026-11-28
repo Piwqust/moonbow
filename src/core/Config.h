@@ -99,12 +99,18 @@ private:
         bool alive = true;
     };
 
+    // Looked up by string_view as is: Get runs for settings read on every frame.
+    struct KeyHash {
+        using is_transparent = void;
+        size_t operator()(std::string_view key) const { return std::hash<std::string_view>{}(key); }
+    };
+
     // Stores `value` (already validated) and notifies; returns true when it changed.
     bool Store(const std::string& key, json::Value value);
     void Notify(const std::string& key);
     bool ApplyDocument(const json::Value& doc);
 
-    std::unordered_map<std::string, json::Value> values_;
+    std::unordered_map<std::string, json::Value, KeyHash, std::equal_to<>> values_;
     json::Value unknown_ = json::Value::MakeObject();  // keys from the file we do not know
     std::vector<std::shared_ptr<Subscription>> subs_;
     Token nextToken_ = 1;

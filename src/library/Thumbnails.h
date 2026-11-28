@@ -50,7 +50,7 @@ struct ThumbnailResult {
 class Thumbnails {
 public:
     explicit Thumbnails(int workers = 2);
-    ~Thumbnails();  // stops and joins the workers
+    ~Thumbnails();  // stops the workers and waits a few seconds for them
     Thumbnails(const Thumbnails&) = delete;
     Thumbnails& operator=(const Thumbnails&) = delete;
 
@@ -89,8 +89,14 @@ private:
         std::list<std::wstring>::iterator lru;
     };
 
+    // Shared with the workers, which may outlive the object at exit (see ~Thumbnails).
+    struct Life {
+        std::mutex mutex;
+        bool gone = false;
+    };
+
     void StartWorkers();  // mutex_ held
-    void Worker();
+    void Worker(std::shared_ptr<Life> life);
     void Complete(const std::shared_ptr<Job>& job, std::shared_ptr<const ThumbnailBitmap> bitmap);  // mutex_ held
     void PostIfNeeded();  // mutex_ held
     void Insert(const std::wstring& key, std::shared_ptr<const ThumbnailBitmap> bitmap);  // mutex_ held
@@ -99,6 +105,7 @@ private:
 
     int workerCount_;
     std::vector<std::thread> workers_;
+    std::shared_ptr<Life> life_ = std::make_shared<Life>();
     bool stop_ = false;
 
     mutable std::mutex mutex_;

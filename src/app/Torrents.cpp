@@ -41,6 +41,11 @@ int UploadLimit() { return _wtoi(TheApp().config().GetWString("network.torrentUp
 
 std::string Proxy() { return TheApp().config().GetString("network.torrentProxy"); }
 
+// The engine keeps torrents offline then, rather than connect without the proxy (torrent::ParseProxy).
+bool BadProxy() { return torrent::ParseProxy(Proxy()).kind == torrent::ProxyKind::Invalid; }
+constexpr const wchar_t* kBadProxy = L"The torrent proxy isn't a SOCKS5 address like 127.0.0.1:1080, so torrents "
+                                     L"stay offline. Fix it in Settings › Network.";
+
 // --automation instances stay on 127.0.0.1 unless a test asks for the real network, and then they
 // open no listening TCP port (no Windows Firewall prompt over the owner's work).
 torrent::Network NetworkFor() {
@@ -125,7 +130,13 @@ private:
         }
         const torrent::Status s = Engine::Get().StatusOf(hash_);
         std::wstring text;
-        if (!s.error.empty())
+        // A broken proxy took (or kept) the torrent offline: once it is fixed, ask for it again.
+        const bool broken = BadProxy();
+        if (!broken && broken_) Engine::Get().Hold(hash_, true);
+        broken_ = broken;
+        if (broken)
+            text = Tr(kBadProxy);
+        else if (!s.error.empty())
             text = s.error;
         else if (s.peers > 0)
             text = Fmt(Tr(L"Getting the list of files · peers: {0}"), {std::to_wstring(s.peers)});
@@ -144,6 +155,7 @@ private:
     std::string hash_;
     bool added_;
     bool found_ = false;
+    bool broken_ = false;  // the last look found a broken proxy
     uint64_t since_;
     UINT_PTR timer_ = 0;
     Label* status_ = nullptr;
@@ -192,8 +204,10 @@ void Start() {
 
 void ApplySettings() {
     Engine::Get().SetLimits(MemoryBytes(), UploadLimit());
-    Engine::Get().SetProxy(Proxy());
+    if (Engine::Get().SetProxy(Proxy())) Say(kBadProxy, 8000);
 }
+
+void Reload() { Engine::Get().Reload(); }
 
 void Shutdown() { Engine::Get().Shutdown(); }
 
@@ -240,6 +254,10 @@ void Play(const std::string& hash, int file) {
     const std::vector<File> playable = torrent::PlayableFiles(*entry);
     if (playable.empty()) {
         Say(L"This torrent has no video or music in it");
+        return;
+    }
+    if (BadProxy()) {
+        Say(kBadProxy, 8000);
         return;
     }
     size_t start = Resume(*entry, playable);
@@ -343,6 +361,7 @@ std::wstring StatusLine(const std::wstring& url, double duration) {
     std::string hash;
     int index = 0;
     if (!torrent::ParseStreamUrl(url, &hash, &index)) return {};
+    if (BadProxy()) return Tr(kBadProxy);
     const torrent::Status s = Engine::Get().StatusOf(hash);
     if (!s.online) return {};
     if (!s.error.empty()) return s.error;

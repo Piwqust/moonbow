@@ -193,6 +193,7 @@ uint64_t FetchLyrics(const TrackInfo& t, std::function<void(const LyricsAnswer&)
     if (t.path.find(L"://") != std::wstring::npos) return 0;  // streams: their tags change per song
     Request r = Base(LrclibBase() + LrclibGetPath(t.artist, t.title, t.album, t.duration));
     r.timeoutMs = 20000;  // /api/get may look the song up elsewhere before it answers
+    r.maxBytes = 1u << 20;  // a song's lyrics are a few KB; the answer is parsed on the UI thread
     r.cacheKey = "lrclib:get:" + json::ToUtf8(r.url);
     r.cacheTtl = 30 * 86400;
     r.cache404 = 3 * 86400;
@@ -213,6 +214,7 @@ uint64_t FetchLyrics(const TrackInfo& t, std::function<void(const LyricsAnswer&)
                          UrlEncode(track.artist));
         s.cacheKey = "lrclib:search:" + json::ToUtf8(s.url);
         s.cacheTtl = 30 * 86400;
+        s.maxBytes = 1u << 20;
         Send(std::move(s), [track, done](const Response& sr) {
             LyricsAnswer a;
             if (sr.Ok())
@@ -624,12 +626,24 @@ public:
         paths_.clear();
         images_.clear();
         generation_++;
+        // What is here now is the truth: a load still in flight brings nothing back.
+        loaded_ = true;
+        loading_ = false;
+        readOnly_ = false;
+    }
+    // Reads the file again (when it was read at all): what another Moonbow saved replaces this copy.
+    void Reload() {
+        if (!loaded_ && !loading_) return;
+        Clear();
+        loaded_ = false;
+        Load();
     }
     uint64_t Generation() const { return generation_; }
 
 private:
     void Load();
     bool loaded_ = false, loading_ = false, saving_ = false, saveAgain_ = false;
+    bool readOnly_ = false;  // metadata.json exists but could not be read: never overwrite it
     uint64_t generation_ = 0;
     std::unordered_map<std::wstring, MediaMeta> items_;   // PathKey -> record
     std::unordered_map<std::wstring, std::wstring> paths_;  // PathKey -> path as seen
@@ -721,50 +735,73 @@ void MetaStore::Load() {
         std::vector<std::pair<std::wstring, MediaMeta>> items;
         std::vector<std::wstring> paths;
         std::vector<std::wstring> images;
+        bool readOnly = false;
+        bool known = false;  // the records were read: they say which pictures are used
     };
     auto out = std::make_shared<Loaded>();
     const uint64_t gen = generation_;
     Async(
         [out] {
             std::string text;
-            if (json::ReadFileUtf8(StoreFile(), &text))
-                if (auto doc = json::Parse(text))
-                    if (const json::Value* list = doc->Find("items"))
-                        for (const json::Value& v : list->AsArray()) {
-                            const std::wstring path = v.GetWString("path");
-                            if (path.empty()) continue;
-                            out->paths.push_back(path);
-                            out->items.push_back({library::PathKey(path), FromJson(v)});
-                        }
+            if (!json::ReadFileUtf8(StoreFile(), &text)) {
+                const DWORD err = GetLastError();
+                // Locked by a backup or sync tool: a save would replace the manual matches in it.
+                out->readOnly = err != ERROR_FILE_NOT_FOUND && err != ERROR_PATH_NOT_FOUND;
+            } else {
+                const auto doc = json::Parse(text);
+                const json::Value* list = doc && doc->IsObject() ? doc->Find("items") : nullptr;
+                out->known = list && list->IsArray();
+                if (!doc || !doc->IsObject() || (list && !list->IsArray()))
+                    BackupCorruptFile(StoreFile());  // the next save would overwrite it
+                else if (list)
+                    for (const json::Value& v : list->AsArray()) {
+                        const std::wstring path = v.GetWString("path");
+                        if (path.empty()) continue;
+                        out->paths.push_back(path);
+                        out->items.push_back({library::PathKey(path), FromJson(v)});
+                    }
+            }
+            // Pictures no record refers to (dropped or replaced matches) are deleted, when the records were
+            // read. Not by a window without the data folder: its copy may be old.
+            std::unordered_set<std::wstring> used;
+            for (const auto& [key, m] : out->items)
+                for (const std::wstring& f : {ImageFile("w342", m.poster), ImageFile("w300", m.still),
+                                              ImageFile("w780", m.backdrop)})
+                    if (!f.empty()) used.insert(library::PathKey(f));
+            const bool prune = out->known && !ImageDir().empty() && !DataDirReadOnly();
             WIN32_FIND_DATAW fd;
             HANDLE h = FindFirstFileExW((ImageDir() + L"\\*").c_str(), FindExInfoBasic, &fd, FindExSearchNameMatch,
                                         nullptr, 0);
             if (h != INVALID_HANDLE_VALUE) {
                 do {
-                    if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && fd.nFileSizeLow > 0)
-                        out->images.push_back(ImageDir() + L"\\" + fd.cFileName);
+                    if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
+                    const std::wstring file = ImageDir() + L"\\" + fd.cFileName;
+                    if (prune && !used.count(library::PathKey(file)) && !file.ends_with(L".part"))
+                        DeleteFileW(file.c_str());
+                    else if (fd.nFileSizeLow > 0)
+                        out->images.push_back(file);
                 } while (FindNextFileW(h, &fd));
                 FindClose(h);
             }
         },
         [this, out, gen] {
+            if (gen != generation_) return;  // cleared or read again meanwhile
             loading_ = false;
             loaded_ = true;
+            readOnly_ = out->readOnly;
             ++g_metaStamp;
-            if (gen == generation_) {
-                for (size_t i = 0; i < out->items.size(); ++i) {
-                    paths_[out->items[i].first] = out->paths[i];
-                    items_.emplace(out->items[i].first, std::move(out->items[i].second));
-                }
-                for (const std::wstring& f : out->images) images_[f].have = true;
+            for (size_t i = 0; i < out->items.size(); ++i) {
+                paths_[out->items[i].first] = out->paths[i];
+                items_.emplace(out->items[i].first, std::move(out->items[i].second));
             }
+            for (const std::wstring& f : out->images) images_[f].have = true;
             ChangedSignal().Emit();
             TheApp().images().Refresh();
         });
 }
 
 void MetaStore::Save() {
-    if (!loaded_) return;
+    if (!loaded_ || readOnly_) return;
     if (saving_) {
         saveAgain_ = true;
         return;
@@ -1199,6 +1236,12 @@ void ResetMeta(const std::wstring& path) {
 }
 
 // =============================================================================================
+
+void Reload() {
+    Q().queue.clear();
+    Store().Reload();
+    ChangedSignal().Emit();
+}
 
 void ClearAll() {
     SharedMemory().Clear();

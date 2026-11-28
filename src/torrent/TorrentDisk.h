@@ -30,6 +30,7 @@ struct PieceStore {
     void Drop(int piece);
     bool IsReady(int piece);
     std::vector<int> Ready();
+    std::vector<int> Unfinished();  // in memory, not complete yet
     int64_t Bytes();
     void Wake();
 };

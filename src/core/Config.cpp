@@ -109,7 +109,8 @@ bool Config::LoadFrom(const std::wstring& path) {
         BackupCorruptFile(path);
         return false;
     }
-    bool ok = ApplyDocument(*doc);
+    const bool ok = ApplyDocument(*doc);
+    if (!ok) BackupCorruptFile(path);  // "values" of the wrong shape: the next save would overwrite it
     dirty_ = false;
     return ok;
 }
@@ -239,7 +240,7 @@ bool Config::Flush() {
 // --- Reads ------------------------------------------------------------------------------------
 
 const json::Value& Config::Get(std::string_view key) const {
-    auto it = values_.find(std::string(key));
+    auto it = values_.find(key);
     return it == values_.end() ? kNullValue : it->second;
 }
 

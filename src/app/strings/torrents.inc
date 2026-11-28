@@ -19,6 +19,7 @@
 {L"Nobody who shares it has answered yet. The torrent may be dead, or your provider blocks torrents: then set a proxy in Settings › Network.", L"Пока никто из раздающих не ответил. Возможно, раздача мертва или провайдер блокирует торренты: тогда укажите прокси в «Настройки › Сеть»."},
 {L"Peers don't send anything: your provider may block torrents. Set a proxy in Settings › Network.", L"Пиры ничего не присылают: похоже, провайдер блокирует торренты. Укажите прокси в «Настройки › Сеть»."},
 {L"needs {0}/s", L"нужно {0}/с"},
+{L"The torrent proxy isn't a SOCKS5 address like 127.0.0.1:1080, so torrents stay offline. Fix it in Settings › Network.", L"Прокси для торрентов — не адрес SOCKS5 вида 127.0.0.1:1080, поэтому торренты не выходят в сеть. Исправьте его в «Настройки › Сеть»."},
 {L"Connecting · peers found: {0}", L"Подключаюсь · найдено пиров: {0}"},
 {L"Looking for people who share it…", L"Ищу, кто раздаёт…"},
 {L"Added to Torrents: {0}", L"Добавлено в торренты: {0}"},

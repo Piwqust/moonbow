@@ -155,13 +155,15 @@ Favorites::~Favorites() {
 bool Favorites::Load() {
     loaded_ = true;
     paths_.clear();
+    keys_.clear();
     dirty_ = false;
     std::optional<json::Value> doc;
     if (!ReadDoc(L"favorites.json", "paths", &doc, &readOnly_)) return false;
     if (!doc) return true;
     if (const json::Value* list = doc->Find("paths"))
         for (const json::Value& p : list->AsArray())
-            if (p.IsString() && !p.AsString().empty() && !Contains(p.AsWString())) paths_.push_back(p.AsWString());
+            if (p.IsString() && !p.AsString().empty() && keys_.insert(PathKey(p.AsWString())).second)
+                paths_.push_back(p.AsWString());
     return true;
 }
 
@@ -178,22 +180,20 @@ bool Favorites::Save() {
 }
 
 bool Favorites::Contains(const std::wstring& path) const {
-    std::wstring key = PathKey(path);
-    return std::any_of(paths_.begin(), paths_.end(), [&](const std::wstring& p) { return PathKey(p) == key; });
+    return keys_.count(PathKey(path)) != 0;
 }
 
 bool Favorites::Add(const std::wstring& path) {
-    if (path.empty() || Contains(path)) return false;
+    if (path.empty() || !keys_.insert(PathKey(path)).second) return false;
     paths_.push_back(NormalizePath(path));
     dirty_ = true;
     return true;
 }
 
 bool Favorites::Remove(const std::wstring& path) {
-    std::wstring key = PathKey(path);
-    size_t before = paths_.size();
+    const std::wstring key = PathKey(path);
+    if (!keys_.erase(key)) return false;
     std::erase_if(paths_, [&](const std::wstring& p) { return PathKey(p) == key; });
-    if (paths_.size() == before) return false;
     dirty_ = true;
     return true;
 }

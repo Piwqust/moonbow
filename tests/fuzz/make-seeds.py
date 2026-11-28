@@ -76,6 +76,31 @@ def text_seeds():
         shutil.copy(os.path.join(ROOT, "res", "skins", name), os.path.join(SEEDS, "skin", name))
 
 
+def crafted_seeds():
+    """Inputs of past audits: odd digits in a tag, lyrics that were quadratic, a playlist of local schemes."""
+    def frame(fid, text):
+        body = b"\x03" + text.encode("utf-8")  # UTF-8
+        return fid.encode() + len(body).to_bytes(4, "big") + b"\0\0" + body
+
+    frames = frame("TIT2", "Superscripts") + frame("TYER", "\u00b2\u00b2\u00b2\u00b2") + \
+        frame("TCON", "(\u00b2)") + frame("TRCK", "\u00b2/\u00b3") + frame("TPOS", "\u00b9")
+    size = len(frames)
+    header = b"ID3\x03\x00\x00" + bytes(((size >> shift) & 0x7F) for shift in (21, 14, 7, 0))
+    mpeg = b"\xff\xfb\x90\x00" + bytes(413)  # one MPEG-1 Layer III frame
+    write("tags/edge-superscript-digits.mp3", header + frames + mpeg)
+
+    heavy = "".join("[%02d:%02d.00]" % (i % 100, i % 60) for i in range(600)) + "chorus " * 400 + "\n"
+    heavy += "[00:01.00]" + "<" * 20000 + ">\n"
+    heavy += "[00:02.00]" + "<00:02.10>word " * 1000 + "\n"
+    heavy += "".join("[01:%02d.00]line %d\r" % (i % 60, i) for i in range(500))
+    write("lyrics/heavy.lrc", heavy)
+
+    write("m3u/schemes.m3u8", "#EXTM3U\r\nav://lavfi:amovie=C\\:/x.wav\r\nav://lavfi/testsrc\r\nedl://!mp4_dash,init\r\n"
+                             "lavf://concat:a|b\r\narchive://C:/a.zip|1\r\nmemory://x\r\nfile://C:/a.mp3\r\n"
+                             "slice://0-10@https://example.org/a\r\nappending://a.mkv\r\nsubfile:,,0,end,1,,:a\r\n"
+                             "https://example.org/ok.mp3\r\n")
+
+
 def media_seeds():
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
@@ -108,6 +133,7 @@ def media_seeds():
 
 if __name__ == "__main__":
     text_seeds()
+    crafted_seeds()
     media_seeds()
     for d in sorted(os.listdir(SEEDS)):
         files = os.listdir(os.path.join(SEEDS, d))
