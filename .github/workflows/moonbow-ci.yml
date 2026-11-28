@@ -57,6 +57,12 @@ jobs:
         shell: cmd
         run: tests\build-tests.bat
 
+      # No libFuzzer here: every seed and past crash goes through the parsers once, under the debug
+      # CRT's index, iterator and heap checks.
+      - name: Parser fuzz seeds and regressions
+        shell: cmd
+        run: tests\fuzz\build-fuzz.bat
+
       - name: Torrent streaming test (a seeder on 127.0.0.1)
         shell: cmd
         run: tests\torrent\build-torrent-test.bat
