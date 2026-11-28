@@ -245,6 +245,10 @@ private:
     double MpvVolume(double volume) const { return signalTap_ && volume <= 0 ? kTapVolume : volume; }
 
     bool InitOnWorker(int64_t wid);
+    // general.saveLog's mpv.log ("log-file"; "" = off). A second mpv client writes it instead of
+    // mpv, so passwords in addresses and in http-proxy never reach the disk (RedactSecrets).
+    void SetLogFile(const std::string& path);
+    void StopLogFile();  // while mpv runs; at its shutdown the writer ends by itself
     void Cmd(std::initializer_list<const char*> args);
     void SetDouble(const char* name, double value);
     void SetString(const char* name, const std::string& value);
@@ -260,7 +264,10 @@ private:
     std::atomic<bool> wakePending_{false};
     std::vector<std::pair<std::string, std::string>> startOptions_;
     double volumeMax_ = 150;  // mpv volume-max (Settings > Audio > Maximum volume)
-    decltype(&::mpv_request_log_messages) requestLog_ = nullptr;  // not in MpvApi
+    std::string logPath_;     // SetLogFile
+    mpv_handle* logClient_ = nullptr;
+    std::thread logThread_;
+    std::atomic<bool> logStop_{false};
     bool spdif_ = false;    // audio-spdif is set (passthrough)
     int mpvLogLines_ = 0;   // mpv messages logged for the current file (core/Log.h)
     std::map<uint64_t, PropertyCallback> observers_;

@@ -14,8 +14,12 @@
 #include "torrent/TorrentSource.h"
 #include "torrent/TorrentStream.h"
 
+#include <share.h>
+
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <string>
@@ -193,7 +197,6 @@ bool Player::InitOnWorker(int64_t wid) {
     Trace("mpv load dll");
     if (!api_.Load(ExeDir() + L"libmpv-2.dll", &error_)) return false;
     Trace("mpv dll loaded");
-    requestLog_ = reinterpret_cast<decltype(requestLog_)>(GetProcAddress(api_.module, "mpv_request_log_messages"));
     getAsync_ = reinterpret_cast<decltype(getAsync_)>(GetProcAddress(api_.module, "mpv_get_property_async"));
     commandNode_ = reinterpret_cast<decltype(commandNode_)>(GetProcAddress(api_.module, "mpv_command_node"));
     freeNode_ = reinterpret_cast<decltype(freeNode_)>(GetProcAddress(api_.module, "mpv_free_node_contents"));
@@ -262,9 +265,13 @@ bool Player::InitOnWorker(int64_t wid) {
     std::wstring shots = KnownFolderPath(FOLDERID_Pictures, L"Moonbow");
     if (!shots.empty()) opt("screenshot-dir", WideToUtf8(shots));
 
-    std::string hwdec = settings::kAutoHwdec, vf;
+    std::string hwdec = settings::kAutoHwdec, vf, logFile;
     for (const auto& [name, value] : startOptions_) {
         if (CrossfadeOption(name, value)) continue;
+        if (name == "log-file") {  // SetLogFile writes it
+            logFile = value;
+            continue;
+        }
         opt(name.c_str(), value);
         if (name == "hwdec") hwdec = value;
         if (name == "vf") vf = value;
@@ -273,17 +280,19 @@ bool Player::InitOnWorker(int64_t wid) {
     // d3d11 frames mpv drops the filter. app/player/LiveState switches this live.
     if (!vf.empty() && vf.find("d3d11vpp") == std::string::npos) opt("hwdec", CopyBackHwdec(hwdec));
 
+    SetLogFile(logFile);  // before mpv_initialize: its start belongs in the log
     Trace("mpv initialize");
     int err = api_.mpv_initialize(mpv_);
     Trace("mpv initialized");
     if (err < 0) {
         error_ = L"mpv_initialize: " + Utf8ToWide(api_.mpv_error_string(err));
         Log("mpv: " + WideToUtf8(error_));
+        StopLogFile();  // mpv_terminate_destroy waits for every client, and an unstarted core tells none to go
         return false;
     }
     // Warnings and errors go to Moonbow's log. Not verbose: that makes every mpv module format its
     // verbose lines (+2% of a core at 1080p).
-    if (requestLog_) requestLog_(mpv_, "warn");
+    api_.mpv_request_log_messages(mpv_, "warn");
     // A .lrc next to a song is its lyrics (the music view shows them), not a subtitle track.
     const char* noLrc[] = {"change-list", "sub-auto-exts", "remove", "lrc", nullptr};
     api_.mpv_command(mpv_, noLrc);
@@ -468,9 +477,10 @@ unsigned Player::ProcessEvents() {
                 if (end->reason == MPV_END_FILE_REASON_ERROR) {
                     state_.lastError = Utf8ToWide(api_.mpv_error_string(end->error));
                     state_.failedPath = startedPath_;
-                    const size_t slash = startedPath_.find_last_of(L"\\/");
-                    Log("playback error: " + WideToUtf8(state_.lastError) + " (" +
-                        WideToUtf8(slash == std::wstring::npos ? startedPath_ : startedPath_.substr(slash + 1)) + ")");
+                    // Redacted first: after the last "/" of "rtsp://user:password@camera" stands the password.
+                    std::string name = RedactSecrets(WideToUtf8(startedPath_));
+                    if (const size_t slash = name.find_last_of("\\/"); slash != std::string::npos) name.erase(0, slash + 1);
+                    Log("playback error: " + WideToUtf8(state_.lastError) + " (" + name + ")");
                     // The previous file's "loaded" must not outlive it: opened after a playing file,
                     // the path change would otherwise count as a load and clear the error at once.
                     state_.fileLoaded = false;
@@ -650,6 +660,10 @@ void Player::SetProperty(const char* name, const std::string& value) {
 
 void Player::ApplySetting(const std::string& name, const std::string& value) {
     if (CrossfadeOption(name, value)) return;
+    if (name == "log-file") {
+        if (state_.ready) SetLogFile(value);
+        return;
+    }
     // The colorist's grade maps these on every change of a wheel or a curve: an unchanged list would
     // make mpv reload the shaders for nothing.
     if (name == "glsl-shaders" || name == "glsl-shader-opts") {
@@ -1046,8 +1060,52 @@ void Player::Shutdown() {
         api_.mpv_terminate_destroy(mpv);
         Trace("close: mpv destroyed");
     }
+    if (logThread_.joinable()) logThread_.join();  // ended with mpv's shutdown event
     if (state_.ready) state_.ready = false;
     stopped_ = true;
+}
+
+// --- mpv.log -----------------------------------------------------------------------------------
+
+void Player::SetLogFile(const std::string& path) {
+    if (path == logPath_) return;
+    StopLogFile();
+    logPath_ = path;
+    if (path.empty() || !mpv_) return;
+    mpv_handle* client = api_.mpv_create_client(mpv_, "moonbow-log");
+    if (!client) return;
+    FILE* file = _wfsopen(Utf8ToWide(path).c_str(), L"wb", _SH_DENYWR);
+    if (!file) {
+        api_.mpv_destroy(client);
+        return;
+    }
+    api_.mpv_request_log_messages(client, "debug");  // what mpv's own log-file holds
+    logClient_ = client;
+    logStop_ = false;
+    logThread_ = std::thread([this, client, file] {
+        const auto start = std::chrono::steady_clock::now();
+        while (!logStop_) {
+            const mpv_event* ev = api_.mpv_wait_event(client, -1);
+            if (ev->event_id == MPV_EVENT_SHUTDOWN) break;
+            if (ev->event_id != MPV_EVENT_LOG_MESSAGE) continue;
+            const auto* m = static_cast<const mpv_event_log_message*>(ev->data);
+            const std::string text = RedactSecrets(m->text);  // the text ends with "\n"
+            fprintf(file, "[%8.3f][%c][%s] %s",
+                    std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count(), m->level[0],
+                    m->prefix, text.c_str());
+            fflush(file);  // a crash right after must not lose the line
+        }
+        fclose(file);
+        api_.mpv_destroy(client);
+    });
+}
+
+void Player::StopLogFile() {
+    if (!logThread_.joinable()) return;
+    logStop_ = true;
+    api_.mpv_wakeup(logClient_);
+    logThread_.join();
+    logPath_.clear();
 }
 
 // --- crossfade ---------------------------------------------------------------------------------

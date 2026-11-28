@@ -247,6 +247,8 @@ std::optional<std::string> BuildDemuxerMaxBytes(const Config& c) {
 std::optional<std::string> BuildHttpProxy(const Config& c) {
     std::string proxy = c.GetString("network.httpProxy");
     if (proxy.empty()) return std::nullopt;
+    // FFmpeg ignores a proxy without "http://", and the logs find a password by it (RedactSecrets).
+    if (proxy.find("://") == std::string::npos) proxy.insert(0, "http://");
     std::string password = c.GetString("network.httpProxyPassword");
     if (password.empty()) return proxy;
     // "http://user@host:port" + password -> "http://user:password@host:port"

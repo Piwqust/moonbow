@@ -3975,6 +3975,36 @@ void TestLogFile() {
     SetDataDirForTests(g_temp + L"\\data");
 }
 
+// B04: passwords never reach a log, in Moonbow's own lines or in mpv's.
+void TestRedactSecrets() {
+    const std::pair<const char*, const char*> cases[] = {
+        {"mpv [stream] error: Failed to open http://127.0.0.1:9/get.php?username=u&password=p.",
+         "mpv [stream] error: Failed to open http://127.0.0.1:9/get.php?***"},
+        {"Set property: http-proxy=\"http://me:p%40ss@proxy:3128\" -> 1", "Set property: http-proxy=\"http://***@proxy:3128\" -> 1"},
+        {"playback error (rtsp://admin:s3cret@camera)", "playback error (rtsp://***@camera)"},
+        {"rtsp://admin:s3cret@camera/live?token=1 and https://x.org/a b?", "rtsp://***@camera/live?*** and https://x.org/a b?"},
+        {"open rtsp://admin:pa?ss@camera", "open rtsp://***"},
+        {"open http://a@b@host/x", "open http://***@host/x"},
+        {"Run command: loadfile [url=\"https://h/v.m3u8?sig=abc,def\", flags]", "Run command: loadfile [url=\"https://h/v.m3u8?***\", flags]"},
+        {"magnet:?xt=urn:btih:0123&tr=http%3A%2F%2Ft%2Fa%3Fpasskey%3Dk here", "magnet:?*** here"},
+        {"https://host/@channel/video", "https://host/@channel/video"},
+        {"opening C:\\Videos\\a@b.mkv", "opening C:\\Videos\\a@b.mkv"},
+        {"\\\\?\\C:\\long\\path", "\\\\?\\C:\\long\\path"},
+        {"https://host/path?", "https://host/path?"},
+        {"", ""},
+    };
+    for (const auto& [line, want] : cases) CHECK_MSG(RedactSecrets(line) == want, "%s -> %s", line, RedactSecrets(line).c_str());
+
+    const std::wstring dir = FreshDataDir(L"log-secrets") + L"\\logs";
+    OpenLog(L"9.9.9");
+    Log("mpv: Opening http://user:hunter2@host/a?password=hunter2");
+    CloseLog();
+    std::string text;
+    CHECK(json::ReadFileUtf8(dir + L"\\moonbow.log", &text));
+    CHECK(text.find("hunter2") == std::string::npos && text.find("http://***@host/a?***") != std::string::npos);
+    SetDataDirForTests(g_temp + L"\\data");
+}
+
 // Vectors from a script that matched all 228 UserChoice hashes Windows wrote on a real PC. They use the
 // old ProgIds (Lumen.*): the vectors test the hash, not the name.
 void TestUserChoiceHash() {
@@ -5067,6 +5097,7 @@ const TestCase kTests[] = {
     {"secret_settings", TestSecretSettings},
     {"http_client", TestHttpClient},
     {"log_file", TestLogFile},
+    {"log_secrets", TestRedactSecrets},
     {"user_choice_hash", TestUserChoiceHash},
     {"setup_versions", TestSetupVersions},
     {"setup_package", TestSetupPackage},
