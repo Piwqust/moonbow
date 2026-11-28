@@ -45,6 +45,9 @@ public:
     // Records the stream to `file` ("" stops); V().recording follows at once, so a quick second
     // press stops what the first one started.
     void SetRecording(const std::wstring& file);
+    // hwdec-extra-frames for the preset, smooth motion and mpv's deinterlace (settings::
+    // HwdecExtraFrames); also App::UpdatePowerSaving.
+    void ApplyExtraFrames();
     void RefreshDevices();
 
     // --- Moonbow-managed video tweaks ---------------------------------------------------
@@ -162,6 +165,7 @@ private:
     int64_t areaW_ = 0, areaH_ = 0;  // video area (osd-dimensions), the upscaler's target
     uintptr_t areaTimer_ = 0;
     std::string appliedHwdec_;     // hwdec mpv runs with (copy-back while CPU filters are on)
+    std::string appliedExtraFrames_;  // hwdec-extra-frames mpv has
     bool vfPending_ = false;       // CPU filters wait for the decoder to switch to copy-back
     uintptr_t vfTimer_ = 0;        // applies them anyway if it never reports that
     // Per-file settings of the loaded file.

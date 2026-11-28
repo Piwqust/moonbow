@@ -222,6 +222,7 @@ LiveState::LiveState() {
     configToken_ = TheApp().config().Subscribe("", [this](const std::string& key) {
         if (Rewrites(key, "vf")) ApplyVideoFilters();
         if (key == "performance.hwdec") ApplyHwdec();
+        if (Rewrites(key, "hwdec-extra-frames")) ApplyExtraFrames();
         if (key.rfind("video.crop", 0) == 0) {
             LoadCropSetting();
             ApplyCrop();
@@ -270,9 +271,19 @@ void LiveState::LoadCropSetting() {
 void LiveState::Start() {
     if (started_ || !Mpv().Ready()) return;
     started_ = true;
-    // Player started mpv with the copy-back variant when the config has CPU filters.
+    // Player started mpv with the copy-back variant when the config has CPU filters, and with the
+    // schema's hwdec-extra-frames.
     appliedHwdec_ = ConfigCpuFilters() ? Player::CopyBackHwdec(ConfigHwdec()) : ConfigHwdec();
+    appliedExtraFrames_ = settings::HwdecExtraFrames(Cfg(), DefaultDeinterlace() != "no");
     ObserveAll();
+}
+
+void LiveState::ApplyExtraFrames() {
+    if (!started_ || !Mpv().Ready()) return;
+    const std::string frames = settings::HwdecExtraFrames(Cfg(), deinterlace != "no");
+    if (frames == appliedExtraFrames_) return;
+    appliedExtraFrames_ = frames;
+    Mpv().SetProperty("hwdec-extra-frames", frames);
 }
 
 void LiveState::Notify() {
@@ -330,6 +341,7 @@ void LiveState::ObserveAll() {
         const char* s = *static_cast<char**>(e.data);
         if (!s || deinterlace == s) return;
         deinterlace = s;
+        ApplyExtraFrames();
         Notify();
     });
     auto ab = [this, &p](const char* name, double LiveValues::*field) {
@@ -657,6 +669,7 @@ void LiveState::ApplyCrop() {
 
 void LiveState::SetDeinterlace(const std::string& d) {
     deinterlace = d;
+    ApplyExtraFrames();  // the observer sees no change then
     Mpv().SetProperty("deinterlace", d);
     Notify();
 }

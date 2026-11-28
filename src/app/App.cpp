@@ -258,7 +258,9 @@ void App::UpdatePowerSaving() {
     powerSaving_ = on;
     settings::SetPowerSaving(on);
     Log(on ? "power: on battery, the Fast picture preset" : "power: the picture preset as chosen");
-    for (const auto& [name, value] : MpvOptionFor(config_, "video.quality")) player_.ApplySetting(name, value);
+    for (const auto& [name, value] : MpvOptionFor(config_, "video.quality"))
+        if (name != "hwdec-extra-frames") player_.ApplySetting(name, value);
+    Live().ApplyExtraFrames();
 }
 
 void App::OnConfigChanged(const std::string& key) {
@@ -297,9 +299,9 @@ void App::OnConfigChanged(const std::string& key) {
         library_.Rescan();
     }
     // Settings mapped to mpv apply live as properties. vf and hwdec are LiveState's: CPU filters
-    // need copy-back decoding first, in that order.
+    // need copy-back decoding first, in that order. So is hwdec-extra-frames (the D key counts).
     for (const auto& [name, value] : MpvOptionFor(config_, key))
-        if (name != "vf" && name != "hwdec") player_.ApplySetting(name, value);
+        if (name != "vf" && name != "hwdec" && name != "hwdec-extra-frames") player_.ApplySetting(name, value);
 }
 
 std::string App::UiValue(const std::string& key, const std::string& fallback) const {

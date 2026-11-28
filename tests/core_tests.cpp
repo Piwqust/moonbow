@@ -4015,6 +4015,33 @@ void TestLogFile() {
     SetDataDirForTests(g_temp + L"\\data");
 }
 
+// P07: three spare decoder surfaces only under the Fast preset with nothing that needs more.
+void TestExtraFrames() {
+    FreshDataDir(L"extra-frames");
+    Config c;
+    auto atStart = [&c] {
+        bool found = false;
+        const std::string v = FindOption(MpvOptions(c), "hwdec-extra-frames", &found);
+        return found ? v : std::string("auto");
+    };
+    CHECK(atStart() == "auto");  // Balanced
+    c.SetString("video.quality", "fast");
+    c.SetString("video.deinterlace", "off");
+    CHECK(atStart() == "3");
+    CHECK(settings::HwdecExtraFrames(c, true) == "auto");  // the D key turned deinterlacing on
+    c.SetBool("video.smoothMotion", true);
+    CHECK(atStart() == "auto");
+    c.SetBool("video.smoothMotion", false);
+    c.SetString("video.deinterlace", "auto");
+    CHECK(atStart() == "auto");
+    c.SetString("video.deinterlace", "off");
+    c.SetString("video.quality", "balanced");
+    CHECK(FindOption(MpvOptionFor(c, "video.quality"), "hwdec-extra-frames") == "auto");
+    settings::SetPowerSaving(true);  // on battery the preset reads Fast
+    CHECK(atStart() == "3");
+    settings::SetPowerSaving(false);
+}
+
 // B04: passwords never reach a log, in Moonbow's own lines or in mpv's.
 void TestRedactSecrets() {
     const std::pair<const char*, const char*> cases[] = {
@@ -5139,6 +5166,7 @@ const TestCase kTests[] = {
     {"http_client", TestHttpClient},
     {"log_file", TestLogFile},
     {"log_secrets", TestRedactSecrets},
+    {"extra_frames", TestExtraFrames},
     {"user_choice_hash", TestUserChoiceHash},
     {"setup_versions", TestSetupVersions},
     {"setup_package", TestSetupPackage},

@@ -359,6 +359,13 @@ std::optional<std::string> BuildTargetPeak(const Config& c) {
     return nits > 0 ? std::optional<std::string>(Num(nits)) : std::nullopt;
 }
 
+// The value at start; live changes are LiveState's (it also follows the D key and per-file
+// deinterlacing).
+std::optional<std::string> BuildExtraFrames(const Config& c) {
+    const std::string frames = HwdecExtraFrames(c, BuildDeinterlace(c).value_or("no") != "no");
+    return frames == "auto" ? std::nullopt : std::optional<std::string>(frames);
+}
+
 // --- motion ---
 
 std::optional<std::string> BuildVideoSync(const Config& c) {
@@ -1549,7 +1556,8 @@ void BuildMedia(Builder& b) {
             .MpvBuild("scale-antiring", BuildAntiring, "0")
             .MpvBuild("hdr-peak-percentile", BuildPeakPercentile, "0")
             .MpvBuild("hdr-contrast-recovery", BuildContrastRecovery, "0")
-            .MpvBuild("hdr-compute-peak", BuildComputePeak, "auto");
+            .MpvBuild("hdr-compute-peak", BuildComputePeak, "auto")
+            .MpvBuild("hwdec-extra-frames", BuildExtraFrames, "auto");
     }
     // App::UpdatePowerSaving: the preset above reads "fast" while this applies.
     b.Pick("video.batteryQuality", L"On battery", L"От батареи",
@@ -1644,7 +1652,8 @@ void BuildMedia(Builder& b) {
               L"экранах 60 Гц.")
         .MpvBuild("video-sync", BuildVideoSync, "audio")
         .MpvBool("interpolation")
-        .MpvBuild("tscale", BuildTscale, "oversample");
+        .MpvBuild("tscale", BuildTscale, "oversample")
+        .MpvBuild("hwdec-extra-frames", BuildExtraFrames, "auto");
     b.Pick("video.motionBlend", L"Frame blending", L"Смешивание кадров",
            {{"oversample", L"Sharp", L"Чёткое"}, {"linear", L"Soft", L"Мягкое"}}, "oversample")
         .Desc(L"Sharp keeps frames crisp and blends only at their edges; Soft blends more and looks smoother.",
@@ -1694,7 +1703,8 @@ void BuildMedia(Builder& b) {
               L"interlaced frames.",
               L"Убирает «гребёнку» в чересстрочном видео (записи ТВ, DVD). «Автоматически» — только для "
               L"чересстрочных кадров.")
-        .MpvBuild("deinterlace", BuildDeinterlace, "no");
+        .MpvBuild("deinterlace", BuildDeinterlace, "no")
+        .MpvBuild("hwdec-extra-frames", BuildExtraFrames, "auto");
     // Automatic is mpv's switch: the graphics card's video processor (d3d11vpp) with hardware decoding.
     b.Pick("video.deinterlaceMethod", L"Method", L"Метод",
            {{"auto", L"Graphics card (recommended)", L"Видеокарта (рекомендуется)"},
@@ -3261,6 +3271,10 @@ void SetPowerSaving(bool on) {
 
 bool PowerSaving() {
     return g_powerSaving;
+}
+
+std::string HwdecExtraFrames(const Config& c, bool deinterlacing) {
+    return QualityIs(c, "fast") && !c.GetBool("video.smoothMotion") && !deinterlacing ? "3" : "auto";
 }
 
 int AutoDecodeThreads() {
