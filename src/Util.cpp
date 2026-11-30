@@ -52,6 +52,21 @@ std::wstring FormatTime(double seconds, bool withHours) {
     return buf;
 }
 
+std::wstring FormatTimecode(double seconds, double fps) {
+    if (!std::isfinite(seconds) || seconds < 0) seconds = 0;
+    const double rate = std::isfinite(fps) && fps > 1.0 && fps <= 240.0 ? fps : 24.0;
+    const int rateInt = std::max(1, static_cast<int>(std::llround(rate)));
+    const long long totalFrames = std::max(0LL, static_cast<long long>(std::floor(seconds * rate + 1e-6)));
+    const long long f = totalFrames % rateInt;
+    const long long totalSec = totalFrames / rateInt;
+    const long long h = totalSec / 3600;
+    const long long m = (totalSec / 60) % 60;
+    const long long s = totalSec % 60;
+    wchar_t buf[32];
+    swprintf_s(buf, L"%02lld:%02lld:%02lld:%02lld", h, m, s, f);
+    return buf;
+}
+
 std::wstring FileNameOf(const std::wstring& path) {
     size_t slash = path.find_last_of(L"\\/");
     return slash == std::wstring::npos ? path : path.substr(slash + 1);

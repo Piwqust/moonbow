@@ -1,5 +1,6 @@
 #include "app/player/ControlBar.h"
 #include "audio/TrackWave.h"
+#include "app/player/Colorist.h"
 #include "app/player/LiveState.h"
 #include "app/player/NowPlaying.h"
 #include "app/player/PanelKit.h"
@@ -179,7 +180,13 @@ public:
 class TimeLabel : public Widget, PlayerBound {
 public:
     explicit TimeLabel(bool duration) : duration_(duration) {
-        Bind(this, kChangeTime | kChangeFile);
+        Bind(this, kChangeTime | kChangeFile | kChangeVideoSize);
+        tcSub_ = TheApp().config().Subscribe("colorist.", [this](const std::string& key) {
+            if (key == "colorist.enabled" || key == "colorist.timecode") {
+                InvalidateLayout();
+                Invalidate();
+            }
+        });
         if (duration_) {
             interactive = true;
             focusable = true;  // Enter or Space switches it, as a click does
@@ -192,22 +199,34 @@ public:
             };
         }
     }
+    ~TimeLabel() override {
+        if (tcSub_) TheApp().config().Unsubscribe(tcSub_);
+    }
+
     Size MeasureContent(float, float) override {
-        return {gfx::Text::Get().Measure(L"-00:00:00", TextStyle::Mono).width + 8, 24};
+        const bool tc = Colorist::Get().Enabled() && TheApp().config().GetBool("colorist.timecode");
+        return {gfx::Text::Get().Measure(tc ? L"-00:00:00:00" : L"-00:00:00", TextStyle::Mono).width + 8, 24};
     }
     void Paint(Painter& p) override {
         const PlayerState& s = PS();
-        std::wstring text = L"--:--:--";
-        if (!s.fileLoaded && TheApp().OpeningSince() >= 0) text = duration_ ? L"" : L"0:00";  // calm while it opens
+        const bool timecode = Colorist::Get().Enabled() && TheApp().config().GetBool("colorist.timecode") && s.hasVideo;
+        std::wstring text = timecode ? L"--:--:--:--" : L"--:--:--";
+        if (!s.fileLoaded && TheApp().OpeningSince() >= 0) text = duration_ ? L"" : (timecode ? L"00:00:00:00" : L"0:00");  // calm while it opens
         if (s.fileLoaded) {
             const double pos = ShownPosition(s);
             const bool hours = s.duration >= 3600 || pos >= 3600;
             if (!duration_)
-                text = FormatTime(pos, hours);
-            else if (s.duration > 0)
-                // Rounded up: "-10:00" at the start of a 10:00 file, "-0:00" only at the end.
-                text = remaining_ ? L"-" + FormatTime(std::ceil(std::max(0.0, s.duration - pos) - 1e-3), hours)
-                                  : FormatTime(s.duration, hours);
+                text = timecode ? FormatTimecode(pos, s.videoFps) : FormatTime(pos, hours);
+            else if (s.duration > 0) {
+                if (timecode) {
+                    text = remaining_ ? L"-" + FormatTimecode(std::max(0.0, s.duration - pos), s.videoFps)
+                                      : FormatTimecode(s.duration, s.videoFps);
+                } else {
+                    // Rounded up: "-10:00" at the start of a 10:00 file, "-0:00" only at the end.
+                    text = remaining_ ? L"-" + FormatTime(std::ceil(std::max(0.0, s.duration - pos) - 1e-3), hours)
+                                      : FormatTime(s.duration, hours);
+                }
+            }
         }
         p.Text(text, rect, TextStyle::Mono, IsHot() ? P().textPrimary : P().textSecondary, HAlign::Center);
         PaintFocusRing(p, rect, 4);
@@ -216,6 +235,7 @@ public:
 private:
     bool duration_;
     bool remaining_ = false;
+    Config::Token tcSub_ = 0;
 };
 
 // The volume as a vertical slider above the speaker, for a bar that has no room for the wedge

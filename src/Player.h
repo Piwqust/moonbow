@@ -66,6 +66,7 @@ struct PlayerState {
     double speed = 1;
     int64_t videoW = 0;
     int64_t videoH = 0;
+    double videoFps = 0;
     int64_t chapter = -1;
     bool hasVideo = false;    // a real video track (not just cover art)
     bool hdr = false;         // PQ/HLG transfer

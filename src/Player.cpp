@@ -54,6 +54,7 @@ enum PropId : uint64_t {
     kPropAbLoopA,
     kPropAbLoopB,
     kPropStart,
+    kPropContainerFps,
 };
 
 // ReadFileInfo's reads (Player::InfoSettled).
@@ -362,6 +363,7 @@ bool Player::FinishStart(bool ok) {
         {kPropSpdif, "audio-spdif", MPV_FORMAT_STRING},
         {kPropAbLoopA, "ab-loop-a", MPV_FORMAT_STRING},
         {kPropAbLoopB, "ab-loop-b", MPV_FORMAT_STRING},
+        {kPropContainerFps, "container-fps", MPV_FORMAT_DOUBLE},
     };
     for (const auto& p : props) api_.mpv_observe_property(mpv_, p.id, p.name, p.format);
     api_.mpv_set_wakeup_callback(mpv_, &Player::Wakeup, this);
@@ -402,6 +404,7 @@ unsigned Player::ProcessEvents() {
                 if (crossfader_ && !crossfader_->Switched()) CancelCrossfade();
                 // Forget the previous file's size, so window fitting waits for this one's.
                 state_.videoW = state_.videoH = 0;
+                state_.videoFps = 0;
                 changes |= kChangeVideoSize;
                 // mpv went on to the queued file by itself.
                 const auto* start = static_cast<const mpv_event_start_file*>(ev->data);
@@ -579,11 +582,13 @@ unsigned Player::OnProperty(const mpv_event_property* prop, uint64_t id) {
             if (state_.idle) {
                 state_.fileLoaded = false;
                 state_.position = state_.duration = 0;
+                state_.videoFps = 0;
                 state_.chapters.clear();
             }
             return kChangeState;
         case kPropWidth: state_.videoW = i64(); return kChangeVideoSize;
         case kPropHeight: state_.videoH = i64(); return kChangeVideoSize;
+        case kPropContainerFps: state_.videoFps = dbl(); return kChangeVideoSize;
         case kPropSpeed: state_.speed = has ? dbl() : 1.0; SyncCrossfade(); return kChangeState;
         case kPropEof: {
             const bool was = state_.eof;

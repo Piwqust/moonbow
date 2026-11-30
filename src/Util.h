@@ -10,6 +10,8 @@ std::string WideToUtf8(std::wstring_view s);
 
 // "01:02:03" when withHours, "02:03" otherwise.
 std::wstring FormatTime(double seconds, bool withHours);
+// SMPTE "HH:MM:SS:FF" timecode; falls back to 24 fps when fps is missing or implausible.
+std::wstring FormatTimecode(double seconds, double fps);
 
 std::wstring FileNameOf(const std::wstring& path);
 

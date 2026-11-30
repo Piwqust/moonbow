@@ -1820,6 +1820,10 @@ void BuildMedia(Builder& b) {
         .Basic("waveform_twotone", L"Waveform, parade, vectorscope and histogram, beside the player.",
                L"Вейвформ, парад, вектороскоп и гистограмма рядом с плеером.")
         .When("colorist.enabled", "true");
+    b.Toggle("colorist.timecode", L"SMPTE timecode on the player bar", L"Таймкод SMPTE на панели плеера", false)
+        .Desc(L"Shows playback position and duration as HH:MM:SS:FF frames while a video is playing.",
+              L"Показывает позицию и длительность в формате ЧЧ:ММ:СС:КК (кадры), пока воспроизводится видео.")
+        .When("colorist.enabled", "true");
 
     b.Sec("scopes", L"Scopes", L"Скопы");
     b.Pick("colorist.matrix", L"Colour standard", L"Цветовой стандарт",

@@ -5721,6 +5721,22 @@ void TestTorrentWindow() {
     CHECK(plan.wanted.empty() && plan.evict.empty() && plan.urgent.empty());
 }
 
+void TestTimecode() {
+    CHECK(FormatTimecode(0.0, 24.0) == L"00:00:00:00");
+    CHECK(FormatTimecode(-3.0, 24.0) == L"00:00:00:00");
+    CHECK(FormatTimecode(std::numeric_limits<double>::quiet_NaN(), 24.0) == L"00:00:00:00");
+    CHECK(FormatTimecode(1.5, 24.0) == L"00:00:01:12");
+    CHECK(FormatTimecode(1.5, 0.0) == L"00:00:01:12");
+    CHECK(FormatTimecode(1.5, 30.0) == L"00:00:01:15");
+    CHECK(FormatTimecode(3661.25, 24.0) == L"01:01:01:06");
+    CHECK(FormatTimecode(2.0, 23.976) == L"00:00:01:23");
+
+    Config cfg;
+    CHECK(!cfg.GetBool("colorist.timecode"));
+    CHECK(cfg.SetBool("colorist.timecode", true));
+    CHECK(cfg.GetBool("colorist.timecode"));
+}
+
 struct TestCase {
     const char* name;
     void (*fn)();
@@ -5819,6 +5835,7 @@ const TestCase kTests[] = {
     {"torrent_files", TestTorrentFiles},
     {"torrent_window", TestTorrentWindow},
     {"torrent_proxy", TestTorrentProxy},
+    {"timecode", TestTimecode},
     {"config_wrong_shape", TestConfigWrongShape},
 };
 

@@ -7,6 +7,7 @@
 #include "app/player/Colorist.h"
 #include "app/player/DetachedWindows.h"
 #include "core/Json.h"
+#include "core/Paths.h"
 #include "core/SettingsSchema.h"
 #include "gfx/Gpu.h"
 #include "ui/Controls.h"
@@ -550,6 +551,107 @@ const char* const kGradeKeys[] = {"colorist.gradeLift", "colorist.gradeGamma", "
                                   "colorist.gradeCurveY", "colorist.gradeCurveR", "colorist.gradeCurveG",
                                   "colorist.gradeCurveB"};
 
+struct SavedLook {
+    std::string name;
+    json::Value values = json::Value::MakeObject();
+};
+
+std::wstring LooksPath() {
+    return DataFilePath(L"grades.json");
+}
+
+std::vector<SavedLook> LoadSavedLooks() {
+    std::vector<SavedLook> out;
+    const std::wstring path = LooksPath();
+    if (path.empty()) return out;
+    std::string raw;
+    if (!json::ReadFileUtf8(path, &raw)) return out;
+    auto doc = json::Parse(raw);
+    if (!doc || !doc->IsObject()) return out;
+    const json::Value* arr = doc->Find("looks");
+    if (!arr || !arr->IsArray()) return out;
+    for (const json::Value& item : arr->AsArray()) {
+        if (!item.IsObject()) continue;
+        std::string name = item.GetString("name");
+        const json::Value* vals = item.Find("values");
+        if (name.empty() || !vals || !vals->IsObject()) continue;
+        out.push_back({std::move(name), *vals});
+    }
+    return out;
+}
+
+void WriteSavedLooks(const std::vector<SavedLook>& looks) {
+    const std::wstring path = LooksPath();
+    if (path.empty()) return;
+    json::Value arr = json::Value::MakeArray();
+    for (const SavedLook& l : looks) {
+        json::Value entry = json::Value::MakeObject();
+        entry.Set("name", l.name);
+        entry.Set("values", l.values);
+        arr.Push(std::move(entry));
+    }
+    json::Value doc = json::Value::MakeObject();
+    doc.Set("version", 1);
+    doc.Set("looks", std::move(arr));
+    json::WriteFileAtomic(path, json::Serialize(doc, true));
+}
+
+json::Value CaptureCurrentLookValues() {
+    json::Value vals = json::Value::MakeObject();
+    for (const char* k : kGradeKeys) {
+        if (!Settings().IsDefault(k)) vals.Set(k, Settings().Get(k));
+    }
+    return vals;
+}
+
+void ApplyLookValues(const json::Value& vals) {
+    GradeCheckpoint();
+    Settings().SetBool("colorist.gradeOn", true);
+    for (const char* k : kGradeKeys) {
+        if (const json::Value* v = vals.Find(k))
+            Settings().Set(k, *v);
+        else
+            Settings().Reset(k);
+    }
+}
+
+void PromptSaveLook(Host* owner) {
+    if (!owner || Host::Automation()) return;
+    auto dlg = std::make_unique<Dialog>(Tr(L"Save look"), 400);
+    Dialog* dlgPtr = dlg.get();
+    auto* edit = dlg->Body()->Add<TextBox>(Tr(L"Look name"));
+    edit->width = Length::Grow();
+    edit->height = Length::Px(34);
+    dlg->Footer()->Add<Spacer>();
+    dlg->Footer()->Add<Button>(Tr(L"Cancel"), ButtonKind::Ghost)->onClick = [dlgPtr] { dlgPtr->Close(); };
+    auto* save = dlg->Footer()->Add<Button>(Tr(L"Save"), ButtonKind::Primary);
+    auto commit = [owner, edit, dlgPtr] {
+        std::wstring text = edit->Text();
+        while (!text.empty() && text.front() == L' ') text.erase(text.begin());
+        while (!text.empty() && text.back() == L' ') text.pop_back();
+        if (text.empty()) return;
+        const std::string utf8 = WideToUtf8(text);
+        std::vector<SavedLook> looks = LoadSavedLooks();
+        json::Value vals = CaptureCurrentLookValues();
+        bool replaced = false;
+        for (SavedLook& l : looks) {
+            if (l.name == utf8) {
+                l.values = std::move(vals);
+                replaced = true;
+                break;
+            }
+        }
+        if (!replaced) looks.push_back({utf8, std::move(vals)});
+        WriteSavedLooks(looks);
+        ShowToast(owner, Fmt(Tr(L"Saved look “{0}”"), {text}), "save");
+        dlgPtr->Close();
+    };
+    edit->onSubmit = [commit](const std::wstring&) { commit(); };
+    save->onClick = commit;
+    ShowDialog(owner, std::move(dlg));
+    owner->SetFocus(edit);
+}
+
 // --- the window's content ------------------------------------------------------------------------
 
 class Card : public Widget {
@@ -600,6 +702,86 @@ public:
         reset->onClick = [] {
             GradeCheckpoint();
             for (const char* k : kGradeKeys) Settings().Reset(k);
+        };
+        auto* looks = bar->Add<Button>(Tr(L"Looks"), ButtonKind::Ghost, "colorist");
+        looks->tooltip = Tr(L"Apply a starter or saved grade look");
+        looks->onClick = [looks] {
+            std::vector<MenuItem> items;
+            struct BuiltinLook {
+                const wchar_t* label;
+                json::Value (*build)();
+            };
+            const BuiltinLook builtins[] = {
+                {L"Clean Contrast",
+                 [] {
+                     json::Value v = json::Value::MakeObject();
+                     v.Set("colorist.gradeContrast", 1.12);
+                     v.Set("colorist.gradePivot", 0.435);
+                     v.Set("colorist.gradeSaturation", 1.06);
+                     v.Set("colorist.gradeCurveY", "0,0;0.25,0.22;0.75,0.78;1,1");
+                     return v;
+                 }},
+                {L"Warm Film",
+                 [] {
+                     json::Value v = json::Value::MakeObject();
+                     v.Set("colorist.gradeLift", "0,0.008,0.015,0");
+                     v.Set("colorist.gradeGamma", "0.01,0,-0.01,0");
+                     v.Set("colorist.gradeGain", "0.025,0.01,-0.02,0");
+                     v.Set("colorist.gradeContrast", 1.08);
+                     v.Set("colorist.gradeSaturation", 0.94);
+                     v.Set("colorist.gradeTemperature", 14.0);
+                     v.Set("colorist.gradeCurveY", "0,0.02;0.25,0.23;0.75,0.77;1,0.97");
+                     return v;
+                 }},
+                {L"Cool Matte",
+                 [] {
+                     json::Value v = json::Value::MakeObject();
+                     v.Set("colorist.gradeLift", "-0.01,0.005,0.02,0.02");
+                     v.Set("colorist.gradeGain", "-0.01,0.005,0.015,0");
+                     v.Set("colorist.gradeContrast", 0.95);
+                     v.Set("colorist.gradeSaturation", 0.88);
+                     v.Set("colorist.gradeTemperature", -12.0);
+                     v.Set("colorist.gradeTint", -4.0);
+                     v.Set("colorist.gradeCurveY", "0,0.04;0.3,0.3;0.75,0.74;1,0.94");
+                     return v;
+                 }},
+            };
+            for (const BuiltinLook& b : builtins) {
+                MenuItem m{Tr(b.label)};
+                m.action = [build = b.build] { ApplyLookValues(build()); };
+                items.push_back(std::move(m));
+            }
+            const std::vector<SavedLook> saved = LoadSavedLooks();
+            if (!saved.empty()) {
+                items.push_back(MenuItem::Separator());
+                for (const SavedLook& s : saved) {
+                    MenuItem m{Utf8ToWide(s.name)};
+                    m.action = [vals = s.values] { ApplyLookValues(vals); };
+                    items.push_back(std::move(m));
+                }
+            }
+            items.push_back(MenuItem::Separator());
+            MenuItem save{Tr(L"Save current look…")};
+            save.icon = "save";
+            save.action = [h = looks->GetHost()] { PromptSaveLook(h); };
+            items.push_back(std::move(save));
+            if (!saved.empty()) {
+                MenuItem del{Tr(L"Delete look")};
+                for (size_t i = 0; i < saved.size(); ++i) {
+                    MenuItem sub{Utf8ToWide(saved[i].name)};
+                    sub.action = [idx = i, h = looks->GetHost()] {
+                        std::vector<SavedLook> all = LoadSavedLooks();
+                        if (idx >= all.size()) return;
+                        const std::wstring name = Utf8ToWide(all[idx].name);
+                        all.erase(all.begin() + static_cast<ptrdiff_t>(idx));
+                        WriteSavedLooks(all);
+                        if (h) ShowToast(h, Fmt(Tr(L"Deleted look “{0}”"), {name}), "colorist");
+                    };
+                    del.submenu.push_back(std::move(sub));
+                }
+                items.push_back(std::move(del));
+            }
+            if (Host* h = looks->GetHost()) ShowMenu(h, looks->rect, std::move(items), Place::Below, 220);
         };
         bar->Add<Spacer>();
         lut_ = bar->Add<Label>(L"", TextStyle::Small, Tone::Secondary);
