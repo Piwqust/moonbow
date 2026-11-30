@@ -9,6 +9,7 @@
 #include "app/I18n.h"
 #include "app/MainWindow.h"
 #include "app/dialogs/DialogKit.h"
+#include "app/player/IntroFinder.h"
 #include "library/MediaTypes.h"
 #include "net/Online.h"
 
@@ -454,6 +455,8 @@ void ClearHistory() {
     App& app = TheApp();
     app.history().Clear();  // per-file settings go with it (History::onCleared)
     app.history().Flush();
+    app.SetUiValue("queue.folderOrders", "");
+    intros::Clear();
     app.system().HistoryChanged();  // the jump list's recent files
     net::online::ClearAll();  // what the online services sent goes with the history
     app.libraryChanged.Emit();  // Home's Continue Watching and the progress bars

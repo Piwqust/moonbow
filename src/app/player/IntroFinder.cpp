@@ -34,7 +34,7 @@ constexpr double kScanSeconds = 600;  // the intro is in the first 10 minutes...
 constexpr double kScanShare = 0.45;   // ...and in the first half: shared end credits are not it
 constexpr double kScanAtLeast = 180;  // short episodes: their first three minutes all the same
 constexpr size_t kMaxEntries = 4000;
-constexpr double kHealthyMs = 120000;  // playback without a stall before a scan starts
+constexpr double kHealthyMs = 10000;  // playback without a stall before a scan starts
 
 // Reading ten minutes of two episodes over the network would compete with the playing one.
 bool OnNetwork(std::wstring_view p) {
@@ -49,12 +49,13 @@ struct Entry {
     std::wstring path;
     uint64_t size = 0;
     bool found = false;
+    bool persist = true;
     Range range;
 };
 
 uint64_t FileSize(const std::wstring& path) {
     WIN32_FILE_ATTRIBUTE_DATA a{};
-    if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &a)) return 0;
+    if (!GetFileAttributesExW(library::LongPath(path).c_str(), GetFileExInfoStandard, &a)) return 0;
     return (static_cast<uint64_t>(a.nFileSizeHigh) << 32) | a.nFileSizeLow;
 }
 
@@ -133,16 +134,24 @@ private:
     void Request(const std::wstring& path, const std::wstring& key) {
         if (!GoodTimeToScan(key) || OnNetwork(path)) return;
         if (!asked_.insert(key).second) return;
-        const std::vector<std::wstring> siblings = ListSiblingMedia(path);
-        std::wstring neighbour;
-        if (const int next = episodes::FindNext(path, siblings); next >= 0) neighbour = siblings[static_cast<size_t>(next)];
-        if (neighbour.empty())
-            for (const std::wstring& s : siblings)
-                if (episodes::IsNext(s, path)) neighbour = s;
-        if (neighbour.empty()) return;  // a lone episode: nothing to compare with
-        jobs_.push_back({path, neighbour});
+        const bool persist = TheApp().config().GetBool("privacy.saveHistory") && !TheApp().history().Excluded(path);
+        jobs_.push_back({path, persist});
         if (!worker_.joinable()) worker_ = std::thread([this] { Run(); });
         wake_.notify_all();
+    }
+
+    void Clear() {
+        {
+            std::lock_guard lock(mu_);
+            jobs_.clear();
+            store_.clear();
+            asked_.clear();
+            checked_.clear();
+            watched_.clear();
+            healthySince_ = 0;
+            clearPrints_ = true;
+        }
+        DeleteFileW(DataFilePath(L"intros.json").c_str());
     }
 
     void Run() {
@@ -151,16 +160,31 @@ private:
         for (;;) {
             wake_.wait(lock, [this] { return quit_ || !jobs_.empty(); });
             if (quit_) return;
-            const auto [a, b] = jobs_.front();
+            if (clearPrints_) {
+                prints_.clear();
+                clearPrints_ = false;
+            }
+            const Job job = jobs_.front();
             jobs_.pop_front();
             lock.unlock();
-            Compare(a, b);
+            Compare(job);
             lock.lock();
         }
     }
 
-    // Worker: both prints, the stretch they share, the results for both files.
-    void Compare(const std::wstring& a, const std::wstring& b) {
+    // Worker: find neighbour off UI thread, then fingerprint both and save if allowed.
+    void Compare(const Job& job) {
+        const std::wstring& a = job.path;
+        const std::vector<std::wstring> siblings = ListSiblingMedia(a);
+        std::wstring b;
+        if (const int next = episodes::FindNext(a, siblings); next >= 0) b = siblings[static_cast<size_t>(next)];
+        if (b.empty())
+            for (const std::wstring& s : siblings)
+                if (episodes::IsNext(s, a)) {
+                    b = s;
+                    break;
+                }
+        if (b.empty()) return;
         Trace("intro: compare");
         const std::shared_ptr<audio::intro::Print> pa = PrintOf(a), pb = pa ? PrintOf(b) : nullptr;
         if (!pa || !pb) return;  // unreadable, or quitting: asked again next session
@@ -171,15 +195,15 @@ private:
         Log(s.Length() > 0 ? line : "intro: none shared with the neighbour");
         {
             std::lock_guard lock(mu_);
-            Put(a, s.Length() > 0, {s.startA, s.endA});
-            if (s.Length() > 0) Put(b, true, {s.startB, s.endB});
+            Put(a, s.Length() > 0, {s.startA, s.endA}, job.persist);
+            if (s.Length() > 0) Put(b, true, {s.startB, s.endB}, job.persist);
         }
-        Save();
+        if (job.persist) Save();
     }
 
-    void Put(const std::wstring& path, bool found, Range r) {  // mu_ held
+    void Put(const std::wstring& path, bool found, Range r, bool persist) {  // mu_ held
         if (store_.size() >= kMaxEntries) store_.erase(store_.begin());
-        Entry e{path, FileSize(path), found, r};
+        Entry e{path, FileSize(path), found, persist, r};
         const std::wstring key = library::PathKey(path);
         checked_.insert(key);
         store_[key] = std::move(e);
@@ -190,6 +214,7 @@ private:
         {
             std::lock_guard lock(mu_);
             for (const auto& [key, e] : store_) {
+                if (!e.persist) continue;
                 json::Value v = json::Value::MakeObject();
                 v.Set("path", json::ToUtf8(e.path));
                 v.Set("size", e.size);
@@ -283,11 +308,16 @@ private:
         return samples;
     }
 
+    struct Job {
+        std::wstring path;
+        bool persist = true;
+    };
     std::mutex mu_;
     std::condition_variable wake_;
     bool quit_ = false;
+    bool clearPrints_ = false;
     std::thread worker_;
-    std::deque<std::pair<std::wstring, std::wstring>> jobs_;
+    std::deque<Job> jobs_;
     std::map<std::wstring, Entry> store_;       // PathKey -> result
     std::set<std::wstring> asked_, checked_;    // this session: compared / size verified
     std::wstring watched_;                      // GoodTimeToScan: the file and since when
@@ -314,6 +344,11 @@ void Init() {
 
 void Shutdown() {
     g_finder.reset();  // the worker notices within 0.2 s and closes its mpv
+}
+
+void Clear() {
+    if (g_finder) g_finder->Clear();
+    else DeleteFileW(DataFilePath(L"intros.json").c_str());
 }
 
 std::optional<Range> Find(const std::wstring& path) {

@@ -267,6 +267,8 @@ void App::UpdatePowerSaving() {
 void App::OnConfigChanged(const std::string& key) {
     if (key == "video.batteryQuality") UpdatePowerSaving();
     if (key.rfind("network.torrent", 0) == 0) torrents::ApplySettings();
+    if (key == "network.httpProxy" || key == "network.httpProxyPassword")
+        net::SetProxy(config_.GetString("network.httpProxy"), config_.GetString("network.httpProxyPassword"));
     if (key == "general.theme" || key == "general.accent") {
         ApplyTheme();
         return;
@@ -529,6 +531,7 @@ int App::Run(HINSTANCE instance, std::vector<std::wstring> args) {
     for (const Translation& t : Translations()) settings::AddLanguageChoice(t.code, t.name);
     settings::SetTextHook(&TrText);
     config_.Load();
+    net::SetProxy(config_.GetString("network.httpProxy"), config_.GetString("network.httpProxyPassword"));
     SetListHiddenFiles(config_.GetBool("library.showHidden"));  // before a launch's folder is listed
     LoadUiState();
     // First run: the language of Windows (Russian or English) before any window is built, so the

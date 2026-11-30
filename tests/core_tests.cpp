@@ -4484,6 +4484,7 @@ void TestHttpClient() {
     });
     CHECK(wait(done) && (got.error == net::Error::Network || got.error == net::Error::Timeout));
     CHECK(net::NetworkRequests() == before + 1 && net::Offline());
+    CHECK(net::Offline(L"127.0.0.1") && !net::Offline(L"api.themoviedb.org"));
     *done = false;
     net::Send(r, [&, done](const net::Response& resp) {
         got = resp;
@@ -4539,7 +4540,7 @@ void TestHttpClient() {
     if (!listening) return;
     const std::string large = "{\"ok\":\"" + std::string(200000, 'z') + "\"}";  // several reads
     std::thread server([srv, &large] {
-        for (int served = 0; served < 4; ++served) {
+        for (int served = 0; served < 5; ++served) {
             SOCKET c = accept(srv, nullptr, nullptr);
             if (c == INVALID_SOCKET) return;
             std::string req;
@@ -4581,6 +4582,25 @@ void TestHttpClient() {
     CHECK(net::NetworkRequests() == sent + 3);
     // A gzip answer, larger than one read, arrives decompressed and whole.
     CHECK(fetch(L"/gzip", "") && got.Ok() && got.body == large);
+    // replaceExisting = false keeps an existing file and writes a free ".2" copy.
+    {
+        const std::wstring subDir = MakeDir(L"sub-toctou");
+        const std::wstring subPath = subDir + L"\\movie.srt";
+        WriteFile(subPath, "keep-me");
+        net::Request q;
+        q.url = base + L"/json";
+        q.allowLoopbackHttp = true;
+        q.user = true;
+        q.saveTo = subPath;
+        q.replaceExisting = false;
+        *done = false;
+        net::Send(q, [&, done](const net::Response& resp) {
+            got = resp;
+            *done = true;
+        });
+        CHECK(wait(done) && got.Ok() && got.savedPath == subDir + L"\\movie.2.srt");
+        CHECK(ReadAll(subPath) == "keep-me" && ReadAll(got.savedPath) == "{\"ok\":1}");
+    }
     server.join();
 
     // P16: a server that trickles runs into the deadline, though no single read takes long.
@@ -4632,6 +4652,14 @@ void TestHttpClient() {
     CHECK(*bulkDone == 2);
     closesocket(srv);  // ends the server's accept() even when a fetch above never arrived
     WSACleanup();
+
+    // Proxy parser handles host:port, separate password, and percent-encoded credentials.
+    const net::ProxyConfig p1 = net::ParseHttpProxy("127.0.0.1:8080");
+    CHECK(p1.server == L"127.0.0.1:8080" && p1.user.empty() && p1.pass.empty());
+    const net::ProxyConfig p2 = net::ParseHttpProxy("http://alice@proxy.local:3128/", "p@ss");
+    CHECK(p2.server == L"proxy.local:3128" && p2.user == L"alice" && p2.pass == L"p@ss");
+    const net::ProxyConfig p3 = net::ParseHttpProxy("http://bob:sec%40ret@proxy.local:3128");
+    CHECK(p3.server == L"proxy.local:3128" && p3.user == L"bob" && p3.pass == L"sec@ret");
 }
 
 // --- setup (src/setup) -----------------------------------------------------------------------

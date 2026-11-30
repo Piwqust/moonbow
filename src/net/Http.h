@@ -50,9 +50,11 @@ struct Request {
     std::string cacheKey;
     int64_t cacheTtl = 0;
     int64_t cache404 = 0;
-    // Download straight to this file (written as "<path>.part", renamed when complete). The
-    // response body is then empty. Existing files are replaced.
+    // Download straight to this file (written as "<path>.<pid>-<id>.part", renamed when complete).
+    // The response body is then empty. With replaceExisting = false, a file that appeared meanwhile
+    // is never overwritten: a free ".2", ".3"... name is picked instead (Response::savedPath).
     std::wstring saveTo;
+    bool replaceExisting = true;
     bool keepExisting = false;  // with saveTo: an existing file answers 200 without the network
     std::wstring userAgent;  // empty = "Moonbow/<version>"
     bool allowLoopbackHttp = false;  // http://127.0.0.1 (test mock servers, --automation only)
@@ -63,6 +65,7 @@ struct Response {
     int status = 0;          // HTTP status when error == None
     bool fromCache = false;
     std::string body;
+    std::wstring savedPath;  // final path written for saveTo
     std::map<std::string, std::string> headers;  // lower-case names
     unsigned long sysError = 0;                  // WinHTTP / Win32 code behind Network/Timeout/File
 
@@ -86,8 +89,18 @@ void Async(std::function<void()> work, std::function<void()> done = {}, bool bul
 // MOONBOW_TRACE: every request that reaches the network is logged to %TEMP%\moonbow-net-<pid>.txt as
 // "<ms> <method> <host><path without the query> -> <status or error>" (no keys, no query values).
 
-// Whether a recent request failed to connect (requests are skipped for a minute).
-bool Offline();
+// Whether a recent request failed to connect (for `host`, or any host when `host` is empty).
+bool Offline(const std::wstring& host = {});
+int64_t OfflineRemainingMs(const std::wstring& host = {});
+
+// HTTP proxy for all WinHTTP requests (e.g. "host:port", "http://user:pass@host:port", empty = system proxy).
+struct ProxyConfig {
+    std::wstring server;
+    std::wstring user;
+    std::wstring pass;
+};
+ProxyConfig ParseHttpProxy(const std::string& proxy, const std::string& password = {});
+void SetProxy(const std::string& proxy, const std::string& password = {});
 // Requests queued or running (tests wait for 0).
 size_t Pending();
 // Counters for the write-up and tests: requests that reached the network, and cache hits.

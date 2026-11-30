@@ -23,6 +23,7 @@ struct Range {
 
 void Init();
 void Shutdown();  // at exit, while libmpv is still there: stops the worker
+void Clear();     // clears cached intro fingerprints and deletes intros.json
 // The intro of a local episode, or nothing (none, not known yet, or the feature is off). The
 // first ask starts the work; the skip button asks again as playback goes on.
 std::optional<Range> Find(const std::wstring& path);

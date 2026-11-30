@@ -530,8 +530,10 @@ void DownloadSubtitle(const SubtitleResult& item, const std::wstring& videoPath,
                         }
                         return p;
                     };
-                    auto writable = [](const std::wstring& p) {
-                        HANDLE h = CreateFileW(p.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW,
+                    auto writable = [](const std::wstring& folder) {
+                        const std::wstring probe =
+                            folder + L"\\.moonbow-probe-" + std::to_wstring(GetCurrentProcessId()) + L".tmp";
+                        HANDLE h = CreateFileW(probe.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW,
                                                FILE_ATTRIBUTE_NORMAL | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
                         if (h == INVALID_HANDLE_VALUE) return false;
                         CloseHandle(h);
@@ -539,16 +541,15 @@ void DownloadSubtitle(const SubtitleResult& item, const std::wstring& videoPath,
                     };
                     const std::wstring folder = library::ParentFolder(videoPath);
                     if (!folder.empty() && videoPath.find(L"://") == std::wstring::npos) {
-                        const std::wstring p = unique(folder, name);
-                        if (writable(p)) {
-                            *target = p;
+                        if (writable(folder)) {
+                            *target = folder + L"\\" + name;
                             return;
                         }
                     }
                     const std::wstring data = DataDir().empty() ? std::wstring() : DataDir() + L"\\subtitles";
                     if (data.empty()) return;
                     CreateDirectoryW(data.c_str(), nullptr);
-                    *target = unique(data, name);
+                    *target = data + L"\\" + name;
                     *inData = true;
                 },
                 [target, inData, link, done, loginNote] {
@@ -562,6 +563,7 @@ void DownloadSubtitle(const SubtitleResult& item, const std::wstring& videoPath,
                     get.user = true;
                     get.userAgent = OsUserAgent();
                     get.saveTo = *target;
+                    get.replaceExisting = false;
                     get.maxBytes = 8u << 20;
                     const std::wstring path = *target;
                     const bool data = *inData;
@@ -570,7 +572,7 @@ void DownloadSubtitle(const SubtitleResult& item, const std::wstring& videoPath,
                         f.inDataDir = data;
                         if (resp.Ok()) {
                             f.ok = true;
-                            f.path = path;
+                            f.path = resp.savedPath.empty() ? path : resp.savedPath;
                             f.error = loginNote;  // shown as a note, the download worked
                         } else {
                             f.error = Failure(resp, L"OpenSubtitles");
@@ -857,6 +859,7 @@ void NoteTmdbAnswer(const Response& r) {
 struct Lookup {
     std::deque<std::wstring> queue;  // PathKeys
     bool busy = false;
+    bool retryArmed = false;
     uint64_t pauseUntil = 0;  // GetTickCount64 after a 429
     std::unordered_map<std::wstring, int> retries;  // 429 answers per file this session
 };
@@ -1073,7 +1076,22 @@ void StartLookup(const std::wstring& key) {
 void RunNext() {
     Lookup& q = Q();
     if (q.busy || q.queue.empty() || !MetadataOn()) return;
-    if (GetTickCount64() < q.pauseUntil || Offline()) return;
+    const uint64_t now = GetTickCount64();
+    const std::wstring host = HostOf(MetadataKeySet() ? TmdbBase() : TvmazeBase());
+    int64_t waitMs = now < q.pauseUntil ? static_cast<int64_t>(q.pauseUntil - now) : 0;
+    waitMs = std::max(waitMs, OfflineRemainingMs(host));
+    if (waitMs > 0) {
+        if (!q.retryArmed) {
+            if (app::MainWindow* w = TheApp().main()) {
+                q.retryArmed = true;
+                w->StartTimer(static_cast<UINT>(std::min<int64_t>(waitMs + 500, 120000)), [] {
+                    Q().retryArmed = false;
+                    RunNext();
+                });
+            }
+        }
+        return;
+    }
     const std::wstring key = q.queue.front();
     q.queue.pop_front();
     StartLookup(key);

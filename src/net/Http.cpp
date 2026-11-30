@@ -55,6 +55,16 @@ struct Pool {
     int limit, threads = 0, waiting = 0;
 };
 
+struct SessionHandle {
+    HINTERNET h = nullptr;
+    explicit SessionHandle(HINTERNET handle) : h(handle) {}
+    ~SessionHandle() {
+        if (h) WinHttpCloseHandle(h);
+    }
+    SessionHandle(const SessionHandle&) = delete;
+    SessionHandle& operator=(const SessionHandle&) = delete;
+};
+
 struct State {
     std::mutex mu;
     Pool api{kMaxWorkers}, bulk{1};
@@ -65,9 +75,10 @@ struct State {
     int running = 0;
     bool posted = false;
     HWND wnd = nullptr;
-    HINTERNET session = nullptr;
+    std::shared_ptr<SessionHandle> session;
+    ProxyConfig proxy;
     uint64_t nextId = 1;
-    std::atomic<int64_t> offlineUntil{0};
+    std::map<std::wstring, int64_t> hostOffline;  // host -> offlineUntil ms
     std::map<std::wstring, int64_t> hostNext;     // earliest start of the next request per host
     std::map<std::wstring, int64_t> hostBlocked;  // a 429 asked to wait until then
     std::atomic<uint64_t> networkRequests{0}, cacheHits{0};
@@ -123,24 +134,32 @@ void PostCompletedLocked(State& s) {
     s.posted = PostMessageW(s.wnd, kDoneMessage, 0, 0) != 0;
 }
 
-HINTERNET Session() {
+std::shared_ptr<SessionHandle> Session(ProxyConfig* proxyOut) {
     State& s = S();
     std::lock_guard lock(s.mu);
+    if (proxyOut) *proxyOut = s.proxy;
     if (s.session) return s.session;
-    s.session = WinHttpOpen(UserAgent().c_str(), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME,
+    HINTERNET h = nullptr;
+    if (!s.proxy.server.empty()) {
+        h = WinHttpOpen(UserAgent().c_str(), WINHTTP_ACCESS_TYPE_NAMED_PROXY, s.proxy.server.c_str(),
+                        L"localhost;127.0.0.1;<local>", 0);
+    } else {
+        h = WinHttpOpen(UserAgent().c_str(), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME,
+                        WINHTTP_NO_PROXY_BYPASS, 0);
+        if (!h)  // before Windows 8.1
+            h = WinHttpOpen(UserAgent().c_str(), WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME,
                             WINHTTP_NO_PROXY_BYPASS, 0);
-    if (!s.session)  // before Windows 8.1
-        s.session = WinHttpOpen(UserAgent().c_str(), WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME,
-                                WINHTTP_NO_PROXY_BYPASS, 0);
-    if (s.session) {
+    }
+    if (h) {
         DWORD protocols = WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2;
 #ifdef WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_3
         protocols |= WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_3;
 #endif
-        if (!WinHttpSetOption(s.session, WINHTTP_OPTION_SECURE_PROTOCOLS, &protocols, sizeof(protocols))) {
+        if (!WinHttpSetOption(h, WINHTTP_OPTION_SECURE_PROTOCOLS, &protocols, sizeof(protocols))) {
             protocols = WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2;
-            WinHttpSetOption(s.session, WINHTTP_OPTION_SECURE_PROTOCOLS, &protocols, sizeof(protocols));
+            WinHttpSetOption(h, WINHTTP_OPTION_SECURE_PROTOCOLS, &protocols, sizeof(protocols));
         }
+        s.session = std::make_shared<SessionHandle>(h);
     }
     return s.session;
 }
@@ -241,6 +260,31 @@ void EnsureParentDir(const std::wstring& file) {
     CreateDirectoryW(dir.c_str(), nullptr);
 }
 
+// Moves `part` to a non-existing path based on `target` (trying target, stem.2.ext ... stem.99.ext).
+bool MoveToUniqueFile(const std::wstring& part, const std::wstring& target, std::wstring* finalPath) {
+    if (MoveFileExW(part.c_str(), target.c_str(), 0)) {
+        *finalPath = target;
+        return true;
+    }
+    if (GetLastError() != ERROR_ALREADY_EXISTS) return false;
+    std::wstring stem = target, ext;
+    const size_t slash = target.find_last_of(L"\\/");
+    const size_t dot = target.rfind(L'.');
+    if (dot != std::wstring::npos && (slash == std::wstring::npos || dot > slash)) {
+        stem = target.substr(0, dot);
+        ext = target.substr(dot);
+    }
+    for (int i = 2; i < 100; ++i) {
+        const std::wstring candidate = stem + L"." + std::to_wstring(i) + ext;
+        if (MoveFileExW(part.c_str(), candidate.c_str(), 0)) {
+            *finalPath = candidate;
+            return true;
+        }
+        if (GetLastError() != ERROR_ALREADY_EXISTS) return false;
+    }
+    return false;
+}
+
 void Fetch(Job& job) {
     Request& rq = job.req;
     Response& resp = job.resp;
@@ -251,7 +295,8 @@ void Fetch(Job& job) {
         resp.error = Error::Blocked;
         return;
     }
-    const std::wstring host(uc.lpszHostName, uc.dwHostNameLength);
+    std::wstring host(uc.lpszHostName, uc.dwHostNameLength);
+    for (wchar_t& ch : host) ch = static_cast<wchar_t>(towlower(ch));
     std::wstring path(uc.lpszUrlPath, uc.dwUrlPathLength);
     if (uc.lpszExtraInfo) path.append(uc.lpszExtraInfo, uc.dwExtraInfoLength);
     if (path.empty()) path = L"/";
@@ -265,15 +310,16 @@ void Fetch(Job& job) {
         resp.error = Error::Cancelled;
         return;
     }
-    HINTERNET session = Session();
-    if (!session) {
+    ProxyConfig proxy;
+    std::shared_ptr<SessionHandle> session = Session(&proxy);
+    if (!session || !session->h) {
         resp.error = Error::Network;
         resp.sysError = GetLastError();
         return;
     }
     ++S().networkRequests;
     const int64_t started = NowMs();
-    HINTERNET conn = WinHttpConnect(session, host.c_str(), uc.nPort, 0);
+    HINTERNET conn = WinHttpConnect(session->h, host.c_str(), uc.nPort, 0);
     HINTERNET req = conn ? WinHttpOpenRequest(conn, json::ToWide(rq.method).c_str(), path.c_str(), nullptr,
                                               WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
                                               secure ? WINHTTP_FLAG_SECURE : 0)
@@ -283,7 +329,11 @@ void Fetch(Job& job) {
         resp.error = e;
         resp.sysError = err;
         if (e == Error::Network && err == ERROR_WINHTTP_TIMEOUT) resp.error = Error::Timeout;
-        if (ConnectionError(err)) S().offlineUntil = NowMs() + kOfflineMs;
+        if (ConnectionError(err)) {
+            State& st = S();
+            std::lock_guard lock(st.mu);
+            st.hostOffline[host] = NowMs() + kOfflineMs;
+        }
     };
     HANDLE file = INVALID_HANDLE_VALUE;
     std::wstring part;
@@ -294,6 +344,13 @@ void Fetch(Job& job) {
         WinHttpSetTimeouts(req, t, t, t, t);
         DWORD decompression = WINHTTP_DECOMPRESSION_FLAG_ALL;
         WinHttpSetOption(req, WINHTTP_OPTION_DECOMPRESSION, &decompression, sizeof(decompression));
+        if (!proxy.server.empty() && !proxy.user.empty()) {
+            WinHttpSetOption(req, WINHTTP_OPTION_PROXY_USERNAME, const_cast<wchar_t*>(proxy.user.c_str()),
+                             static_cast<DWORD>(proxy.user.size()));
+            if (!proxy.pass.empty())
+                WinHttpSetOption(req, WINHTTP_OPTION_PROXY_PASSWORD, const_cast<wchar_t*>(proxy.pass.c_str()),
+                                 static_cast<DWORD>(proxy.pass.size()));
+        }
         std::wstring headers;
         if (!rq.userAgent.empty()) headers += L"User-Agent: " + rq.userAgent + L"\r\n";
         for (const auto& [name, value] : rq.headers) headers += name + L": " + value + L"\r\n";
@@ -323,7 +380,7 @@ void Fetch(Job& job) {
             }
             const bool toFile = !rq.saveTo.empty() && status >= 200 && status < 300;
             if (toFile) {
-                part = rq.saveTo + L".part";
+                part = rq.saveTo + L"." + std::to_wstring(GetCurrentProcessId()) + L"-" + std::to_wstring(job.id) + L".part";
                 EnsureParentDir(part);
                 file = CreateFileW(part.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
                 if (file == INVALID_HANDLE_VALUE) {
@@ -371,7 +428,11 @@ void Fetch(Job& job) {
     if (file != INVALID_HANDLE_VALUE) {
         CloseHandle(file);
         if (resp.error == Error::None) {
-            if (!MoveFileExW(part.c_str(), rq.saveTo.c_str(), MOVEFILE_REPLACE_EXISTING)) {
+            const bool moved = rq.replaceExisting
+                                   ? (MoveFileExW(part.c_str(), rq.saveTo.c_str(), MOVEFILE_REPLACE_EXISTING) &&
+                                      (resp.savedPath = rq.saveTo, true))
+                                   : MoveToUniqueFile(part, rq.saveTo, &resp.savedPath);
+            if (!moved) {
                 resp.error = Error::File;
                 resp.sysError = GetLastError();
             }
@@ -381,7 +442,11 @@ void Fetch(Job& job) {
     if (req) WinHttpCloseHandle(req);
     if (conn) WinHttpCloseHandle(conn);
     if (resp.error == Error::None) {
-        S().offlineUntil = 0;
+        {
+            State& st = S();
+            std::lock_guard lock(st.mu);
+            st.hostOffline.erase(host);
+        }
         NoteRateLimit(host, resp);
     }
     TraceRequest(json::ToWide(rq.method), host, path, resp);
@@ -418,7 +483,7 @@ void Process(Job& job) {
             return;
         }
     }
-    if (!rq.user && NowMs() < S().offlineUntil.load()) {
+    if (!rq.user && OfflineRemainingMs(HostOf(rq.url)) > 0) {
         resp.error = Error::Offline;
         return;
     }
@@ -451,10 +516,7 @@ void Worker(Pool* pool) {
                 // The last worker closes the session too: WinHTTP would otherwise keep idle
                 // keep-alive sockets to the services open for minutes.
                 --pool->threads;
-                if (s.api.threads == 0 && s.bulk.threads == 0 && s.running == 0 && s.session) {
-                    WinHttpCloseHandle(s.session);
-                    s.session = nullptr;
-                }
+                if (s.api.threads == 0 && s.bulk.threads == 0 && s.running == 0) s.session.reset();
                 return;
             }
         }
@@ -536,8 +598,91 @@ void Cancel(uint64_t id) {
     if (s.open.count(id)) s.cancelled.insert(id);
 }
 
-bool Offline() {
-    return NowMs() < S().offlineUntil.load();
+int64_t OfflineRemainingMs(const std::wstring& host) {
+    State& s = S();
+    const int64_t now = NowMs();
+    std::lock_guard lock(s.mu);
+    if (!host.empty()) {
+        std::wstring low = host;
+        for (wchar_t& ch : low) ch = static_cast<wchar_t>(towlower(ch));
+        const auto it = s.hostOffline.find(low);
+        if (it == s.hostOffline.end() || it->second <= now) return 0;
+        return it->second - now;
+    }
+    int64_t best = 0;
+    for (auto it = s.hostOffline.begin(); it != s.hostOffline.end();) {
+        if (it->second <= now) {
+            it = s.hostOffline.erase(it);
+        } else {
+            best = std::max(best, it->second - now);
+            ++it;
+        }
+    }
+    return best;
+}
+
+bool Offline(const std::wstring& host) {
+    return OfflineRemainingMs(host) > 0;
+}
+
+namespace {
+
+std::string PercentDecode(std::string_view s) {
+    std::string out;
+    out.reserve(s.size());
+    auto hex = [](char c) -> int {
+        if (c >= '0' && c <= '9') return c - '0';
+        if (c >= 'a' && c <= 'f') return 10 + (c - 'a');
+        if (c >= 'A' && c <= 'F') return 10 + (c - 'A');
+        return -1;
+    };
+    for (size_t i = 0; i < s.size(); ++i) {
+        if (s[i] == '%' && i + 2 < s.size()) {
+            const int hi = hex(s[i + 1]), lo = hex(s[i + 2]);
+            if (hi >= 0 && lo >= 0) {
+                out.push_back(static_cast<char>((hi << 4) | lo));
+                i += 2;
+                continue;
+            }
+        }
+        out.push_back(s[i]);
+    }
+    return out;
+}
+
+}  // namespace
+
+ProxyConfig ParseHttpProxy(const std::string& proxy, const std::string& password) {
+    ProxyConfig out;
+    std::string s = proxy;
+    while (!s.empty() && (s.front() == ' ' || s.front() == '\t')) s.erase(s.begin());
+    while (!s.empty() && (s.back() == ' ' || s.back() == '\t')) s.pop_back();
+    if (s.empty()) return out;
+    if (const size_t scheme = s.find("://"); scheme != std::string::npos) s.erase(0, scheme + 3);
+    if (const size_t slash = s.find('/'); slash != std::string::npos) s.resize(slash);
+    if (const size_t at = s.find('@'); at != std::string::npos) {
+        const std::string creds = s.substr(0, at);
+        s.erase(0, at + 1);
+        if (const size_t colon = creds.find(':'); colon != std::string::npos) {
+            out.user = json::ToWide(PercentDecode(std::string_view(creds).substr(0, colon)));
+            out.pass = json::ToWide(PercentDecode(std::string_view(creds).substr(colon + 1)));
+        } else {
+            out.user = json::ToWide(PercentDecode(creds));
+            out.pass = json::ToWide(password);
+        }
+    }
+    if (s.empty()) return {};
+    out.server = json::ToWide(s);
+    return out;
+}
+
+void SetProxy(const std::string& proxy, const std::string& password) {
+    ProxyConfig next = ParseHttpProxy(proxy, password);
+    State& s = S();
+    std::lock_guard lock(s.mu);
+    if (next.server == s.proxy.server && next.user == s.proxy.user && next.pass == s.proxy.pass) return;
+    s.proxy = std::move(next);
+    s.session.reset();
 }
 
 size_t Pending() {
