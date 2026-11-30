@@ -697,6 +697,11 @@ void ShowCommandPalette() {
             clip.action = [] { TheApp().ExportAbClip(); };
             items.push_back(std::move(clip));
         }
+        {
+            MenuItem remote{Tr(L"Mobile remote (QR & PIN)…"), L"", "streaming"};
+            remote.action = [] { ShowWebRemoteDialog(); };
+            items.push_back(std::move(remote));
+        }
     }
     // Any part of the player in a window of its own (app/player/DetachedWindows.h).
     MenuItem windows{Tr(L"Separate windows"), L"", "window"};

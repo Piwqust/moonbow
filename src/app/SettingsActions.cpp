@@ -122,6 +122,10 @@ bool RunSettingsAction(const std::string& action) {
             toast(L"Couldn't register torrent associations", "info");
         return true;
     }
+    if (action == "web-remote-show") {
+        ShowWebRemoteDialog();
+        return true;
+    }
     if (action == "rescan-library") {
         lib::RescanLibrary();
         toast(L"Rescanning the library…", "refresh");

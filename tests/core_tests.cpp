@@ -32,6 +32,7 @@
 #include "../src/net/Cache.h"
 #include "../src/net/Http.h"
 #include "../src/net/IpcProtocol.h"
+#include "../src/net/QrCode.h"
 #include "../src/net/OnlineData.h"
 #include "../src/net/Secret.h"
 #include "../src/setup/Installer.h"
@@ -5797,6 +5798,33 @@ void TestIpcProtocol() {
     CHECK(net::FormatIpcReply(false, {}, "bad") == "{\"ok\":false,\"error\":\"bad\"}\n");
 }
 
+void TestQrCode() {
+    CHECK(net::EncodeQr("").Empty());
+    CHECK(net::EncodeQr(std::string(200, 'a')).Empty());
+
+    const net::QrMatrix v1 = net::EncodeQr("HELLO WORLD");
+    CHECK(!v1.Empty() && v1.size == 21);
+    const net::QrMatrix v3 = net::EncodeQr("http://192.168.1.42:8765/?pin=482913");
+    CHECK(!v3.Empty() && v3.size == 29);
+
+    auto checkFinder = [&](int ox, int oy) {
+        for (int dy = 0; dy < 7; ++dy) {
+            for (int dx = 0; dx < 7; ++dx) {
+                const bool expect = dx == 0 || dx == 6 || dy == 0 || dy == 6 || (dx >= 2 && dx <= 4 && dy >= 2 && dy <= 4);
+                CHECK(v3.At(ox + dx, oy + dy) == expect);
+            }
+        }
+    };
+    checkFinder(0, 0);
+    checkFinder(v3.size - 7, 0);
+    checkFinder(0, v3.size - 7);
+    for (int i = 8; i < v3.size - 8; ++i) {
+        CHECK(v3.At(i, 6) == ((i % 2) == 0));
+        CHECK(v3.At(6, i) == ((i % 2) == 0));
+    }
+    CHECK(v3.At(8, v3.size - 8));  // always-dark module
+}
+
 struct TestCase {
     const char* name;
     void (*fn)();
@@ -5898,6 +5926,7 @@ const TestCase kTests[] = {
     {"timecode", TestTimecode},
     {"contact_sheet", TestContactSheetPlan},
     {"ipc_protocol", TestIpcProtocol},
+    {"qr_code", TestQrCode},
     {"config_wrong_shape", TestConfigWrongShape},
 };
 

@@ -2,6 +2,7 @@
 #include "Player.h"
 #include "app/ImageCache.h"
 #include "app/IpcServer.h"
+#include "app/WebRemote.h"
 #include "app/PlayQueue.h"
 #include "app/Signal.h"
 #include "app/SystemIntegration.h"
@@ -84,6 +85,7 @@ public:
     library::Thumbnails& thumbnails() { return thumbnails_; }
     ImageCache& images() { return images_; }
     SystemIntegration& system() { return system_; }
+    WebRemote& webRemote() { return webRemote_; }
 
     // Small UI state that is not a user setting (ui.json): control bar layout,
     // per-page view modes, sidebar state, window placement.
@@ -228,6 +230,8 @@ private:
     void ApplyWindowOptions();
     void SyncIpcServer();
     std::string HandleIpcRequest(const net::IpcRequest& req);
+    void SyncWebRemote();
+    std::string WebRemoteStateJson();
     void LoadUiState();
     void SaveUiState();
 
@@ -243,6 +247,7 @@ private:
     ImageCache images_{thumbnails_};
     SystemIntegration system_;
     IpcServer ipc_;
+    WebRemote webRemote_;
     std::map<std::string, std::string> ui_;
     bool uiDirty_ = false;
     double lastHistorySave_ = 0;

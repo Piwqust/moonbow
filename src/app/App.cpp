@@ -295,6 +295,7 @@ void App::OnConfigChanged(const std::string& key) {
     if (key == "interface.alwaysOnTop") ApplyWindowOptions();
     if (key == "controls.globalHotkeys" && main_) main_->SyncGlobalHotkeys();
     if (key == "extensions.ipcServer") SyncIpcServer();
+    if (key == "network.webRemote" || key == "network.webRemotePort") SyncWebRemote();
     if (key == "privacy.rememberPosition") player_.rememberPosition = config_.GetBool("privacy.rememberPosition");
     if (key == "privacy.excludePatterns") history_.SetExcludePatterns(config_.GetWString("privacy.excludePatterns"));
     if (key.rfind("interface.", 0) == 0) {
@@ -616,6 +617,7 @@ int App::Run(HINSTANCE instance, std::vector<std::wstring> args) {
     ApplyWindowOptions();
     main_->SyncGlobalHotkeys();
     SyncIpcServer();
+    SyncWebRemote();
     InitDetachedWindows();
     system_.Attach(main_->Hwnd());
     Trace("window shown");
@@ -1553,7 +1555,72 @@ void App::BeginQuit() {
     CloseDetachedWindows();
     quitting_ = true;
     ipc_.Stop();
+    webRemote_.Stop();
     player_.Detach();
+}
+
+void App::SyncWebRemote() {
+    const bool want = config_.GetBool("network.webRemote") && !ui::Host::Automation() && !quitting_ && main_;
+    if (!want) {
+        webRemote_.Stop();
+        return;
+    }
+    const int port = std::clamp(config_.GetInt("network.webRemotePort"), 1024, 65535);
+    if (webRemote_.Running() && webRemote_.Port() == port) return;
+    auto postUi = [this](std::function<std::string()> fn, const std::string& fallback) -> std::string {
+        if (quitting_ || !main_) return fallback;
+        struct SyncCall {
+            HANDLE done = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+            std::string reply;
+            ~SyncCall() {
+                if (done) CloseHandle(done);
+            }
+        };
+        auto call = std::make_shared<SyncCall>();
+        if (!call->done) return fallback;
+        main_->Post([this, fn = std::move(fn), call, fallback] {
+            call->reply = quitting_ ? fallback : fn();
+            SetEvent(call->done);
+        });
+        for (int i = 0; i < 30; ++i) {
+            if (quitting_) return fallback;
+            if (WaitForSingleObject(call->done, 50) == WAIT_OBJECT_0) return call->reply;
+        }
+        return fallback;
+    };
+    webRemote_.Start(
+        port, [this, postUi] { return postUi([this] { return WebRemoteStateJson(); }, "{}"); },
+        [this, postUi](const net::IpcRequest& req) {
+            return postUi([this, req] { return HandleIpcRequest(req); }, net::FormatIpcReply(false, {}, "closing"));
+        });
+}
+
+std::string App::WebRemoteStateJson() {
+    const PlayerState& s = player_.State();
+    json::Value d = json::Value::MakeObject();
+    d.Set("loaded", s.fileLoaded);
+    d.Set("paused", s.paused);
+    d.Set("position", s.position);
+    d.Set("duration", s.duration);
+    d.Set("volume", s.volume);
+    d.Set("muted", s.mute);
+    d.Set("title", json::ToUtf8(s.title.empty() ? FileNameOf(s.path) : s.title));
+    json::Value audioTracks = json::Value::MakeArray();
+    json::Value subTracks = json::Value::MakeArray();
+    for (const Track& t : s.tracks) {
+        if (t.type != L"audio" && t.type != L"sub") continue;
+        json::Value row = json::Value::MakeObject();
+        row.Set("id", t.id);
+        row.Set("label", json::ToUtf8(t.Label()));
+        row.Set("selected", t.selected);
+        if (t.type == L"audio")
+            audioTracks.Push(std::move(row));
+        else
+            subTracks.Push(std::move(row));
+    }
+    d.Set("audioTracks", std::move(audioTracks));
+    d.Set("subTracks", std::move(subTracks));
+    return json::Serialize(d, false);
 }
 
 void App::SyncIpcServer() {
@@ -1644,6 +1711,12 @@ std::string App::HandleIpcRequest(const net::IpcRequest& req) {
     }
     if (req.cmd == "open" && !req.path.empty()) {
         Open({req.path});
+        return net::FormatIpcReply(true);
+    }
+    if ((req.cmd == "aid" || req.cmd == "sid") && req.hasNum) {
+        const long long id = std::llround(req.num);
+        player_.SetProperty(req.cmd.c_str(), id <= 0 ? std::string("no") : std::to_string(id));
+        OnTrackChoice(req.cmd.c_str());
         return net::FormatIpcReply(true);
     }
     return net::FormatIpcReply(false, {}, "unknown command");

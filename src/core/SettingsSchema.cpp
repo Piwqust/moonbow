@@ -2778,6 +2778,15 @@ void BuildSystem(Builder& b) {
         .Desc(L"Registers Moonbow in Windows for .torrent files and magnet: links under your account (no administrator rights needed).",
               L"Регистрирует Moonbow в Windows для файлов .torrent и magnet-ссылок для текущего пользователя (права администратора не нужны).");
 
+    b.Sec("remote", L"Mobile remote", L"Мобильный пульт");
+    b.Toggle("network.webRemote", L"Enable LAN web remote", L"Включить веб-пульт в локальной сети", false)
+        .Desc(L"Control Moonbow from a phone browser on the same Wi-Fi network, protected by a 6-digit PIN.",
+              L"Управляйте Moonbow с телефона в той же Wi-Fi сети, с защитой 6-значным PIN-кодом.");
+    b.Number("network.webRemotePort", L"Web remote port", L"Порт веб-пульта", 1024, 65535, 1, 8765)
+        .When("network.webRemote", "true");
+    b.Button("network.webRemoteShow", L"QR code & PIN", L"QR-код и PIN", "web-remote-show", L"Show QR & PIN",
+             L"Показать QR и PIN");
+
     // On the main page: people who paste a YouTube link look here first.
     b.Sec("web", L"Web videos", L"Видео с сайтов");
     b.inferred = true;
