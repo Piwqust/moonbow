@@ -23,7 +23,7 @@ rem Keep build output out of git without touching the repository's .gitignore.
 if not exist "%OUT%\.gitignore" (echo *)> "%OUT%\.gitignore"
 
 rem Same flags as build.bat, plus /WX so any /W4 warning fails the build.
-set "CFLAGS=/nologo /std:c++20 /utf-8 /EHsc /W4 /WX /permissive- /Zc:__cplusplus /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN /DNOMINMAX /D_WIN32_WINNT=0x0A00"
+set "CFLAGS=/nologo /std:c++20 /utf-8 /EHsc /W4 /WX /permissive- /Zc:__cplusplus /MP /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN /DNOMINMAX /D_WIN32_WINNT=0x0A00"
 set "LFLAGS=/SUBSYSTEM:CONSOLE /DYNAMICBASE /NXCOMPAT"
 if /i "%CONFIG%"=="debug" (
     set "CFLAGS=%CFLAGS% /Od /Zi /MTd /D_DEBUG"
