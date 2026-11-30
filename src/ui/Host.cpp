@@ -1305,6 +1305,28 @@ bool Host::HasInteractivePopup() const {
     return false;
 }
 
+size_t Host::TopModalPopupIndex() const {
+    for (size_t i = popups_.size(); i-- > 0;)
+        if (popups_[i].options.modal) return i;
+    return popups_.size();
+}
+
+Widget* Host::TopModalPopup() const {
+    const size_t idx = TopModalPopupIndex();
+    return idx < popups_.size() ? popups_[idx].content.get() : nullptr;
+}
+
+bool Host::IsBlockedByModal(const Widget* w) const {
+    if (!w) return false;
+    const size_t modalIdx = TopModalPopupIndex();
+    if (modalIdx >= popups_.size()) return false;
+    for (size_t i = modalIdx; i < popups_.size(); ++i) {
+        const Widget* p = popups_[i].content.get();
+        if (p && (p == w || p->IsAncestorOf(w))) return false;
+    }
+    return true;
+}
+
 bool Host::ClicksThrough(const Popup& popup, float x, float y) const {
     if (!popup.options.clickThrough) return false;
     Widget* w = HitTestAll(x, y);  // the popup is not under the point

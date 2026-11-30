@@ -367,7 +367,12 @@ public:
             it.rect = chips_[static_cast<size_t>(k)];
             it.selected = k == current_;
         };
-        a.selectItem = a.invokeItem = [this](int k) { Pick(k); };
+        a.selectItem = [this](int k) {
+            focus_ = k;
+            Show(focus_);
+            Invalidate();
+        };
+        a.invokeItem = [this](int k) { Pick(k); };
         if (IsFocused() && focus_ >= 0) a.focusedItem = focus_;
     }
 

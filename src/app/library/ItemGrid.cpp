@@ -236,6 +236,7 @@ void ItemGrid::Describe(ui::A11y& a) {
         it.role = !placed || e.kind == EntryKind::Columns ? ui::Role::Skip
                   : IsLabel(e.kind)                       ? ui::Role::Text
                                                           : ui::Role::ListItem;
+        it.key = !e.path.empty() ? e.path : !e.key.empty() ? e.key : e.title;
         // What the row or card shows: track number, title, artist or info, length.
         it.name = (e.track > 0 ? std::to_wstring(e.track) + L". " : L"") + e.title;
         if (!e.subtitle.empty()) it.name += L", " + e.subtitle;

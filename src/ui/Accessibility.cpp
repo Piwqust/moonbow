@@ -283,8 +283,10 @@ void Collect(Widget* w, std::vector<Ref>& out) {
 std::vector<Ref> WidgetChildren(Host* h, const Ref& r) {
     std::vector<Ref> out;
     if (!r.w) {
-        if (h->Root()) Collect(h->Root(), out);
-        for (size_t i = 0; i < h->PopupCount(); ++i)
+        const size_t modalIdx = h->TopModalPopupIndex();
+        const size_t start = modalIdx < h->PopupCount() ? modalIdx : 0;
+        if (modalIdx >= h->PopupCount() && h->Root()) Collect(h->Root(), out);
+        for (size_t i = start; i < h->PopupCount(); ++i)
             if (Widget* p = h->PopupAt(i); p && p->visible) out.push_back({p, -1});
         return out;
     }
@@ -411,7 +413,7 @@ struct Ctx {
     Role Kind() const { return item >= 0 ? it.role : a.role; }
 };
 
-bool Load(HWND hwnd, Widget* w, int serial, int item, Ctx& c) {
+bool Load(HWND hwnd, Widget* w, int serial, int item, Ctx& c, const std::wstring& expectedKey = {}) {
     c.host = HostOf(hwnd);
     if (!c.host) return false;
     c.w = w;
@@ -423,6 +425,10 @@ bool Load(HWND hwnd, Widget* w, int serial, int item, Ctx& c) {
     if (item >= 0) {
         if (item >= c.a.items || !c.a.item) return false;
         c.a.item(item, c.it);
+        if (!expectedKey.empty()) {
+            const std::wstring& cur = !c.it.key.empty() ? c.it.key : c.it.name;
+            if (cur != expectedKey) return false;
+        }
     }
     return true;
 }
@@ -640,6 +646,10 @@ class Node final : public IRawElementProviderSimple,
 public:
     Node(HWND hwnd, const Ref& r) : hwnd_(hwnd), w_(r.w), item_(r.item) {
         if (w_) serial_ = Serials().try_emplace(w_, ++g_nextSerial).first->second;
+        if (w_ && item_ >= 0) {
+            Ctx c;
+            if (a11y::Load(hwnd_, w_, serial_, item_, c)) itemKey_ = !c.it.key.empty() ? c.it.key : c.it.name;
+        }
     }
     // A new reference (count 1) to the element `r` of the window, or nullptr.
     static Node* Make(HWND hwnd, const Ref& r) { return new Node(hwnd, r); }
@@ -842,6 +852,7 @@ public:
         Ctx c;
         if (!Load(c)) return UIA_E_ELEMENTNOTAVAILABLE;
         if (!c.w) return S_OK;
+        if (c.host->IsBlockedByModal(c.w)) return UIA_E_ELEMENTNOTENABLED;
         if (c.item >= 0 && c.a.selectItem) c.a.selectItem(c.item);
         if (c.w->focusable) c.host->SetFocus(c.w, true);
         return S_OK;
@@ -864,11 +875,13 @@ public:
         POINT pt{static_cast<LONG>(x), static_cast<LONG>(y)};
         ScreenToClient(hwnd_, &pt);
         const float s = c.host->Scale(), dx = static_cast<float>(pt.x) / s, dy = static_cast<float>(pt.y) / s;
-        // The host's hit test: popups on top first, then the window's tree.
+        // The host's hit test: popups on top first (stopping at the top modal popup), then the tree.
+        const size_t modalIdx = c.host->TopModalPopupIndex();
+        const size_t stopAt = modalIdx < c.host->PopupCount() ? modalIdx : 0;
         Widget* hit = nullptr;
-        for (size_t i = c.host->PopupCount(); i-- > 0 && !hit;)
+        for (size_t i = c.host->PopupCount(); i-- > stopAt && !hit;)
             if (Widget* p = c.host->PopupAt(i)) hit = p->HitTest(dx, dy);
-        if (!hit && c.host->Root()) hit = c.host->Root()->HitTest(dx, dy);
+        if (!hit && modalIdx >= c.host->PopupCount() && c.host->Root()) hit = c.host->Root()->HitTest(dx, dy);
         Ref r = hit ? Exposed(c.host, hit) : Ref{};
         if (r.w) {
             const A11y a = Describe(r.w);
@@ -913,6 +926,7 @@ public:
     HRESULT STDMETHODCALLTYPE SetValue(LPCWSTR v) override {
         Ctx c;
         if (!Load(c) || !c.w) return UIA_E_ELEMENTNOTAVAILABLE;
+        if (c.host->IsBlockedByModal(c.w)) return UIA_E_ELEMENTNOTENABLED;
         if (c.a.role == Role::Slider) return SetValue(v ? _wtof(v) : 0.0);  // a slider's text value is read-only
         if (!c.a.setValue || !c.w->IsEnabled()) return UIA_E_ELEMENTNOTENABLED;
         Acted();
@@ -939,6 +953,7 @@ public:
     HRESULT STDMETHODCALLTYPE SetValue(double v) override {
         Ctx c;
         if (!Load(c) || !c.w) return UIA_E_ELEMENTNOTAVAILABLE;
+        if (c.host->IsBlockedByModal(c.w)) return UIA_E_ELEMENTNOTENABLED;
         if (!c.a.setRange || !c.w->IsEnabled()) return UIA_E_ELEMENTNOTENABLED;
         if (v < c.a.min || v > c.a.max) return E_INVALIDARG;
         Acted();
@@ -960,6 +975,7 @@ public:
         Ctx c;
         if (Load(c) && c.item < 0 && c.w && c.a.selected >= 0) return Later();  // as a click would
         if (!Load(c) || c.item < 0 || !c.a.selectItem) return UIA_E_ELEMENTNOTAVAILABLE;
+        if (c.host->IsBlockedByModal(c.w)) return UIA_E_ELEMENTNOTENABLED;
         Acted();
         c.a.selectItem(c.item);
         return S_OK;
@@ -1014,13 +1030,19 @@ public:
         *out = nullptr;
         return E_INVALIDARG;  // a field has no child elements
     }
-    HRESULT STDMETHODCALLTYPE RangeFromPoint(UiaPoint, ITextRangeProvider** out) override {
+    HRESULT STDMETHODCALLTYPE RangeFromPoint(UiaPoint pt, ITextRangeProvider** out) override {
         if (!out) return E_POINTER;
         *out = nullptr;
         Ctx c;
         if (!Load(c) || !c.w || !c.a.select) return UIA_E_ELEMENTNOTAVAILABLE;
-        // shortcut: the caret, not the character under the point; hit-test the text if a client needs it.
-        *out = new TextRange(hwnd_, w_, serial_, c.a.caret, c.a.caret);
+        size_t pos = c.a.caret;
+        if (c.a.hitChar) {
+            POINT p{static_cast<LONG>(pt.x), static_cast<LONG>(pt.y)};
+            ScreenToClient(hwnd_, &p);
+            const float s = c.host->Scale();
+            pos = c.a.hitChar(static_cast<float>(p.x) / s, static_cast<float>(p.y) / s);
+        }
+        *out = new TextRange(hwnd_, w_, serial_, pos, pos);
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE get_DocumentRange(ITextRangeProvider** out) override {
@@ -1040,18 +1062,20 @@ public:
 private:
     ~Node() = default;
 
-    bool Load(Ctx& c) const { return a11y::Load(hwnd_, w_, serial_, item_, c); }
+    bool Load(Ctx& c) const { return a11y::Load(hwnd_, w_, serial_, item_, c, itemKey_); }
     void Acted() const { g_acted = {w_, serial_}; }
 
     // Runs the element's click on the window's thread after this call, if it still exists then.
     HRESULT Later() {
         Ctx c;
         if (!Load(c) || !c.w) return UIA_E_ELEMENTNOTAVAILABLE;
+        if (c.host->IsBlockedByModal(c.w)) return UIA_E_ELEMENTNOTENABLED;
         if (!c.w->IsEnabled() || (c.item >= 0 && !c.it.enabled)) return UIA_E_ELEMENTNOTENABLED;
         Acted();
-        c.host->Post([hwnd = hwnd_, w = w_, serial = serial_, item = item_] {
+        c.host->Post([hwnd = hwnd_, w = w_, serial = serial_, item = item_, key = itemKey_] {
             Ctx now;
-            if (!a11y::Load(hwnd, w, serial, item, now)) return;
+            if (!a11y::Load(hwnd, w, serial, item, now, key)) return;
+            if (now.host->IsBlockedByModal(now.w)) return;
             if (item >= 0) {
                 if (now.a.invokeItem) now.a.invokeItem(item);
             } else if (now.a.invoke) {
@@ -1098,6 +1122,7 @@ private:
     Widget* w_;  // checked against Serials() before every use, never dereferenced unchecked
     int serial_ = 0;
     int item_;
+    std::wstring itemKey_;
 };
 
 HRESULT TextRange::GetEnclosingElement(IRawElementProviderSimple** out) {

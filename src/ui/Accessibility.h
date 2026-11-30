@@ -43,11 +43,13 @@ struct A11y {
     size_t caret = 0, anchor = 0;
     std::function<void(size_t anchor, size_t caret)> select;
     std::function<Rect(size_t from, size_t to)> textRect;  // window DIPs of that part of the text
+    std::function<size_t(float x, float y)> hitChar;       // window DIPs -> UTF-16 offset
 
     // Entries painted without child widgets.
     struct Item {
         Role role = Role::ListItem;  // Skip leaves the entry out (menu separators)
         std::wstring name;
+        std::wstring key;   // optional stable identity across reorders (path, id)
         std::wstring keys;  // AcceleratorKey
         Rect rect;  // window DIPs; empty = scrolled out or hidden
         bool selected = false;

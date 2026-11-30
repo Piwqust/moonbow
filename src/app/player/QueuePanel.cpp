@@ -672,6 +672,8 @@ public:
         a.items = Count();
         a.item = [this](int i, A11y::Item& it) {
             const RowInfo& info = Info(i);
+            const auto& items = TheApp().queue().Items();
+            if (i >= 0 && static_cast<size_t>(i) < items.size()) it.key = items[static_cast<size_t>(i)].path;
             it.name = info.title;
             if (!info.artist.empty()) it.name += L", " + info.artist;
             // Only what is known: probing every file for a reader would read the whole queue.

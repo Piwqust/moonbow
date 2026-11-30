@@ -800,6 +800,7 @@ void TextBox::Describe(A11y& a) {
         const float x1 = XOf(from), x2 = XOf(to);
         return Rect{TextRect().x + x1 - scroll_, rect.Cy() - 10, std::max(1.0f, x2 - x1), 20};
     };
+    a.hitChar = [this](float x, float) { return IndexAt(x); };
 }
 
 TextBox::~TextBox() {
