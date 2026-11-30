@@ -58,6 +58,9 @@ public:
     std::string GetString(std::string_view key) const;  // UTF-8
     std::wstring GetWString(std::string_view key) const;
     bool IsDefault(std::string_view key) const;
+    size_t ModifiedCount() const;
+    json::Value ExportProfileJson() const;
+    bool ImportProfileJson(const json::Value& doc);
     // Evaluates the item's enabledWhen condition (true when it has none).
     bool IsEnabled(const settings::Item& item) const;
     bool IsEnabled(std::string_view key) const;

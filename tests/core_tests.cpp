@@ -762,6 +762,35 @@ void TestConfigPersistence() {
         CHECK(c.GetDouble("network.cacheLocalSecs") == 0.5);
         CHECK(c.GetDouble("network.cacheNetworkSecs") == 90);
     }
+
+    // ModifiedCount & profile export/import (secrets excluded from export, preserved across import).
+    {
+        Config src;
+        CHECK(src.ModifiedCount() == 0);
+        src.SetBool("audio.dialogueBoost", true);
+        src.SetString("general.theme", "dark");
+        CHECK(src.SetString("network.httpProxyPassword", "top-secret-pw"));
+        CHECK(src.SetString("privacy.opensubtitlesKey", "os-key-123"));
+        CHECK(src.ModifiedCount() >= 2);
+        const json::Value profile = src.ExportProfileJson();
+        CHECK(profile.GetString("kind") == "moonbow-profile");
+        const json::Value* vals = profile.Find("values");
+        CHECK(vals && vals->Find("audio.dialogueBoost") != nullptr);
+        CHECK(vals->Find("general.theme") != nullptr);
+        CHECK(vals->Find("network.httpProxyPassword") == nullptr);
+        CHECK(vals->Find("privacy.opensubtitlesKey") == nullptr);
+
+        Config dst;
+        CHECK(dst.SetString("network.httpProxyPassword", "keep-proxy-pw"));
+        CHECK(dst.SetString("privacy.opensubtitlesKey", "keep-os-key"));
+        CHECK(dst.SetDouble("audio.startupVolume", 25));
+        CHECK(dst.ImportProfileJson(profile));
+        CHECK(dst.GetBool("audio.dialogueBoost"));
+        CHECK(dst.GetString("general.theme") == "dark");
+        CHECK(dst.GetDouble("audio.startupVolume") == 100);  // reset to default since absent from profile
+        CHECK(dst.GetString("network.httpProxyPassword") == "keep-proxy-pw");
+        CHECK(dst.GetString("privacy.opensubtitlesKey") == "keep-os-key");
+    }
 }
 
 void TestHiddenCondition() {

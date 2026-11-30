@@ -270,6 +270,48 @@ bool Config::IsDefault(std::string_view key) const {
     return !item || Get(key) == item->def;
 }
 
+size_t Config::ModifiedCount() const {
+    size_t n = 0;
+    for (const Item* item : settings::AllItems())
+        if (item->HasValue() && !item->hidden && !IsDefault(item->key)) ++n;
+    return n;
+}
+
+json::Value Config::ExportProfileJson() const {
+    json::Value values = json::Value::MakeObject();
+    for (const Item* item : settings::AllItems()) {
+        if (!item->HasValue() || item->secret) continue;
+        const json::Value& v = Get(item->key);
+        if (v == item->def) continue;
+        values.Set(item->key, v);
+    }
+    json::Value doc = json::Value::MakeObject();
+    doc.Set("kind", "moonbow-profile");
+    doc.Set("version", 2);
+    doc.Set("values", std::move(values));
+    return doc;
+}
+
+bool Config::ImportProfileJson(const json::Value& doc) {
+    if (readOnly_ || !doc.IsObject()) return false;
+    if (const json::Value* kind = doc.Find("kind"); kind && (!kind->IsString() || kind->AsString() != "moonbow-profile"))
+        return false;
+    const json::Value* values = doc.Find("values");
+    if (!values || !values->IsObject()) return false;
+    for (const Item* item : settings::AllItems()) {
+        if (!item->HasValue() || item->secret) continue;
+        if (const json::Value* raw = values->Find(item->key)) {
+            if (std::optional<json::Value> v = Validate(*item, *raw)) {
+                Store(item->key, std::move(*v));
+                continue;
+            }
+        }
+        Store(item->key, item->def);
+    }
+    dirty_ = true;
+    return true;
+}
+
 bool Config::IsEnabled(const Item& item) const {
     if (!item.enabledWhen) return true;
     // A hidden switch cannot be changed, so a stale stored value must not lock its dependents.

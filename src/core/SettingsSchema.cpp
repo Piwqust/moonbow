@@ -888,6 +888,15 @@ void BuildApp(Builder& b) {
               L"Данные никуда не отправляются.")
         .Hidden();  // not implemented yet
 
+    b.advanced = false;
+    b.Sec("backup", L"Settings backup", L"Резервная копия настроек");
+    b.Button("general.exportProfile", L"Export settings", L"Экспорт настроек", "export-profile", L"Export…", L"Экспорт…")
+        .Desc(L"Save your non-default settings and toolbar layout to a JSON file. API keys and passwords are excluded.",
+              L"Сохранить изменённые настройки и панель управления в файл JSON. Ключи API и пароли не включаются.");
+    b.Button("general.importProfile", L"Import settings", L"Импорт настроек", "import-profile", L"Import…", L"Импорт…")
+        .Desc(L"Restore settings and toolbar layout from an exported JSON profile.",
+              L"Восстановить настройки и панель управления из файла профиля JSON.");
+
     // ===== Interface =====
     b.Cat("interface", "app", "interface", L"Interface", L"Интерфейс");
 

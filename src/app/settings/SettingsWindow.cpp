@@ -247,6 +247,8 @@ public:
     void ShowCategory(const std::string& id, const std::string& section = {}, bool link = false) {
         const Category* cat = settings::FindCategory(id);
         if (!cat) return;
+        modifiedOnly_ = false;
+        if (auto* mode = dynamic_cast<Segmented*>(FindById(Root(), "settings-mode"))) mode->SetSelected(BasicMode() ? 0 : 1);
         category_ = id;
         if (link) {
             Link(section);
@@ -308,6 +310,11 @@ private:
         search_->SetText(query_);
         search_->onChange = [this](const std::wstring& t) {
             query_ = t;
+            if (!query_.empty() && modifiedOnly_) {
+                modifiedOnly_ = false;
+                if (auto* mode = dynamic_cast<Segmented*>(FindById(Root(), "settings-mode")))
+                    mode->SetSelected(BasicMode() ? 0 : 1);
+            }
             RefreshNav();
             BuildPage();
         };
@@ -323,10 +330,22 @@ private:
         title_->width = Length::Grow();
         title_->maxW = kMaxPageW;
         auto* mode = header->Add<Segmented>(
-            std::vector<ui::Choice>{{Tr(L"Basic"), "basic", {}}, {Tr(L"All"), "all", {}}}, BasicMode() ? 0 : 1);
+            std::vector<ui::Choice>{{Tr(L"Basic"), "basic", {}},
+                                    {Tr(L"All"), "all", {}},
+                                    {Tr(L"Edited"), "modified", {}}},
+            BasicMode() ? 0 : 1);
         mode->id = "settings-mode";
-        mode->segmentWidth = 88;
-        mode->onChange = [this](int i) { SetBasicMode(i == 0); };
+        mode->segmentWidth = 104;
+        mode->onChange = [this](int i) {
+            if (i == 2) {
+                modifiedOnly_ = true;
+                RefreshNav();
+                BuildPage();
+                return;
+            }
+            modifiedOnly_ = false;
+            SetBasicMode(i == 0);
+        };
         header->Add<Widget>()->width = Length::Px(16 + 32 + 8);  // under the close button
 
         auto* body = frame->Add<Widget>();
@@ -421,13 +440,15 @@ private:
         }
         // One Tab stop for the whole list (the selected item); Up/Down move inside it.
         for (NavItem* n : navItems_) {
-            const bool sel = !searching && n->Cat().id == category_;
+            const bool sel = !searching && !modifiedOnly_ && n->Cat().id == category_;
             n->SetSelected(sel);
             n->focusable = sel || (searching && n == navItems_.front());
         }
         if (!title_) return;
         if (searching) {
             title_->SetText(Tr(L"Search results"));
+        } else if (modifiedOnly_) {
+            title_->SetText(Fmt(Tr(L"Modified ({0})"), static_cast<long long>(Cfg().ModifiedCount())));
         } else if (const Category* c = settings::FindCategory(category_)) {
             title_->SetText(c->Label(Lang()));
         }
@@ -444,6 +465,8 @@ private:
         FitPage();
         if (!query_.empty())
             BuildSearch(page);
+        else if (modifiedOnly_)
+            BuildModified(page);
         else if (const Category* c = settings::FindCategory(category_))
             BuildCategory(page, *c);
         content_->ScrollTo(0, false);
@@ -551,12 +574,59 @@ private:
         }
     }
 
+    void BuildModified(Widget* page) {
+        std::set<std::string> groups;
+        for (const Category& cat : settings::Categories())
+            for (const settings::Section& s : cat.sections)
+                for (const Item& it : s.items)
+                    if (!it.hidden && it.HasValue() && !Cfg().IsDefault(it.key) && !it.group.empty())
+                        groups.insert(cat.id + "/" + it.group);
+        bool any = false;
+        const settings::Lang lang = Lang();
+        for (const Category& cat : settings::Categories()) {
+            std::vector<const Item*> items;
+            for (const settings::Section& s : cat.sections)
+                for (const Item& it : s.items) {
+                    if (it.hidden) continue;
+                    const bool changed = it.HasValue() && !Cfg().IsDefault(it.key);
+                    if (changed || (!it.group.empty() && groups.count(cat.id + "/" + it.group))) items.push_back(&it);
+                }
+            if (items.empty()) continue;
+            any = true;
+            Widget* sec = AddSection(page, cat.Label(lang));
+            AddItems(sec, items);
+        }
+        if (!any) {
+            auto* none = page->Add<PadLabel>(Tr(L"All settings are at their defaults."), TextStyle::Body, Tone::Tertiary);
+            none->pad = {0, 12, 0, 0};
+            return;
+        }
+        auto* footer = page->Add<Widget>();
+        footer->dir = Dir::Row;
+        footer->width = Length::Grow();
+        footer->align = Align::Center;
+        footer->pad = {0, 8, 0, 0};
+        footer->Add<Spacer>();
+        auto* reset = footer->Add<Button>(Tr(L"Reset all settings"), ButtonKind::Ghost, "refresh");
+        reset->id = "reset-all-settings";
+        reset->onClick = [this] {
+            Confirm(this, Tr(L"Reset all settings?"), Tr(L"Every setting returns to its default value."), Tr(L"Reset"),
+                    [this] {
+                        Cfg().ResetAll();
+                        RefreshNav();
+                        BuildPage();
+                    });
+        };
+    }
+
     void ScheduleSync() {
         if (syncPosted_) return;
         syncPosted_ = true;
         Post([this] {
             syncPosted_ = false;
             if (content_) SyncTree(content_->Content());
+            if (modifiedOnly_ && query_.empty() && title_)
+                title_->SetText(Fmt(Tr(L"Modified ({0})"), static_cast<long long>(Cfg().ModifiedCount())));
             RequestLayout();
         });
     }
@@ -622,6 +692,7 @@ private:
     Config::Token configToken_ = 0;
     ScopedConnection langConn_;
     bool syncPosted_ = false;
+    bool modifiedOnly_ = false;
 
     SearchField* search_ = nullptr;
     Widget* titleGap_ = nullptr;

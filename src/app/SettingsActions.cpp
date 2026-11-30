@@ -6,15 +6,46 @@
 #include "app/I18n.h"
 #include "app/MainWindow.h"
 #include "app/library/LibraryCommon.h"
+#include "app/player/ControlBar.h"
 #include "app/player/LiveState.h"
+#include "core/Json.h"
 #include "core/Log.h"
 #include "core/Paths.h"
 #include "net/Online.h"
 #include "ui/Controls.h"
 
 #include <shellapi.h>
+#include <shobjidl.h>
 
 namespace app {
+
+namespace {
+
+std::wstring PickProfileJson(HWND owner, bool save) {
+    gfx::ComPtr<IFileDialog> dlg;
+    if (FAILED(ui::Host::CoCreateDialog(save ? CLSID_FileSaveDialog : CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER,
+                                        IID_PPV_ARGS(&dlg))))
+        return {};
+    const std::wstring name = Tr(L"Moonbow profile (.json)");
+    const COMDLG_FILTERSPEC types[] = {{name.c_str(), L"*.json"}};
+    dlg->SetFileTypes(1, types);
+    dlg->SetDefaultExtension(L"json");
+    FILEOPENDIALOGOPTIONS opts = 0;
+    dlg->GetOptions(&opts);
+    dlg->SetOptions(opts | FOS_FORCEFILESYSTEM | (save ? FOS_OVERWRITEPROMPT : FOS_FILEMUSTEXIST));
+    if (save) dlg->SetFileName(L"Moonbow settings.json");
+    if (FAILED(dlg->Show(owner))) return {};
+    gfx::ComPtr<IShellItem> item;
+    PWSTR path = nullptr;
+    std::wstring out;
+    if (SUCCEEDED(dlg->GetResult(&item)) && SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path))) {
+        out = path;
+        CoTaskMemFree(path);
+    }
+    return out;
+}
+
+}  // namespace
 
 bool RunSettingsAction(const std::string& action) {
     App& app = TheApp();
@@ -83,6 +114,44 @@ bool RunSettingsAction(const std::string& action) {
     if (action == "rescan-library") {
         lib::RescanLibrary();
         toast(L"Rescanning the library…", "refresh");
+        return true;
+    }
+    if (action == "export-profile") {
+        if (ui::Host::Automation()) return true;
+        ui::Host* owner = nullptr;
+        for (ui::Host* h : ui::Host::All())
+            if (h->IsActive()) owner = h;
+        if (!owner) owner = app.main();
+        const std::wstring path = PickProfileJson(owner ? owner->Hwnd() : nullptr, true);
+        if (path.empty()) return true;
+        json::Value doc = app.config().ExportProfileJson();
+        const std::string layout = app.UiValue("controls.layout");
+        if (!layout.empty()) doc.Set("controlLayout", layout);
+        if (json::WriteFileAtomic(path, json::Serialize(doc, true)))
+            toast(L"Settings exported", "check_selected");
+        else
+            toast(L"Couldn't export settings", "info");
+        return true;
+    }
+    if (action == "import-profile") {
+        if (ui::Host::Automation()) return true;
+        ui::Host* owner = nullptr;
+        for (ui::Host* h : ui::Host::All())
+            if (h->IsActive()) owner = h;
+        if (!owner) owner = app.main();
+        const std::wstring path = PickProfileJson(owner ? owner->Hwnd() : nullptr, false);
+        if (path.empty()) return true;
+        std::string text;
+        const std::optional<json::Value> doc = json::ReadFileUtf8(path, &text) ? json::Parse(text) : std::nullopt;
+        if (!doc || !app.config().ImportProfileJson(*doc)) {
+            toast(L"Couldn't import settings", "info");
+            return true;
+        }
+        if (const json::Value* layout = doc->Find("controlLayout"); layout && layout->IsString() && !layout->AsString().empty())
+            SetControlLayout(ControlLayout::Parse(layout->AsString()));
+        app.config().Flush();
+        app.FlushStores(false);
+        toast(L"Settings imported", "check_selected");
         return true;
     }
     return false;
