@@ -838,19 +838,26 @@ bool MediaLibrary::AddRoot(const std::wstring& folder) {
         std::wstring rk = PathKey(r);
         if (rk == key || inside(key, rk)) return false;  // already covered
     }
+    std::vector<std::wstring> prev = roots_;
     // The new root may contain existing ones: they become redundant.
     std::erase_if(roots_, [&](const std::wstring& r) { return inside(PathKey(r), key); });
     roots_.push_back(path);
-    Save();
+    if (!Save()) {
+        roots_ = std::move(prev);
+        return false;
+    }
     return true;
 }
 
 bool MediaLibrary::RemoveRoot(const std::wstring& folder) {
     std::wstring key = PathKey(folder);
-    size_t before = roots_.size();
+    std::vector<std::wstring> prev = roots_;
     std::erase_if(roots_, [&](const std::wstring& r) { return PathKey(r) == key; });
-    if (roots_.size() == before) return false;
-    Save();
+    if (roots_.size() == prev.size()) return false;
+    if (!Save()) {
+        roots_ = std::move(prev);
+        return false;
+    }
     return true;
 }
 
@@ -858,8 +865,12 @@ bool MediaLibrary::RestoreRoot(const std::wstring& folder, size_t index) {
     const std::wstring key = PathKey(folder);
     for (const std::wstring& r : roots_)
         if (PathKey(r) == key) return false;
+    std::vector<std::wstring> prev = roots_;
     roots_.insert(roots_.begin() + static_cast<ptrdiff_t>(std::min(index, roots_.size())), NormalizePath(folder));
-    Save();
+    if (!Save()) {
+        roots_ = std::move(prev);
+        return false;
+    }
     return true;
 }
 

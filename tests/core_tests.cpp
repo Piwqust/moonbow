@@ -4787,6 +4787,13 @@ void TestSetupInstallSwitch() {
     CHECK(ReadAll(data + L"\\settings.json") == "{\"v\":2}");
     CHECK(setup::RestoreData(L"0.1.0") && ReadAll(data + L"\\settings.json") == "{\"v\":1}");
     CHECK(ReadAll(data + L"\\backups\\0.2.0\\settings.json") == "{\"v\":2}");
+    // Atomic snapshot removes stale JSON files from an older backup of the same version.
+    WriteFile(data + L"\\backups\\0.2.0\\stale.json", "old");
+    CHECK(setup::SnapshotData(L"0.2.0"));
+    CHECK(!FileExists(data + L"\\backups\\0.2.0\\stale.json"));
+    // Path canonicalization treats "dir" and "dir\\." as the same data dir.
+    SetDataDirForTests(data + L"\\.");
+    CHECK(DataDir() == data);
     CHECK(!setup::SwitchVersion(target, L"0.9.0", &error));
 
     // Forward again by setup; two old versions are kept besides the current one.
@@ -5642,9 +5649,12 @@ void TestTorrentWindow() {
     // Two streams share the read-ahead; the window stops at the end of a file.
     plan = torrent::PlanWindow({{10, 0, 19}, {200, 100, 999}}, {}, kPiece, kBudget);
     CHECK(priority(plan, 19) != 0 && priority(plan, 20) == 0 && priority(plan, 236) != 0 && priority(plan, 237) == 0);
-    // Huge pieces and a small budget: still a read-ahead.
+    // Huge pieces and a small budget: read-ahead stays inside the byte budget.
     plan = torrent::PlanWindow({{0, 0, 999}}, {}, 16 << 20, 64 << 20);
-    CHECK(priority(plan, 8) != 0);
+    CHECK(priority(plan, 0) == 7 && priority(plan, 2) != 0 && plan.wanted.size() <= 4);
+    // 256 MiB budget with 32 MiB pieces stays within 8 pieces (256 MiB).
+    plan = torrent::PlanWindow({{0, 0, 999}}, {}, 32 << 20, 256 << 20);
+    CHECK(priority(plan, 5) != 0 && priority(plan, 6) == 0 && plan.wanted.size() <= 8);
     // C03: dubs a player keeps open but doesn't read get nothing and don't shrink the film's read-ahead;
     // what is cached of them goes first.
     std::vector<torrent::ReadPos> dubbed{{500, 100, 1099}};

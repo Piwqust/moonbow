@@ -454,7 +454,9 @@ bool Install(const Package& package, const Target& target, const Progress& progr
     KeepCurrent(dir, current);
     const std::vector<std::wstring> old = CurrentFiles(dir, current);
     if (!Extract(package, dir, progress, error)) return false;
-    if (!current.empty() && current != package.version) SnapshotData(current);
+    if (!current.empty() && current != package.version && IsFile(DataDir() + L"\\settings.json") &&
+        !SnapshotData(current))
+        return *error = L"cannot back up settings and library", false;
     if (!ActivateOrRestore(dir, IsDir(VersionDir(dir, current)) ? current : L"", old, package.version, error)) return false;
     Prune(dir, package.version);
     return Integrate(target, package.version, error);
@@ -466,7 +468,9 @@ bool SwitchVersion(const Target& target, const std::wstring& version, std::wstri
     if (MoonbowRunning(dir)) return *error = L"Moonbow is running", false;
     const std::wstring current = InstalledVersion(dir);
     KeepCurrent(dir, current);
-    if (!current.empty() && current != version) SnapshotData(current);
+    if (!current.empty() && current != version && IsFile(DataDir() + L"\\settings.json") &&
+        !SnapshotData(current))
+        return *error = L"cannot back up settings and library", false;
     if (!ActivateOrRestore(dir, IsDir(VersionDir(dir, current)) ? current : L"", CurrentFiles(dir, current), version, error))
         return false;
     Prune(dir, version);
@@ -519,7 +523,28 @@ bool CloseRunningMoonbow(const std::wstring& dir, unsigned timeoutMs) {
 
 bool SnapshotData(const std::wstring& version) {
     const std::wstring backup = BackupDir(version);
-    return !backup.empty() && CopyJson(DataDir(), backup);
+    const std::wstring from = DataDir();
+    if (backup.empty() || from.empty()) return false;
+    const std::wstring tmp = backup + L".tmp";
+    const std::wstring old = backup + L".old";
+    RemoveTree(tmp);
+    RemoveTree(old);
+    if (!CopyJson(from, tmp)) {
+        RemoveTree(tmp);
+        return false;
+    }
+    const bool hadOld = IsDir(backup);
+    if (hadOld && !RenameFolder(backup, old)) {
+        RemoveTree(tmp);
+        return false;
+    }
+    if (!RenameFolder(tmp, backup)) {
+        if (hadOld) RenameFolder(old, backup);
+        RemoveTree(tmp);
+        return false;
+    }
+    if (hadOld) RemoveTree(old);
+    return true;
 }
 
 bool HasDataSnapshot(const std::wstring& version) {
@@ -528,7 +553,30 @@ bool HasDataSnapshot(const std::wstring& version) {
 }
 
 bool RestoreData(const std::wstring& version) {
-    return HasDataSnapshot(version) && CopyJson(BackupDir(version), DataDir());
+    const std::wstring backup = BackupDir(version);
+    const std::wstring to = DataDir();
+    if (!HasDataSnapshot(version) || to.empty()) return false;
+    std::error_code ec;
+    fs::create_directories(to, ec);
+    if (ec) return false;
+    std::vector<std::pair<std::wstring, std::wstring>> staged;
+    bool ok = true;
+    for (const std::wstring& name : FilesIn(backup)) {
+        if (!EndsWith(name, L".json")) continue;
+        const std::wstring tmp = to + L"\\" + name + L".restore.tmp";
+        if (!CopyFileW((backup + L"\\" + name).c_str(), tmp.c_str(), FALSE)) {
+            ok = false;
+            break;
+        }
+        staged.emplace_back(tmp, to + L"\\" + name);
+    }
+    if (ok) {
+        for (const auto& [tmp, dst] : staged)
+            if (!MoveFileExW(tmp.c_str(), dst.c_str(), MOVEFILE_REPLACE_EXISTING)) ok = false;
+    }
+    if (!ok)
+        for (const auto& [tmp, dst] : staged) DeleteFileW(tmp.c_str());
+    return ok;
 }
 
 int RunAndWait(const std::wstring& exe, const std::wstring& args) {

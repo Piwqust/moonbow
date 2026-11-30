@@ -703,7 +703,10 @@ private:
                 else ok = Install(*req.package, target, [this](double f) { progress_ = f; }, &error);
             }
             phase_ = 2;
-            if (ok && restore) RestoreData(req.op == Op::Switch ? req.version : req.package->version);
+            if (ok && restore && !RestoreData(req.op == Op::Switch ? req.version : req.package->version)) {
+                ok = false;
+                error = Tr(L"Couldn't restore the previous settings.");
+            }
             if (ok && action == Action::Install && req.op == Op::Install && defaultPlayer && target.system)
                 RunAndWait(dir + L"\\Moonbow.exe", L"--set-default-player");
             CoUninitialize();

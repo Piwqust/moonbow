@@ -76,6 +76,7 @@
 {L"Moonbow could not be removed.", L"Не удалось удалить Moonbow."},
 {L"Nothing changed: Moonbow is as it was.", L"Ничего не изменилось: Moonbow остался как был."},
 {L"Moonbow did not close. Close it and try again.", L"Moonbow не закрылся. Закройте его и попробуйте снова."},
+{L"Couldn't restore the previous settings.", L"Не удалось вернуть прежние настройки."},
 // --- in Moonbow: About and after an update
 {L"Versions on this computer", L"Версии на этом компьютере"},
 {L"{0} (this one)", L"{0} (эта)"},

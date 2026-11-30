@@ -481,11 +481,19 @@ void AddFolderToLibrary() {
     const std::wstring folder = PickFolder();
     if (folder.empty()) return;
     library::MediaLibrary& lib = TheApp().library();
+    const std::wstring key = library::PathKey(library::NormalizePath(folder));
+    for (const std::wstring& r : lib.Roots()) {
+        const std::wstring rk = library::PathKey(r);
+        if (rk == key || (key.size() > rk.size() && key.compare(0, rk.size(), rk) == 0 &&
+                          (rk.back() == L'\\' || key[rk.size()] == L'\\'))) {
+            Toast(Tr(L"This folder is already in the library"), "folder");
+            return;
+        }
+    }
     if (!lib.AddRoot(folder)) {
-        Toast(Tr(L"This folder is already in the library"), "folder");
+        Toast(Tr(L"Couldn't save library folders"), "info");
         return;
     }
-    lib.Save();
     RescanLibrary();
     Toast(Fmt(Tr(L"Added “{0}” — scanning…"), {FileNameOf(folder).empty() ? folder : FileNameOf(folder)}), "folder");
 }
@@ -495,7 +503,6 @@ void ShowFolderInLibrary(const std::wstring& folder) {
     library::MediaLibrary& lib = app.library();
     const std::wstring path = library::NormalizePath(folder);
     if (lib.AddRoot(path)) {
-        lib.Save();
         RescanLibrary();
         Toast(Fmt(Tr(L"Added “{0}” — scanning…"), {FileNameOf(path).empty() ? path : FileNameOf(path)}), "folder");
     }
@@ -516,8 +523,10 @@ void RemoveLibraryRoot(const std::wstring& folder, ui::Host* toastHost) {
     if (at == roots.end()) return;
     const std::wstring root = *at;
     const size_t index = static_cast<size_t>(at - roots.begin());
-    if (!lib.RemoveRoot(root)) return;
-    lib.Save();
+    if (!lib.RemoveRoot(root)) {
+        Toast(Tr(L"Couldn't save library folders"), "info");
+        return;
+    }
     RescanLibrary();
     if (!toastHost) toastHost = TheApp().main();
     if (!toastHost) return;

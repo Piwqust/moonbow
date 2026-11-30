@@ -113,7 +113,8 @@ int RunInstall(const Package& package, const std::vector<std::wstring>& args) {
     if (!CloseRunningMoonbow(dir, 15000)) return Fail(L"Moonbow setup", L"Moonbow did not close");
     if (!Install(package, target, nullptr, &error)) return Fail(L"Moonbow setup", error);
     // A rollback keeps the newer version's settings unless asked: older Moonbow ignores what it does not know.
-    if (action == Action::Rollback && Has(args, L"--restore-data")) RestoreData(package.version);
+    if (action == Action::Rollback && Has(args, L"--restore-data") && !RestoreData(package.version))
+        return Fail(L"Moonbow setup", L"cannot restore settings and library");
     return 0;
 }
 
@@ -143,7 +144,8 @@ int RunSwitch(const std::vector<std::wstring>& args) {
     std::wstring error;
     if (!CloseRunningMoonbow(dir, 15000)) return Fail(L"Moonbow switch", L"Moonbow did not close");
     if (!SwitchVersion(target, version, &error)) return Fail(L"Moonbow switch", error);
-    if (CompareVersions(version, installed) < 0 && Has(args, L"--restore-data")) RestoreData(version);
+    if (CompareVersions(version, installed) < 0 && Has(args, L"--restore-data") && !RestoreData(version))
+        return Fail(L"Moonbow switch", L"cannot restore settings and library");
     return 0;
 }
 

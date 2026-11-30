@@ -144,15 +144,16 @@ WindowPlan PlanWindow(const std::vector<ReadPos>& readers, const std::vector<int
                       int64_t budget) {
     WindowPlan plan;
     if (pieceBytes <= 0) return plan;
-    // At least a dozen pieces: with 16 MB pieces a small budget could not hold a read-ahead.
-    const int capacity = static_cast<int>(std::clamp<int64_t>(budget / pieceBytes, 12, INT_MAX / 2));
+    const int budgetPieces = static_cast<int>(std::clamp<int64_t>(budget / pieceBytes, 1, INT_MAX / 2));
+    // Honor the byte budget whenever at least 4 pieces fit; keep a 4-piece working floor otherwise.
+    const int capacity = std::max(4, budgetPieces);
     const auto piecesFor = [pieceBytes](int64_t bytes) {
         return static_cast<int>((bytes + pieceBytes - 1) / pieceBytes);
     };
     const int reading = static_cast<int>(std::count_if(readers.begin(), readers.end(),
                                                        [](const ReadPos& r) { return r.reading; }));
-    const int ahead = reading == 0 ? 0 : std::max(4, capacity * 3 / 4 / reading);
-    const int urgent = std::clamp(piecesFor(8 << 20), 4, 24);
+    const int ahead = reading == 0 ? 0 : std::max(1, capacity * 3 / 4 / reading);
+    const int urgent = std::min(ahead, std::clamp(piecesFor(8 << 20), 4, 24));
     const int pin = std::clamp(piecesFor(2 << 20), 1, 4);
 
     std::map<int, int> wanted;  // piece -> priority

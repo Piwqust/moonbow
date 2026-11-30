@@ -24,6 +24,23 @@ std::wstring UpperPath(std::wstring s) {
     return s;
 }
 
+std::wstring CanonicalPath(std::wstring p) {
+    while (!p.empty() && (p.back() == L'\\' || p.back() == L'/')) p.pop_back();
+    if (p.empty()) return {};
+    if (p.size() == 2 && p[1] == L':') p.push_back(L'\\');
+    const DWORD need = GetFullPathNameW(p.c_str(), 0, nullptr, nullptr);
+    if (need > 0) {
+        std::wstring full(need, L'\0');
+        const DWORD got = GetFullPathNameW(p.c_str(), need, full.data(), nullptr);
+        if (got > 0 && got < need) {
+            full.resize(got);
+            p = std::move(full);
+        }
+    }
+    while (p.size() > 3 && (p.back() == L'\\' || p.back() == L'/')) p.pop_back();
+    return p;
+}
+
 }  // namespace
 
 std::wstring DataDir() {
@@ -72,8 +89,7 @@ std::wstring DataFilePath(std::wstring_view name) {
 
 void SetDataDirForTests(const std::wstring& dir) {
     std::lock_guard lock(g_mutex);
-    g_override = dir;
-    while (!g_override.empty() && (g_override.back() == L'\\' || g_override.back() == L'/')) g_override.pop_back();
+    g_override = CanonicalPath(dir);
     if (!g_override.empty()) SHCreateDirectoryExW(nullptr, g_override.c_str(), nullptr);
 }
 
@@ -85,7 +101,7 @@ bool DataDirOverridden() {
 void ClaimDataDir() {
     if (g_dataMutex) return;
     // Per folder, so test instances with their own --data-dir never block each other.
-    const std::wstring dir = UpperPath(DataDir());
+    const std::wstring dir = UpperPath(CanonicalPath(DataDir()));
     if (dir.empty()) return;
     wchar_t name[64];
     swprintf_s(name, L"Moonbow.Data.%016llx", static_cast<unsigned long long>(std::hash<std::wstring>{}(dir)));

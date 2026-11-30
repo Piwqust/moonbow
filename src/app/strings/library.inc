@@ -52,6 +52,7 @@
 {L"No videos in this folder", L"В этой папке нет видео"},
 {L"No music in this folder", L"В этой папке нет музыки"},
 {L"This folder is already in the library", L"Эта папка уже есть в медиатеке"},
+{L"Couldn't save library folders", L"Не удалось сохранить папки медиатеки"},
 {L"Added “{0}” — scanning…", L"Папка «{0}» добавлена, идёт сканирование…"},
 {L"Folder removed from the library. Files stay on disk.", L"Папка убрана из медиатеки. Файлы остались на диске."},
 {L"Remove folder from library", L"Убрать папку из медиатеки"},
