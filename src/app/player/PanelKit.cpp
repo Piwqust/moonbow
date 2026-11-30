@@ -590,6 +590,7 @@ void Range::Paint(Painter& p) {
 
 bool Range::OnMouseDown(const MouseEvent& e) {
     dragging_ = true;
+    dragStart_ = value_;
     SetFromX(e.x);
     return true;
 }
@@ -599,10 +600,17 @@ bool Range::OnMouseMove(const MouseEvent& e) {
     return true;
 }
 
-bool Range::OnMouseUp(const MouseEvent&) {
+bool Range::OnMouseUp(const MouseEvent& e) {
     if (dragging_) {
         dragging_ = false;
-        if (onCommit) onCommit(value_);
+        if (e.cancelled) {
+            if (value_ != dragStart_) {
+                value_ = dragStart_;
+                if (onChange) onChange(value_);
+            }
+        } else if (onCommit) {
+            onCommit(value_);
+        }
     }
     Invalidate();
     return true;

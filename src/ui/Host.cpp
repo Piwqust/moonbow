@@ -928,12 +928,29 @@ void RedrawAllIfDeviceChanged(uint32_t generation) {
 
 }  // namespace
 
+void Host::ScheduleGpuRecovery() {
+    if (gpuRetryTimer_ || !hwnd_) return;
+    gpuRetryTimer_ = StartTimer(gpuRetryMs_, [this] {
+        gpuRetryTimer_ = 0;
+        if (gfx::Gpu::Get().RecreateDevice()) {
+            gpuRetryMs_ = 300;
+            for (Host* h : All()) h->OnDeviceReady();
+        } else {
+            gpuRetryMs_ = std::min<UINT>(gpuRetryMs_ * 2, 2000);
+            ScheduleGpuRecovery();
+        }
+    });
+}
+
 void Host::Render() {
     renderPending_ = false;
     if (!hwnd_ || IsIconic(hwnd_)) return;
     // Nothing to draw with until the device is up (the GDI skeleton covers the window): the first
     // layout then runs with the first frame, not inside ShowWindow, where it waited for the fonts.
-    if (!gfx::Gpu::Get().Ready()) return;
+    if (!gfx::Gpu::Get().Ready()) {
+        if (gpuPainted_) ScheduleGpuRecovery();
+        return;
+    }
     const double t0 = AnimFloat::Now();
     const uint64_t steps = AnimFloat::TickAll(t0);
     const bool animating = AnimFloat::AnyActive();
@@ -1012,9 +1029,16 @@ void Host::Render() {
     if (surface_.End(sizing_)) {
         if (!gpuPainted_) Trace("first frame");
         gpuPainted_ = true;
+        gpuRetryMs_ = 300;
+        if (gpuRetryTimer_) {
+            CancelTimer(gpuRetryTimer_);
+            gpuRetryTimer_ = 0;
+        }
         // Posted startup work (the fit into the work area) runs first: no resize after the reveal.
         if (!revealed_ && posted_.empty() && IsWindowVisible(hwnd_)) Reveal();
         if (revealed_ && !contentShown_ && (contentDue_ || ContentReady())) ShowContent();
+    } else if (!gfx::Gpu::Get().Ready()) {
+        ScheduleGpuRecovery();
     } else {
         RequestLayout();
     }

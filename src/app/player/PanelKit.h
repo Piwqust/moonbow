@@ -188,6 +188,7 @@ private:
     float Snap(float v) const;
     void SetFromX(float x);
     float value_;
+    float dragStart_ = 0;
     bool dragging_ = false;
 };
 

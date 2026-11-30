@@ -152,7 +152,12 @@ bool Gpu::RecreateDevice() {
              d3d_ ? static_cast<unsigned long>(d3d_->GetDeviceRemovedReason()) : 0ul);
     Log(line);
     ReleaseDeviceObjects();
-    return CreateDeviceObjects();
+    if (CreateDeviceObjects()) return true;
+    ReleaseDeviceObjects();
+    d3d_ = CreateDevice(D3D_DRIVER_TYPE_WARP);
+    if (d3d_ && CreateDeviceObjects()) return true;
+    ReleaseDeviceObjects();
+    return false;
 }
 
 // ---------------------------------------------------------------------------

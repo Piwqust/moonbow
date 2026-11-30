@@ -856,11 +856,14 @@ void TickSlider::Commit() {
     }
     if (!pending_) return;
     pending_ = false;
+    if (dragging_) dragCommitted_ = true;
     Cfg().SetDouble(item.key, value_);
 }
 
 bool TickSlider::OnMouseDown(const MouseEvent& e) {
     dragging_ = true;
+    dragStart_ = value_;
+    dragCommitted_ = false;
     SetFromX(e.x);
     return true;
 }
@@ -870,9 +873,25 @@ bool TickSlider::OnMouseMove(const MouseEvent& e) {
     return dragging_;
 }
 
-bool TickSlider::OnMouseUp(const MouseEvent&) {
-    dragging_ = false;
-    Commit();
+bool TickSlider::OnMouseUp(const MouseEvent& e) {
+    if (dragging_) {
+        dragging_ = false;
+        if (e.cancelled) {
+            if (timer_) {
+                if (Host* h = GetHost()) h->CancelTimer(timer_);
+                timer_ = 0;
+            }
+            pending_ = false;
+            value_ = dragStart_;
+            if (onValue) onValue(value_);
+            if (dragCommitted_) {
+                dragCommitted_ = false;
+                Cfg().SetDouble(item.key, dragStart_);
+            }
+        } else {
+            Commit();
+        }
+    }
     Invalidate();
     return true;
 }

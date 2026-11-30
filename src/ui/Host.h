@@ -285,6 +285,7 @@ private:
     Mods CurrentMods() const;
     void ClosePopupAt(size_t index);
     void Forget(Widget* w);
+    void ScheduleGpuRecovery();
 
     HWND hwnd_ = nullptr;
     HostOptions options_;
@@ -314,6 +315,8 @@ private:
     std::vector<TextRecord>* textSink_ = nullptr;  // set while DumpTree draws its frame
     bool renderPending_ = false;
     bool gpuPainted_ = false;  // a GPU frame is on screen: WM_PAINT skips the GDI skeleton
+    UINT_PTR gpuRetryTimer_ = 0;
+    UINT gpuRetryMs_ = 300;
     bool revealed_ = false;
     bool contentShown_ = false;
     bool contentDue_ = false;      // ContentCapMs has passed: the next frame shows it, ready or not

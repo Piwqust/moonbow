@@ -133,7 +133,9 @@ private:
     void Change(double v, bool commitNow);
     void Commit();
     double value_ = 0;
+    double dragStart_ = 0;
     bool dragging_ = false;
+    bool dragCommitted_ = false;
     bool pending_ = false;
     UINT_PTR timer_ = 0;
 };

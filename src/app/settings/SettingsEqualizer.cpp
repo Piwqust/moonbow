@@ -82,10 +82,13 @@ public:
         }
         if (!pending_) return;
         pending_ = false;
+        if (dragging_) dragCommitted_ = true;
         Cfg().SetDouble(item.key, value_);
     }
     bool OnMouseDown(const MouseEvent& e) override {
         dragging_ = true;
+        dragStart_ = value_;
+        dragCommitted_ = false;
         SetFromY(e.y);
         return true;
     }
@@ -93,9 +96,25 @@ public:
         if (dragging_) SetFromY(e.y);
         return dragging_;
     }
-    bool OnMouseUp(const MouseEvent&) override {
-        dragging_ = false;
-        Commit();
+    bool OnMouseUp(const MouseEvent& e) override {
+        if (dragging_) {
+            dragging_ = false;
+            if (e.cancelled) {
+                if (timer_) {
+                    if (Host* h = GetHost()) h->CancelTimer(timer_);
+                    timer_ = 0;
+                }
+                pending_ = false;
+                value_ = dragStart_;
+                if (onValue) onValue(value_);
+                if (dragCommitted_) {
+                    dragCommitted_ = false;
+                    Cfg().SetDouble(item.key, dragStart_);
+                }
+            } else {
+                Commit();
+            }
+        }
         Invalidate();
         return true;
     }
@@ -148,7 +167,9 @@ public:
 
 private:
     double value_ = 0;
+    double dragStart_ = 0;
     bool dragging_ = false;
+    bool dragCommitted_ = false;
     bool pending_ = false;
     UINT_PTR timer_ = 0;
 };

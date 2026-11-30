@@ -276,7 +276,13 @@ public:
             Invalidate();
         }
     }
-    void Release(Point at) {
+    void Release(Point at, bool cancelled = false) {
+        if (cancelled) {
+            drag_ = {};
+            insertAt_ = -1;
+            Invalidate();
+            return;
+        }
         if (!drag_.active) {
             drag_ = {};
             return;
@@ -550,7 +556,7 @@ bool PaletteCell::OnMouseMove(const MouseEvent& e) {
     return true;
 }
 bool PaletteCell::OnMouseUp(const MouseEvent& e) {
-    editor_->Release({e.x, e.y});
+    editor_->Release({e.x, e.y}, e.cancelled);
     return true;
 }
 bool PaletteCell::OnKeyDown(const KeyEvent& e) {
@@ -587,7 +593,7 @@ bool BarSlot::OnMouseMove(const MouseEvent& e) {
     return true;
 }
 bool BarSlot::OnMouseUp(const MouseEvent& e) {
-    editor_->Release({e.x, e.y});
+    editor_->Release({e.x, e.y}, e.cancelled);
     return true;
 }
 bool BarSlot::OnKeyDown(const KeyEvent& e) {
