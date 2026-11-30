@@ -540,6 +540,9 @@ std::optional<std::string> BuildAf(const Config& c) {
                     ":release=" + Num(c.GetDouble("audio.compRelease")) + ":makeup=" + Num(makeup) +
                     ":knee=" + Num(knee) + ":detection=" + (c.GetDouble("audio.compRmsPeak") >= 0.5 ? "peak" : "rms"));
     }
+    if (c.GetBool("audio.dialogueBoost")) {
+        f.push_back("highpass=f=85,equalizer=f=1200:t=q:w=1.0:g=2.5,equalizer=f=2800:t=q:w=1.2:g=4.5");
+    }
     // After the equalizer, so normalization evens out the level the EQ changed but keeps its tone.
     if (c.GetBool("audio.normalize")) {
         if (c.GetString("audio.normalizeMode") == "dynamic")
@@ -2188,6 +2191,11 @@ void BuildMedia(Builder& b) {
         .MpvBuild("af", BuildAf)
         .Basic("close_value-low", L"Tames explosions and lifts quiet voices. Handy at night.",
                L"Приглушает взрывы и делает тихие голоса громче. Удобно ночью.");
+    b.Toggle("audio.dialogueBoost", L"Dialogue boost", L"Усиление речи", false)
+        .Desc(L"Lift vocal frequencies so speech stands out over music and effects.",
+              L"Поднимает частоты голоса, чтобы речь лучше читалась поверх музыки и эффектов.")
+        .MpvBuild("af", BuildAf)
+        .Basic("audio", L"Lifts voices over music and effects.", L"Выделяет речь поверх музыки и эффектов.");
     b.Pick("audio.replayGain", L"Replay gain", L"Replay Gain",
            {{"off", L"Off", L"Выкл.", "no"}, {"track", L"Track", L"По треку", "track"}, {"album", L"Album", L"По альбому", "album"}},
            "off")

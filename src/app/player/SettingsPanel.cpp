@@ -387,6 +387,11 @@ std::unique_ptr<Widget> AudioPanel(int id) {
             AddSectionLine(page);
             Gap(page, 4);
             NavRow(page, "volume_value-high", L"Loudness", [] { return LabelOf(LoudnessOpts(), LoudnessMode()); }, kAudioLoudness);
+            {
+                Widget* s = AddSection(page);
+                AddToggle(page, s, Tr(L"Dialogue boost"), [] { return Cfg().GetBool("audio.dialogueBoost"); },
+                          [](bool on) { Cfg().SetBool("audio.dialogueBoost", on); });
+            }
             NavRow(page, "equalizer", L"Equalizer", [] {
                 const std::string v = EqValue();
                 return v == "none" ? std::wstring(Tr(L"Off")) : LabelOf(SchemaOpts("audio.eqPreset"), v);

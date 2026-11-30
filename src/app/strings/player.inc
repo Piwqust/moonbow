@@ -663,3 +663,4 @@
 {L"CIE chromaticity", L"Цветность CIE"},
 {L"Luma in colour", L"Яркость в цвете"},
 {L"every pixel", L"каждый пиксель"},
+{L"Dialogue boost", L"Усиление речи"},

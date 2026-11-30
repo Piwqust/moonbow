@@ -992,6 +992,11 @@ void TestConfigMpv() {
     std::string af = FindOption(MpvOptions(c), "af");
     CHECK(af.find("acompressor=") != std::string::npos && af.find("loudnorm") != std::string::npos);
     CHECK(af.find("acompressor") < af.find("loudnorm"));
+    c.SetBool("audio.dialogueBoost", true);
+    af = FindOption(MpvOptions(c), "af");
+    CHECK(af.find("highpass=f=85") != std::string::npos && af.find("equalizer=f=2800") != std::string::npos);
+    CHECK(af.find("acompressor") < af.find("highpass=f=85") && af.find("highpass=f=85") < af.find("loudnorm"));
+    c.SetBool("audio.dialogueBoost", false);
     c.SetBool("audio.normalize", false);
     c.SetBool("audio.nightMode", false);
     live = MpvOptionFor(c, "audio.nightMode");
