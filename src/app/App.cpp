@@ -293,6 +293,8 @@ void App::OnConfigChanged(const std::string& key) {
     if (key == "playback.shuffle") queue_.SetShuffle(config_.GetBool("playback.shuffle"));
     if (key == "playback.stopAfterEach") SyncNextInPlayer();
     if (key == "interface.alwaysOnTop") ApplyWindowOptions();
+    if (key == "controls.globalHotkeys" && main_) main_->SyncGlobalHotkeys();
+    if (key == "extensions.ipcServer") SyncIpcServer();
     if (key == "privacy.rememberPosition") player_.rememberPosition = config_.GetBool("privacy.rememberPosition");
     if (key == "privacy.excludePatterns") history_.SetExcludePatterns(config_.GetWString("privacy.excludePatterns"));
     if (key.rfind("interface.", 0) == 0) {
@@ -612,6 +614,8 @@ int App::Run(HINSTANCE instance, std::vector<std::wstring> args) {
         });
     }
     ApplyWindowOptions();
+    main_->SyncGlobalHotkeys();
+    SyncIpcServer();
     InitDetachedWindows();
     system_.Attach(main_->Hwnd());
     Trace("window shown");
@@ -1548,7 +1552,101 @@ void App::BeginQuit() {
     // The separate windows close with the app and open again next time.
     CloseDetachedWindows();
     quitting_ = true;
+    ipc_.Stop();
     player_.Detach();
+}
+
+void App::SyncIpcServer() {
+    const bool want = config_.GetBool("extensions.ipcServer") && !ui::Host::Automation() && !quitting_ && main_;
+    if (!want) {
+        ipc_.Stop();
+        return;
+    }
+    if (ipc_.Running()) return;
+    ipc_.Start([this](const net::IpcRequest& req) -> std::string {
+        if (quitting_ || !main_) return net::FormatIpcReply(false, {}, "closing");
+        struct SyncCall {
+            HANDLE done = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+            std::string reply;
+            ~SyncCall() {
+                if (done) CloseHandle(done);
+            }
+        };
+        auto call = std::make_shared<SyncCall>();
+        if (!call->done) return net::FormatIpcReply(false, {}, "internal");
+        main_->Post([this, req, call] {
+            call->reply = quitting_ ? net::FormatIpcReply(false, {}, "closing") : HandleIpcRequest(req);
+            SetEvent(call->done);
+        });
+        for (int i = 0; i < 30; ++i) {
+            if (quitting_) return net::FormatIpcReply(false, {}, "closing");
+            if (WaitForSingleObject(call->done, 50) == WAIT_OBJECT_0) return call->reply;
+        }
+        return net::FormatIpcReply(false, {}, "timeout");
+    });
+}
+
+std::string App::HandleIpcRequest(const net::IpcRequest& req) {
+    if (quitting_) return net::FormatIpcReply(false, {}, "closing");
+    if (req.cmd == "status") {
+        const PlayerState& s = player_.State();
+        json::Value d = json::Value::MakeObject();
+        d.Set("loaded", s.fileLoaded);
+        d.Set("paused", s.paused);
+        d.Set("position", s.position);
+        d.Set("duration", s.duration);
+        d.Set("volume", s.volume);
+        d.Set("muted", s.mute);
+        d.Set("title", json::ToUtf8(s.title.empty() ? FileNameOf(s.path) : s.title));
+        d.Set("path", json::ToUtf8(s.path));
+        return net::FormatIpcReply(true, d);
+    }
+    if (req.cmd == "toggle") {
+        player_.TogglePause();
+        return net::FormatIpcReply(true);
+    }
+    if (req.cmd == "play") {
+        player_.SetPause(false);
+        return net::FormatIpcReply(true);
+    }
+    if (req.cmd == "pause") {
+        player_.SetPause(true);
+        return net::FormatIpcReply(true);
+    }
+    if (req.cmd == "stop") {
+        StopPlayback();
+        return net::FormatIpcReply(true);
+    }
+    if (req.cmd == "next") {
+        return net::FormatIpcReply(Next());
+    }
+    if (req.cmd == "prev") {
+        Previous();
+        return net::FormatIpcReply(true);
+    }
+    if (req.cmd == "mute") {
+        if (req.hasFlag)
+            player_.SetMute(req.flag);
+        else
+            player_.ToggleMute();
+        return net::FormatIpcReply(true);
+    }
+    if (req.cmd == "volume" && req.hasNum) {
+        player_.SetVolume(std::clamp(req.num, 0.0, 200.0));
+        return net::FormatIpcReply(true);
+    }
+    if (req.cmd == "seek" && req.hasNum) {
+        if (req.relative)
+            player_.SeekRelative(req.num);
+        else
+            player_.SeekAbsolute(std::max(0.0, req.num), true);
+        return net::FormatIpcReply(true);
+    }
+    if (req.cmd == "open" && !req.path.empty()) {
+        Open({req.path});
+        return net::FormatIpcReply(true);
+    }
+    return net::FormatIpcReply(false, {}, "unknown command");
 }
 
 void App::EndSession() {

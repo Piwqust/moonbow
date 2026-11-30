@@ -60,6 +60,7 @@ public:
     NavSidebar* sidebar() const { return sidebar_; }
 
     void UpdateScreen();  // library/player switch after App::ShowPlayer
+    void SyncGlobalHotkeys();
 
 protected:
     bool HandleMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT* result) override;

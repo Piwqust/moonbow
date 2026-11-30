@@ -31,6 +31,7 @@
 #include "../src/audio/TrackWave.h"
 #include "../src/net/Cache.h"
 #include "../src/net/Http.h"
+#include "../src/net/IpcProtocol.h"
 #include "../src/net/OnlineData.h"
 #include "../src/net/Secret.h"
 #include "../src/setup/Installer.h"
@@ -5771,6 +5772,31 @@ void TestContactSheetPlan() {
     for (size_t i = 1; i < plan.timestamps.size(); ++i) CHECK(plan.timestamps[i] > plan.timestamps[i - 1]);
 }
 
+void TestIpcProtocol() {
+    CHECK(!net::ParseIpcLine("").has_value());
+    CHECK(!net::ParseIpcLine("   \r\n").has_value());
+    CHECK(!net::ParseIpcLine("{bad json").has_value());
+    CHECK(!net::ParseIpcLine("{\"value\":10}").has_value());
+
+    const auto status = net::ParseIpcLine("  {\"cmd\":\"status\"}\r\n");
+    CHECK(status && status->cmd == "status" && !status->hasNum && !status->hasFlag);
+
+    const auto seek = net::ParseIpcLine("{\"cmd\":\"seek\",\"seconds\":-15.5,\"relative\":true}");
+    CHECK(seek && seek->cmd == "seek" && seek->hasNum && std::fabs(seek->num + 15.5) < 1e-6 && seek->relative);
+
+    const auto vol = net::ParseIpcLine("{\"cmd\":\"volume\",\"value\":75}");
+    CHECK(vol && vol->cmd == "volume" && vol->hasNum && std::fabs(vol->num - 75.0) < 1e-6);
+
+    const auto open = net::ParseIpcLine("{\"cmd\":\"open\",\"path\":\"C:\\\\Videos\\\\тест.mkv\"}");
+    CHECK(open && open->cmd == "open" && open->path == L"C:\\Videos\\тест.mkv");
+
+    json::Value data = json::Value::MakeObject();
+    data.Set("paused", false);
+    const std::string reply = net::FormatIpcReply(true, data);
+    CHECK(reply == "{\"ok\":true,\"data\":{\"paused\":false}}\n");
+    CHECK(net::FormatIpcReply(false, {}, "bad") == "{\"ok\":false,\"error\":\"bad\"}\n");
+}
+
 struct TestCase {
     const char* name;
     void (*fn)();
@@ -5871,6 +5897,7 @@ const TestCase kTests[] = {
     {"torrent_proxy", TestTorrentProxy},
     {"timecode", TestTimecode},
     {"contact_sheet", TestContactSheetPlan},
+    {"ipc_protocol", TestIpcProtocol},
     {"config_wrong_shape", TestConfigWrongShape},
 };
 

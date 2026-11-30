@@ -1302,6 +1302,10 @@ void BuildApp(Builder& b) {
         .Hidden()
         .Desc(L"Overrides of the default shortcuts, edited in the Keyboard Shortcuts dialog.",
               L"Изменённые сочетания клавиш; редактируются в окне «Сочетания клавиш».");
+    b.Toggle("controls.globalHotkeys", L"Global media hotkeys (Ctrl+Alt+Space/Arrows)",
+             L"Глобальные клавиши управления (Ctrl+Alt+Пробел/Стрелки)", false)
+        .Desc(L"Control play/pause, previous/next track, and volume with Ctrl+Alt shortcuts even while Moonbow is in the background.",
+              L"Управляйте паузой, переключением треков и громкостью сочетаниями Ctrl+Alt, даже когда Moonbow в фоне.");
 
     // Every mouse gesture on the video, in one place where it can be switched off.
     b.Sec("mouse", L"Mouse over the video", L"Мышь над видео");
@@ -3050,6 +3054,10 @@ void BuildSystem(Builder& b) {
         .When("extensions.loadOnStartup", "true")
         .MpvBuild("script-opts", BuildScriptOpts);  // shares the list with network.ytdl
     b.Button("extensions.openFolder", L"Scripts folder", L"Папка скриптов", "open-scripts-folder", L"Open", L"Открыть");
+    b.Toggle("extensions.ipcServer", L"Named pipe JSON IPC server",
+             L"JSON IPC-сервер (именованный канал)", false)
+        .Desc(L"Accepts line-delimited JSON commands on \\\\.\\pipe\\moonbow-ipc for scripts and external remotes.",
+              L"Принимает построчные JSON-команды по каналу \\\\.\\pipe\\moonbow-ipc для скриптов и внешних пультов.");
 }
 
 struct Schema {

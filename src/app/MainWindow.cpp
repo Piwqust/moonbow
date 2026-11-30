@@ -234,10 +234,23 @@ bool MainWindow::Create() {
         return false;
     };
     onDestroyed = [this] {
+        for (int id = 101; id <= 105; ++id) UnregisterHotKey(Hwnd(), id);
         RemovePropW(Hwnd(), kInstanceGroupProp);
         TheApp().OnMainDestroyed();
     };
     return true;
+}
+
+void MainWindow::SyncGlobalHotkeys() {
+    if (!Hwnd()) return;
+    for (int id = 101; id <= 105; ++id) UnregisterHotKey(Hwnd(), id);
+    if (Host::Automation() || !TheApp().config().GetBool("controls.globalHotkeys")) return;
+    const UINT mods = MOD_CONTROL | MOD_ALT | MOD_NOREPEAT;
+    RegisterHotKey(Hwnd(), 101, mods, VK_SPACE);
+    RegisterHotKey(Hwnd(), 102, mods, VK_RIGHT);
+    RegisterHotKey(Hwnd(), 103, mods, VK_LEFT);
+    RegisterHotKey(Hwnd(), 104, mods, VK_UP);
+    RegisterHotKey(Hwnd(), 105, mods, VK_DOWN);
 }
 
 void MainWindow::BuildUi() {
@@ -578,6 +591,16 @@ bool MainWindow::HandleMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT* result) 
             return true;
         case WM_ENDSESSION:
             if (wp) TheApp().EndSession();
+            *result = 0;
+            return true;
+        case WM_HOTKEY:
+            switch (wp) {
+                case 101: Run(Action::PlayPause); break;
+                case 102: Run(Action::Next); break;
+                case 103: Run(Action::Previous); break;
+                case 104: Run(Action::VolumeUp); break;
+                case 105: Run(Action::VolumeDown); break;
+            }
             *result = 0;
             return true;
         case WM_COPYDATA: {

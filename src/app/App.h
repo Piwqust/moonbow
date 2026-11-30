@@ -1,6 +1,7 @@
 #pragma once
 #include "Player.h"
 #include "app/ImageCache.h"
+#include "app/IpcServer.h"
 #include "app/PlayQueue.h"
 #include "app/Signal.h"
 #include "app/SystemIntegration.h"
@@ -14,6 +15,7 @@
 
 #include <windows.h>
 
+#include <atomic>
 #include <functional>
 #include <map>
 #include <memory>
@@ -224,6 +226,8 @@ private:
     void FitIfPending();  // once per file, when the video size is known and the player shows
     void HoldPlayer();
     void ApplyWindowOptions();
+    void SyncIpcServer();
+    std::string HandleIpcRequest(const net::IpcRequest& req);
     void LoadUiState();
     void SaveUiState();
 
@@ -238,6 +242,7 @@ private:
     library::Thumbnails thumbnails_;
     ImageCache images_{thumbnails_};
     SystemIntegration system_;
+    IpcServer ipc_;
     std::map<std::string, std::string> ui_;
     bool uiDirty_ = false;
     double lastHistorySave_ = 0;
@@ -277,7 +282,7 @@ private:
     bool fitPending_ = false;
     bool fittedOnce_ = false;
     bool powerSaving_ = false;
-    bool quitting_ = false;
+    std::atomic<bool> quitting_{false};
     int queuedIndex_ = -1;      // queue index of the file handed to Player::QueueNext
     uint64_t infoSerial_ = 0;   // PlayerState::loadSerial whose title/duration the queue item has
     uint64_t torrentSerial_ = 0;  // PlayerState::loadSerial whose torrent subtitles and audio were added
