@@ -129,6 +129,12 @@
 //!MAXIMUM 1.0
 0.0
 
+//!PARAM moonbow_g_out
+//!TYPE DYNAMIC float
+//!MINIMUM 0.0
+//!MAXIMUM 1.0
+1.0
+
 //!PARAM moonbow_cy_on
 //!TYPE DYNAMIC int
 //!MINIMUM 0
@@ -580,7 +586,7 @@ vec4 hook() {
     // Compare: the picture as it was left of the split, a thin line on it.
     if (moonbow_split > 0.0) {
         float x = HOOKED_pos.x * target_size.x, at = moonbow_split * target_size.x;
-        if (abs(x - at) < 1.0) return vec4(vec3(0.85), color.a);
+        if (abs(x - at) < 1.0) return vec4(vec3(0.85 * moonbow_g_out), color.a);
         if (x < at) return color;
     }
     vec3 c = color.rgb;
@@ -588,7 +594,7 @@ vec4 hook() {
     c += vec3(moonbow_lift_r, moonbow_lift_g, moonbow_lift_b) * (1.0 - c);
     c *= 1.0 + vec3(moonbow_gain_r, moonbow_gain_g, moonbow_gain_b);
     vec3 e = exp2(-2.0 * vec3(moonbow_gamma_r, moonbow_gamma_g, moonbow_gamma_b));
-    c = mix(c, pow(max(c, vec3(1e-6)), e), step(vec3(0.0), c));
+    c = mix(c, pow(max(c, vec3(1e-6)), e), step(vec3(1e-6), c));
     c = (c - moonbow_pivot) * moonbow_contrast + moonbow_pivot;
     c.r *= 1.0 + 0.25 * moonbow_temp;
     c.b *= 1.0 - 0.25 * moonbow_temp;

@@ -88,7 +88,7 @@ Curve ParseCurve(const std::string& text);
 
 // The shader's options ("name=value,..."): every parameter of moonbow-grade.glsl. `split` 0..1 shows
 // the picture as it was left of that share of the width (0: graded everywhere).
-std::string ShaderOpts(const Grade& g, double split);
+std::string ShaderOpts(const Grade& g, double split, double outScale = 1.0);
 
 // The grade as an Adobe/Resolve .cube 3D LUT of `size`^3 entries (33 is the usual size).
 std::string CubeText(const Grade& g, int size, const std::string& title);

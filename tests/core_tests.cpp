@@ -5391,7 +5391,7 @@ void TestGradeShader() {
     grade::Grade g;
     g.lift.y = 0.1f;
     for (auto& c : g.curves) c = {{0, 0}, {0.5f, 0.7f}, {1, 1}};
-    const std::string opts = grade::ShaderOpts(g, 0.5);
+    const std::string opts = grade::ShaderOpts(g, 0.5, 0.58);
     size_t start = 0, names = 0;
     while (start < opts.size()) {
         size_t comma = opts.find(',', start);
@@ -5403,11 +5403,19 @@ void TestGradeShader() {
         ++names;
         start = comma + 1;
     }
-    CHECK(names == 12 + 9 + 4 + 4 * grade::kCurveSamples);
+    CHECK(names == 12 + 10 + 4 + 4 * grade::kCurveSamples);
     CHECK(opts.find("moonbow_split=0.5") != std::string::npos && opts.find("moonbow_lift_r=0.1") != std::string::npos);
+    CHECK(opts.find("moonbow_g_out=0.58") != std::string::npos);
     // Curves left alone send only their switch.
     const std::string plain = grade::ShaderOpts(grade::Grade{}, 0);
     CHECK(plain.find("moonbow_cy_on=0") != std::string::npos && plain.find("moonbow_cy0=") == std::string::npos);
+    // Positive gamma keeps pure black at zero on CPU (matching moonbow-grade.glsl).
+    for (float gval : {1.0f, 2.0f}) {
+        grade::Grade gg;
+        gg.gamma.y = gval;
+        const auto black = Graded(gg, 0.0f, 0.0f, 0.0f);
+        CHECK(black[0] == 0.0f && black[1] == 0.0f && black[2] == 0.0f);
+    }
 }
 
 void TestGradeCube() {
@@ -5452,6 +5460,14 @@ void TestGradeSettings() {
     const std::string list = FindOption(MpvOptionFor(c, "colorist.gradeLift"), "glsl-shaders");
     CHECK(list.find("moonbow-grade.glsl") < list.find("moonbow-view-zebra.glsl"));
     settings::SetColoristView("");
+    // SetColoristVideo updates luma weights and outScale even with no overlay view active.
+    settings::SetColoristVideo(0.58, "bt2020");
+    CHECK(settings::ColoristView().empty());
+    CHECK(Near(settings::ColoristLuma(c).kr, 0.2627, 1e-4));
+    CHECK(FindOption(MpvOptionFor(c, "colorist.gradeLift"), "glsl-shader-opts").find("moonbow_g_out=0.58") != std::string::npos);
+    settings::SetColoristVideo(1.0, "bt601");
+    CHECK(Near(settings::ColoristLuma(c).kr, 0.299, 1e-4));
+    settings::SetColoristVideo(1.0, "");
     // Bypass, the legacy renderer and a neutral grade: no grade shader.
     c.SetBool("colorist.gradeOn", false);
     CHECK(FindOption(MpvOptionFor(c, "colorist.gradeOn"), "glsl-shaders").empty());

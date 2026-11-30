@@ -319,9 +319,10 @@ void VideoFeed::Run() {
         const bool deep = deepSmall_ || !playing_;
         // Paused: every pixel. Playing: about a million evenly spread (every 2nd of 1080p, every 3rd
         // of 4K), which keeps the analysis to a fraction of a core at 10 to 30 readings a second.
-        req.maxSamples = playing_ ? 1 << 20 : 1 << 22;        lock.unlock();
-
+        req.maxSamples = playing_ ? 1 << 20 : 1 << 22;
         const bool playingNow = playing_;
+        lock.unlock();
+
         if (playingNow) {
             const int64_t dropped = player.DroppedFrames();
             if (drops >= 0 && dropped > drops) {

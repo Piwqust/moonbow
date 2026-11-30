@@ -445,7 +445,7 @@ std::optional<std::string> BuildShaderOpts(const Config& c) {
         opts += (opts.empty() ? "" : ",") + std::string(name) + "=" + Num(v);
     };
     if (GpuSharpen(c)) add(kCasParam, std::min(1.0, c.GetDouble("video.sharpen") / 10.0));
-    if (GradeActive(c)) opts += (opts.empty() ? "" : ",") + grade::ShaderOpts(GradeOf(c), g_gradeSplit);
+    if (GradeActive(c)) opts += (opts.empty() ? "" : ",") + grade::ShaderOpts(GradeOf(c), g_gradeSplit, g_coloristOut);
     if (!g_coloristView.empty() && ColoristShaders(c)) {
         add("moonbow_zebra_hi", c.GetDouble("colorist.zebraHigh") / 100.0);
         add("moonbow_zebra_lo", c.GetDouble("colorist.zebraLow") / 100.0);
@@ -3218,12 +3218,16 @@ std::string LanguageTags(const Config& c, const char* key) {
     return LanguageList(c, key).value_or(std::string());
 }
 
-void SetColoristView(const std::string& view, double outScale, const std::string& autoMatrix) {
+void SetColoristVideo(double outScale, const std::string& autoMatrix) {
     g_coloristAuto = autoMatrix;
+    g_coloristOut = std::clamp(outScale, 0.1, 1.0);
+}
+
+void SetColoristView(const std::string& view, double outScale, const std::string& autoMatrix) {
+    SetColoristVideo(outScale, autoMatrix);
     g_coloristView.clear();
     for (const char* v : kColoristViews)
         if (view == v) g_coloristView = view;
-    g_coloristOut = std::clamp(outScale, 0.1, 1.0);
 }
 
 const std::string& ColoristView() {

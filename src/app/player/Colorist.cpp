@@ -194,7 +194,17 @@ void Colorist::Start() {
         if (same) return;
         const bool viewDepends = v.Hdr() != video_.Hdr() || v.matrix != video_.matrix;
         video_ = std::move(v);
-        if (viewDepends && view_ != ColoristView::None) ApplyView();
+        if (viewDepends) {
+            if (view_ != ColoristView::None) {
+                ApplyView();
+            } else {
+                SyncVideoColor();
+                if (Cfg().GetBool("colorist.gradeOn") && !settings::GradeOf(Cfg()).Neutral()) {
+                    for (const auto& [name, value] : MpvOptionFor(Cfg(), "video.sharpen"))
+                        if (name == "glsl-shader-opts") player.ApplySetting(name, value);
+                }
+            }
+        }
         changed.Emit();
     }));
     // Where the picture sits in the video window: the guides and the picker follow it.
@@ -296,9 +306,15 @@ void Colorist::SetView(ColoristView v) {
     if (MainWindow* w = TheApp().main()) w->RequestRender();
 }
 
+void Colorist::SyncVideoColor() {
+    // PQ and HLG: the views' own colours at about reference white, not at the display's peak.
+    const double out = video_.transfer == "pq" ? 0.58 : video_.transfer == "hlg" ? 0.75 : 1.0;
+    const scopes::Matrix m = ScopeMatrix();
+    settings::SetColoristVideo(out, m == scopes::Matrix::Bt601 ? "bt601" : m == scopes::Matrix::Bt2020 ? "bt2020" : "bt709");
+}
+
 void Colorist::ApplyView() {
     const char* id = ViewId(view_);
-    // PQ and HLG: the views' own colours at about reference white, not at the display's peak.
     const double out = video_.transfer == "pq" ? 0.58 : video_.transfer == "hlg" ? 0.75 : 1.0;
     const scopes::Matrix m = ScopeMatrix();
     settings::SetColoristView(id, out, m == scopes::Matrix::Bt601 ? "bt601" : m == scopes::Matrix::Bt2020 ? "bt2020" : "bt709");

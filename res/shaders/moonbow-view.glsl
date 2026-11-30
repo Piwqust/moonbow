@@ -5,49 +5,49 @@
 // thresholds come from --glsl-shader-opts (Settings > Colorist).
 
 //!PARAM moonbow_zebra_hi
-//!TYPE float
+//!TYPE DYNAMIC float
 //!MINIMUM 0.0
 //!MAXIMUM 1.1
 0.95
 
 //!PARAM moonbow_zebra_lo
-//!TYPE float
+//!TYPE DYNAMIC float
 //!MINIMUM 0.0
 //!MAXIMUM 1.1
 0.0
 
 //!PARAM moonbow_clip_hi
-//!TYPE float
+//!TYPE DYNAMIC float
 //!MINIMUM 0.0
 //!MAXIMUM 1.1
 0.99
 
 //!PARAM moonbow_clip_lo
-//!TYPE float
+//!TYPE DYNAMIC float
 //!MINIMUM 0.0
 //!MAXIMUM 1.1
 0.01
 
 //!PARAM moonbow_fc_scheme
-//!TYPE int
+//!TYPE DYNAMIC int
 //!MINIMUM 0
 //!MAXIMUM 1
 0
 
 //!PARAM moonbow_kr
-//!TYPE float
+//!TYPE DYNAMIC float
 //!MINIMUM 0.0
 //!MAXIMUM 1.0
 0.2126
 
 //!PARAM moonbow_kb
-//!TYPE float
+//!TYPE DYNAMIC float
 //!MINIMUM 0.0
 //!MAXIMUM 1.0
 0.0722
 
 //!PARAM moonbow_out
-//!TYPE float
+//!TYPE DYNAMIC float
 //!MINIMUM 0.0
 //!MAXIMUM 1.0
 1.0
@@ -117,7 +117,7 @@ vec4 hook() {
     if (over.r + over.g + over.b > 0.0) o = over * moonbow_out;
     else if (under.r + under.g + under.b > 2.5) o = vec3(0.10, 0.40, 1.00) * moonbow_out;
     else if (under.r + under.g + under.b > 0.5) o = vec3(0.02, 0.14, 0.45) * moonbow_out;
-    else o = vec3(0.12 + y * 0.45);
+    else o = vec3(0.12 + y * 0.45) * moonbow_out;
 #elif MOONBOW_VIEW == 4
     o = vec3(y);
 #elif MOONBOW_VIEW == 5

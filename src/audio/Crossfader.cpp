@@ -210,10 +210,19 @@ bool Crossfader::PrepareHelper() {
     opt("audio-buffer", num);
     snprintf(num, sizeof num, "%.6f", HelperStart(plan_.fade, plan_.duration));
     opt("start", num);
-    snprintf(num, sizeof num, "%.6f", volume_);
+    double vol = 100, speed = 1;
+    bool mute = false;
+    {
+        std::lock_guard lock(mu_);
+        vol = volume_;
+        mute = mute_;
+        speed = speed_;
+        speedApplied_ = speed;
+    }
+    snprintf(num, sizeof num, "%.6f", vol);
     opt("volume", num);
-    opt("mute", mute_ ? "yes" : "no");
-    snprintf(num, sizeof num, "%.6f", speedApplied_);
+    opt("mute", mute ? "yes" : "no");
+    snprintf(num, sizeof num, "%.6f", speed);
     opt("speed", num);
     // The tail must sound like it did a moment ago in the main instance: same filters, device and
     // loudness settings.

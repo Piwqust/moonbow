@@ -204,6 +204,7 @@ std::string HwdecExtraFrames(const Config& config, bool deinterlacing);
 // "bt601", "bt2020") for colorist.matrix "auto".
 inline constexpr const char* kColoristViews[] = {"falsecolor", "zebra", "clip", "luma", "red", "green", "blue"};
 inline constexpr int kColoristViewCount = 7;
+void SetColoristVideo(double outScale, const std::string& autoMatrix);
 void SetColoristView(const std::string& view, double outScale = 1.0, const std::string& autoMatrix = {});
 const std::string& ColoristView();
 // The luma weights of colorist.matrix.

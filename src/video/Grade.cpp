@@ -299,7 +299,7 @@ Curve ParseCurve(const std::string& text) {
     return c;
 }
 
-std::string ShaderOpts(const Grade& g, double split) {
+std::string ShaderOpts(const Grade& g, double split, double outScale) {
     std::string o;
     auto add = [&o](const std::string& name, double v) { o += (o.empty() ? "" : ",") + name + "=" + Num(v); };
     const struct {
@@ -321,6 +321,7 @@ std::string ShaderOpts(const Grade& g, double split) {
     add("moonbow_g_kr", g.kr);
     add("moonbow_g_kb", g.kb);
     add("moonbow_split", split);
+    add("moonbow_g_out", outScale);
     const char* names[kCurveCount] = {"cy", "cr", "cg", "cb"};
     for (int c = 0; c < kCurveCount; ++c) {
         const bool on = !CurveIsIdentity(g.curves[c]);

@@ -102,8 +102,9 @@ public:
 
 private:
     Colorist();
-    void Start();  // observes mpv once the tools are on
-    void ApplyView();  // the view's and the grade's shaders and their options, to mpv
+    void Start();           // observes mpv once the tools are on
+    void SyncVideoColor();  // keeps g_coloristOut / g_coloristAuto in step with the playing video
+    void ApplyView();       // the view's and the grade's shaders and their options, to mpv
     void RefreshSample();
     void Balance();  // the white balance click
     void OnEnabled();
