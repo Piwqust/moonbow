@@ -29,6 +29,7 @@ inline constexpr UINT kLibraryMessage = WM_APP + 80;     // MediaLibrary scan re
 inline constexpr UINT kThumbnailsMessage = WM_APP + 81;  // Thumbnails completions
 inline constexpr UINT kTorrentMessage = WM_APP + 82;     // the torrent list changed (app/Torrents)
 inline constexpr UINT kWorkerMessage = WM_APP + 83;      // work of App::RunInBackground is done
+inline constexpr UINT kLibraryWatchMessage = WM_APP + 86; // watched library folders changed
 
 // --- navigation --------------------------------------------------------------------
 

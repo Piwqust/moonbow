@@ -22,6 +22,7 @@
 #include <windows.h>
 
 #include <atomic>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -187,6 +188,11 @@ public:
     // After each publish: PostMessageW(hwnd, msg, complete ? 1 : 0, generation).
     void SetNotifyWindow(HWND hwnd, UINT msg);
 
+    void SetWatchEnabled(bool enabled);
+    void SetWatchNotify(HWND hwnd, UINT msg);
+    void SetWatchCallbackForTests(std::function<void()> cb);
+    void SetWatchDebounceForTests(DWORD ms);
+
     // Starts a scan of the current roots on a background thread, cancelling a running one.
     // Returns the generation of the new scan (0 if the thread could not be started).
     uint64_t Rescan();
@@ -230,6 +236,11 @@ private:
                            const std::atomic<bool>& cancel, bool cachedOnly);
     static void Publish(State& state, std::shared_ptr<const Snapshot> snapshot);
 
+    void RestartWatcher();
+    void StopWatcher();
+    static void WatchThread(std::vector<std::wstring> roots, HWND hwnd, UINT msg,
+                            std::function<void()> cb, DWORD debounceMs, HANDLE stopEvent);
+
     std::vector<std::wstring> roots_;
     ScanOptions options_;
     std::unique_ptr<State> state_ = std::make_unique<State>();
@@ -238,6 +249,13 @@ private:
     int64_t newSince_ = 0;  // Unix ms
     int64_t seenSaved_ = 0;  // "seen" in library.json
     bool readOnly_ = false;  // library.json exists but could not be read: never overwrite it
+    bool watchEnabled_ = false;
+    HWND watchWnd_ = nullptr;
+    UINT watchMsg_ = 0;
+    std::function<void()> watchCb_;
+    DWORD watchDebounceMs_ = 2000;
+    HANDLE watchStopEvent_ = nullptr;
+    std::thread watchThread_;
 };
 
 }  // namespace library

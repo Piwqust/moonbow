@@ -555,6 +555,10 @@ bool MainWindow::HandleMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT* result) 
             TheApp().OnLibraryScanned();
             *result = 0;
             return true;
+        case kLibraryWatchMessage:
+            if (!TheApp().library().Scanning()) TheApp().library().Rescan();
+            *result = 0;
+            return true;
         case kThumbnailsMessage:
             TheApp().OnThumbnails();
             *result = 0;

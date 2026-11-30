@@ -2678,6 +2678,9 @@ void BuildMedia(Builder& b) {
     b.Toggle("library.scanOnStartup", L"Scan library folders on startup", L"Сканировать папки при запуске", true)
         .Basic("refresh", L"Find new files in your folders right away.",
                L"Сразу находить новые файлы в ваших папках.");
+    b.Toggle("library.watchFolders", L"Watch library folders", L"Отслеживать изменения в папках", true)
+        .Basic("refresh", L"Update the library when files appear or change.",
+               L"Обновлять медиатеку при появлении или изменении файлов.");
     b.Toggle("library.readTags", L"Read duration and tags", L"Читать длительность и теги", true)
         .Desc(L"Read duration, artist and album from files. Slower on large network folders.",
               L"Читать длительность, исполнителя и альбом из файлов. На больших сетевых папках медленнее.");

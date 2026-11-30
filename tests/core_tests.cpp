@@ -2146,6 +2146,20 @@ void TestLibraryScan() {
     CHECK(!lib.Scanning());
     CHECK(lib.Current() != nullptr);
 
+    // Folder watcher fires when a media file is added to a local root and tears down cleanly.
+    {
+        std::atomic<int> watchHits{0};
+        lib.SetWatchDebounceForTests(150);
+        lib.SetWatchCallbackForTests([&watchHits] { ++watchHits; });
+        lib.SetWatchEnabled(true);
+        WriteFile(root + L"\\watched_new.mp4", "mp4");
+        const ULONGLONG deadline = GetTickCount64() + 3000;
+        while (watchHits.load() == 0 && GetTickCount64() < deadline) Sleep(25);
+        CHECK(watchHits.load() >= 1);
+        lib.SetWatchEnabled(false);
+        lib.SetWatchCallbackForTests({});
+    }
+
     CHECK(lib.RemoveRoot(root));
     CHECK(!lib.RemoveRoot(root));
     auto empty = ScanAndWait(lib);

@@ -771,11 +771,58 @@ void SortFileEntries(std::vector<FileEntry>& files, std::string_view order) {
     });
 }
 
+namespace {
+
+bool IsLocalWatchableFolder(std::wstring_view path) {
+    if (path.starts_with(LR"(\\?\)") && !path.substr(4).starts_with(LR"(UNC\)")) path.remove_prefix(4);
+    if (path.starts_with(LR"(\\)")) return false;
+    if (path.size() >= 2 && path[1] == L':') {
+        const wchar_t root[] = {path[0], L':', L'\\', 0};
+        const UINT type = GetDriveTypeW(root);
+        return type != DRIVE_REMOTE && type != DRIVE_NO_ROOT_DIR;
+    }
+    return false;
+}
+
+bool HasRelevantWatchChange(const unsigned char* buf, DWORD bytes) {
+    if (bytes == 0) return true;  // buffer overflow: play safe and rescan
+    DWORD offset = 0;
+    for (;;) {
+        const auto* f = reinterpret_cast<const FILE_NOTIFY_INFORMATION*>(buf + offset);
+        const std::wstring_view name(f->FileName, f->FileNameLength / sizeof(wchar_t));
+        const size_t slash = name.find_last_of(L"\\/");
+        const std::wstring_view leaf = slash == std::wstring_view::npos ? name : name.substr(slash + 1);
+        const size_t dot = leaf.rfind(L'.');
+        if (dot == std::wstring_view::npos) return true;  // folder created, renamed or removed
+        if (IsMediaPath(leaf)) return true;
+        if (f->NextEntryOffset == 0 || offset + f->NextEntryOffset >= bytes) break;
+        offset += f->NextEntryOffset;
+    }
+    return false;
+}
+
+struct WatchSlot {
+    HANDLE dir = INVALID_HANDLE_VALUE;
+    OVERLAPPED ov{};
+    alignas(DWORD) unsigned char buf[16384]{};
+    std::wstring root;
+};
+
+bool ArmWatchSlot(WatchSlot& s) {
+    ResetEvent(s.ov.hEvent);
+    constexpr DWORD kMask = FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME |
+                            FILE_NOTIFY_CHANGE_SIZE | FILE_NOTIFY_CHANGE_LAST_WRITE;
+    return ReadDirectoryChangesW(s.dir, s.buf, sizeof(s.buf), TRUE, kMask, nullptr, &s.ov, nullptr) != FALSE;
+}
+
+}  // namespace
+
 // --- MediaLibrary -------------------------------------------------------------------------------
 
 MediaLibrary::MediaLibrary() = default;
 
 MediaLibrary::~MediaLibrary() {
+    StopWatcher();
     if (cancel_) *cancel_ = true;
     if (JoinWithin(thread_, kExitWaitMs)) return;
     // Stuck, most likely reading a dead share. A cache write already under way gets a little longer (it
@@ -812,6 +859,7 @@ bool MediaLibrary::Load() {
             if (r.IsString() && !r.AsString().empty()) roots.push_back(NormalizePath(r.AsWString()));
     roots_ = std::move(roots);
     if (const int64_t seen = doc->GetInt("seen"); seen > 0) newSince_ = seenSaved_ = seen;
+    RestartWatcher();
     return true;
 }
 
@@ -846,6 +894,7 @@ bool MediaLibrary::AddRoot(const std::wstring& folder) {
         roots_ = std::move(prev);
         return false;
     }
+    RestartWatcher();
     return true;
 }
 
@@ -858,6 +907,7 @@ bool MediaLibrary::RemoveRoot(const std::wstring& folder) {
         roots_ = std::move(prev);
         return false;
     }
+    RestartWatcher();
     return true;
 }
 
@@ -871,6 +921,7 @@ bool MediaLibrary::RestoreRoot(const std::wstring& folder, size_t index) {
         roots_ = std::move(prev);
         return false;
     }
+    RestartWatcher();
     return true;
 }
 
@@ -878,11 +929,138 @@ void MediaLibrary::SetRoots(std::vector<std::wstring> folders) {
     roots_.clear();
     for (const std::wstring& f : folders) AddRoot(f);
     Save();
+    RestartWatcher();
 }
 
 void MediaLibrary::SetNotifyWindow(HWND hwnd, UINT msg) {
     state_->notifyMsg = msg;
     state_->notifyWnd = hwnd;
+}
+
+void MediaLibrary::SetWatchEnabled(bool enabled) {
+    if (watchEnabled_ == enabled) return;
+    watchEnabled_ = enabled;
+    RestartWatcher();
+}
+
+void MediaLibrary::SetWatchNotify(HWND hwnd, UINT msg) {
+    if (watchWnd_ == hwnd && watchMsg_ == msg) return;
+    watchWnd_ = hwnd;
+    watchMsg_ = msg;
+    RestartWatcher();
+}
+
+void MediaLibrary::SetWatchCallbackForTests(std::function<void()> cb) {
+    watchCb_ = std::move(cb);
+    RestartWatcher();
+}
+
+void MediaLibrary::SetWatchDebounceForTests(DWORD ms) {
+    watchDebounceMs_ = std::max<DWORD>(20, ms);
+    RestartWatcher();
+}
+
+void MediaLibrary::StopWatcher() {
+    if (watchStopEvent_) SetEvent(watchStopEvent_);
+    if (watchThread_.joinable()) watchThread_.join();
+    if (watchStopEvent_) {
+        CloseHandle(watchStopEvent_);
+        watchStopEvent_ = nullptr;
+    }
+}
+
+void MediaLibrary::RestartWatcher() {
+    StopWatcher();
+    if (!watchEnabled_ || (!watchWnd_ && !watchCb_)) return;
+    std::vector<std::wstring> localRoots;
+    for (const std::wstring& r : roots_) {
+        if (IsLocalWatchableFolder(r) && IsFolder(r) && localRoots.size() < MAXIMUM_WAIT_OBJECTS - 1)
+            localRoots.push_back(r);
+    }
+    if (localRoots.empty()) return;
+    watchStopEvent_ = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    if (!watchStopEvent_) return;
+    try {
+        watchThread_ = std::thread(WatchThread, std::move(localRoots), watchWnd_, watchMsg_,
+                                   watchCb_, watchDebounceMs_, watchStopEvent_);
+    } catch (...) {
+        CloseHandle(watchStopEvent_);
+        watchStopEvent_ = nullptr;
+    }
+}
+
+void MediaLibrary::WatchThread(std::vector<std::wstring> roots, HWND hwnd, UINT msg,
+                               std::function<void()> cb, DWORD debounceMs, HANDLE stopEvent) {
+    std::vector<std::unique_ptr<WatchSlot>> slots;
+    std::vector<HANDLE> handles;
+    handles.push_back(stopEvent);
+    for (const std::wstring& root : roots) {
+        auto s = std::make_unique<WatchSlot>();
+        s->root = root;
+        s->dir = CreateFileW(LongPath(root).c_str(), FILE_LIST_DIRECTORY,
+                             FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+                             FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OVERLAPPED, nullptr);
+        if (s->dir == INVALID_HANDLE_VALUE) continue;
+        s->ov.hEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+        if (!s->ov.hEvent || !ArmWatchSlot(*s)) {
+            if (s->ov.hEvent) CloseHandle(s->ov.hEvent);
+            CloseHandle(s->dir);
+            continue;
+        }
+        handles.push_back(s->ov.hEvent);
+        slots.push_back(std::move(s));
+    }
+    if (!slots.empty()) {
+        bool pending = false;
+        ULONGLONG pendingAt = 0;
+        for (;;) {
+            DWORD waitMs = INFINITE;
+            if (pending) {
+                const ULONGLONG now = GetTickCount64();
+                const ULONGLONG elapsed = now - pendingAt;
+                if (elapsed >= debounceMs) {
+                    pending = false;
+                    if (WaitForSingleObject(stopEvent, 0) != WAIT_OBJECT_0) {
+                        if (hwnd) PostMessageW(hwnd, msg, 0, 0);
+                        if (cb) cb();
+                    }
+                    continue;
+                }
+                waitMs = static_cast<DWORD>(debounceMs - elapsed);
+            }
+            const DWORD res = WaitForMultipleObjects(static_cast<DWORD>(handles.size()), handles.data(), FALSE, waitMs);
+            if (res == WAIT_OBJECT_0 || res == WAIT_FAILED) break;
+            if (res == WAIT_TIMEOUT) {
+                pending = false;
+                if (WaitForSingleObject(stopEvent, 0) != WAIT_OBJECT_0) {
+                    if (hwnd) PostMessageW(hwnd, msg, 0, 0);
+                    if (cb) cb();
+                }
+                continue;
+            }
+            const DWORD slotIdx = res - (WAIT_OBJECT_0 + 1);
+            if (slotIdx < slots.size()) {
+                WatchSlot& s = *slots[slotIdx];
+                DWORD bytes = 0;
+                if (GetOverlappedResult(s.dir, &s.ov, &bytes, FALSE)) {
+                    if (HasRelevantWatchChange(s.buf, bytes)) {
+                        pending = true;
+                        pendingAt = GetTickCount64();
+                    }
+                    if (!ArmWatchSlot(s)) ResetEvent(s.ov.hEvent);
+                } else {
+                    ResetEvent(s.ov.hEvent);
+                }
+            }
+        }
+    }
+    for (auto& s : slots) {
+        CancelIoEx(s->dir, &s->ov);
+        DWORD ignored = 0;
+        GetOverlappedResult(s->dir, &s->ov, &ignored, TRUE);
+        CloseHandle(s->ov.hEvent);
+        CloseHandle(s->dir);
+    }
 }
 
 void MediaLibrary::MarkSeen() {
@@ -1045,15 +1223,20 @@ void MediaLibrary::ScanThread(State& state, uint64_t generation, std::vector<std
         // A root the cache knows nothing about (a new library, a folder just added) is scanned for
         // the first time: its files aren't "new", they are the library.
         std::vector<std::wstring> rootKeys;
+        rootKeys.reserve(roots.size());
+        for (const std::wstring& r : roots) rootKeys.push_back(FolderPrefix(r));
         std::vector<char> knownRoot(roots.size(), 0);
-        for (size_t r = 0; r < roots.size(); ++r) {
-            std::wstring key = FolderPrefix(roots[r]);
-            for (const auto& entry : cache.entries)
-                if (entry.first.starts_with(key)) {
-                    knownRoot[r] = 1;
-                    break;
+        size_t unknownLeft = roots.size();
+        if (unknownLeft > 0) {
+            for (const auto& entry : cache.entries) {
+                for (size_t r = 0; r < roots.size(); ++r) {
+                    if (!knownRoot[r] && entry.first.starts_with(rootKeys[r])) {
+                        knownRoot[r] = 1;
+                        if (--unknownLeft == 0) break;
+                    }
                 }
-            rootKeys.push_back(std::move(key));
+                if (unknownLeft == 0) break;
+            }
         }
         int lastRoot = -1;
         std::wstring lastFolder;

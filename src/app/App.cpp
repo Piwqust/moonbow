@@ -301,6 +301,7 @@ void App::OnConfigChanged(const std::string& key) {
         library_.SetOptions({config_.GetBool("library.showHidden"), config_.GetBool("library.readTags")});
         library_.Rescan();
     }
+    if (key == "library.watchFolders") library_.SetWatchEnabled(config_.GetBool("library.watchFolders"));
     // Settings mapped to mpv apply live as properties. vf and hwdec are LiveState's: CPU filters
     // need copy-back decoding first, in that order. So is hwdec-extra-frames (the D key counts).
     for (const auto& [name, value] : MpvOptionFor(config_, key))
@@ -636,6 +637,8 @@ int App::Run(HINSTANCE instance, std::vector<std::wstring> args) {
     library_.Load();
     library_.SetOptions({config_.GetBool("library.showHidden"), config_.GetBool("library.readTags")});
     library_.SetNotifyWindow(main_->Hwnd(), kLibraryMessage);
+    library_.SetWatchNotify(main_->Hwnd(), kLibraryWatchMessage);
+    library_.SetWatchEnabled(config_.GetBool("library.watchFolders"));
     thumbnails_.SetNotifyWindow(main_->Hwnd(), kThumbnailsMessage);
     if (config_.GetBool("library.scanOnStartup"))
         library_.Rescan();
