@@ -1035,6 +1035,15 @@ void TestConfigMpv() {
     live = MpvOptionFor(c, "audio.nightMode");
     CHECK(live.size() == 1 && live[0].first == "af" && live[0].second.empty());  // clears the chain
 
+    settings::SetMeasuredLoudnessLufs(-20.0);
+    c.SetBool("audio.loudnessAutoGain", true);
+    c.SetDouble("audio.loudnessTarget", -16);
+    af = FindOption(MpvOptions(c), "af");
+    CHECK(af.find("volume=4dB") != std::string::npos);
+    c.SetBool("audio.loudnessAutoGain", false);
+    c.SetDouble("audio.loudnessTarget", -16);
+    settings::SetMeasuredLoudnessLufs(std::nullopt);
+
     c.SetBool("audio.eq", true);
     c.ApplyEqPreset("classical");
     af = FindOption(MpvOptions(c), "af");
@@ -1361,6 +1370,7 @@ void TestFileSettings() {
         all.subPos = 80;
         all.subScale = 1.5;
         all.lyricsDelay = -1.5;
+        all.loudnessLufs = -14.5;
         CHECK(fs.Put(L"E:\\Сериал\\s01e01.mkv", all));
         CHECK(fs.size() == 2);
         CHECK(fs.Flush() && !fs.Dirty());
@@ -1380,7 +1390,7 @@ void TestFileSettings() {
         CHECK(f && f->secondarySid == 3 && f->audioDelay == -0.25 && f->speed == 1.25 && f->aspect == "2.35:1");
         CHECK(f && f->zoomMode == "half" && f->panX == 0.1 && f->panY == -0.2 && f->rotate == 90 && f->flip == 1);
         CHECK(f && f->deinterlace == "yes" && f->abA == 12.5 && f->abB == 30 && f->subPos == 80 && f->subScale == 1.5 &&
-              f->lyricsDelay == -1.5);
+              f->lyricsDelay == -1.5 && f->loudnessLufs == -14.5);
         CHECK(f && !f->aid && !f->sid && !f->zoom);
         const library::FileOptions* g = fs.Find(L"D:\\Видео\\Фильм.mkv");
         CHECK(g && *g == a);
@@ -3796,6 +3806,12 @@ void TestLoudness() {
     m->Reset();
     play(-20, 20), play(-15, 20);
     CHECK_MSG(std::fabs(m->Range() - 5) < 1, "LRA %.2f", m->Range());
+
+    CHECK(std::fabs(LoudnessGainDb(-14.0, -16.0) - (-2.0)) < 1e-6);
+    CHECK(LoudnessGainDb(-40.0, -16.0) == 12.0);
+    CHECK(LoudnessGainDb(-2.0, -16.0) == -12.0);
+    CHECK(LoudnessGainDb(-200.0, -16.0) == 0.0);
+    CHECK(LoudnessGainDb(std::numeric_limits<double>::quiet_NaN(), -16.0) == 0.0);
 }
 
 void TestMusicSettings() {

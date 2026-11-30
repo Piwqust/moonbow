@@ -115,6 +115,7 @@ public:
     void OpenFolderDialog();
     void OpenSubtitleDialog();
     void OpenUrl(const std::wstring& url);
+    void ScanCurrentLoudness();
     bool HasMedia() const;
 
     // --- navigation ---------------------------------------------------------------

@@ -4,6 +4,7 @@
 #include "Log.h"
 #include "Paths.h"
 #include "../audio/LoopbackSupport.h"
+#include "../audio/Loudness.h"
 #include "../library/MediaTypes.h"
 
 #include <windows.h>
@@ -412,6 +413,7 @@ std::string g_coloristView;
 std::string g_coloristAuto;  // the playing video's matrix for colorist.matrix "auto"
 double g_coloristOut = 1.0;
 double g_gradeSplit = 0;  // SetGradeSplit
+std::optional<double> g_measuredLoudnessLufs;
 
 // The colorist's shaders need libplacebo's shader parameters: not on vo=gpu (legacy).
 bool ColoristShaders(const Config& c) {
@@ -549,6 +551,11 @@ std::optional<std::string> BuildAf(const Config& c) {
             f.push_back("dynaudnorm=f=150:g=15:p=0.95:m=10");  // ~1 s look-ahead: short frames, small window
         else
             f.push_back("loudnorm=I=" + Num(c.GetDouble("audio.targetLevel")) + ":TP=-1.5:LRA=11");
+    }
+    if (c.GetBool("audio.loudnessAutoGain") && g_measuredLoudnessLufs) {
+        const double gain = audio::LoudnessGainDb(*g_measuredLoudnessLufs, c.GetDouble("audio.loudnessTarget"));
+        const double rounded = std::round(gain * 100.0) / 100.0;
+        if (std::abs(rounded) >= 0.05) f.push_back("volume=" + Num(rounded) + "dB");
     }
     if (c.GetBool("audio.stereoWiden")) {
         f.push_back("stereowiden=delay=" + Num(c.GetDouble("audio.widenDelay")) +
@@ -2227,6 +2234,17 @@ void BuildMedia(Builder& b) {
            L"Оставьте что-то одно.",
            "loudness-conflict")
         .Inferred();
+    b.Toggle("audio.loudnessAutoGain", L"Apply scanned EBU R128 loudness",
+             L"Применять измеренную громкость EBU R128", false)
+        .Desc(L"Applies the non-destructive integrated LUFS loudness stored per file toward your target level.",
+              L"Применяет сохранённую для файла громкость EBU R128 (LUFS), выравнивая её к целевому уровню без изменения файла.")
+        .MpvBuild("af", BuildAf);
+    b.Slider("audio.loudnessTarget", L"Target EBU R128 loudness", L"Целевая громкость EBU R128", -24, -10, 1, -16)
+        .Unit(L"LUFS", L"LUFS")
+        .Desc(L"Target integrated loudness level when EBU R128 auto-gain is enabled.",
+              L"Целевой уровень интегральной громкости при включённом выравнивании EBU R128.")
+        .When("audio.loudnessAutoGain", "true")
+        .MpvBuild("af", BuildAf);
 
     b.Sec("effects", L"Effects", L"Эффекты");
     b.Toggle("audio.eq", L"Equalizer", L"Эквалайзер", false)
@@ -3266,6 +3284,10 @@ void SetColoristView(const std::string& view, double outScale, const std::string
 
 const std::string& ColoristView() {
     return g_coloristView;
+}
+
+void SetMeasuredLoudnessLufs(std::optional<double> lufs) {
+    g_measuredLoudnessLufs = lufs;
 }
 
 grade::Grade GradeOf(const Config& c) {

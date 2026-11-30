@@ -129,6 +129,9 @@ public:
     // runs off the song. Remembered for the file like the subtitle delay; 0 for each new file.
     double LyricsDelay() const { return lyricsDelay_; }
     void SetLyricsDelay(double seconds);
+    // Scanned EBU R128 loudness cached per file regardless of playback.perFile.
+    std::optional<double> StoredLoudness(const std::wstring& path);
+    void SaveLoudness(const std::wstring& path, double lufs);
 
 private:
     LiveState();

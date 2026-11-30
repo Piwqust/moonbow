@@ -64,6 +64,8 @@ FileOptions ReadOptions(const json::Value& v) {
     ReadNum(v, "abB", &o.abB);
     ReadNum(v, "subPos", &o.subPos);
     ReadNum(v, "subScale", &o.subScale);
+    ReadNum(v, "loudnessLufs", &o.loudnessLufs);
+    if (o.loudnessLufs && (*o.loudnessLufs < -70.0 || *o.loudnessLufs > 10.0)) o.loudnessLufs.reset();
     // The strings go into mpv's loadfile options ("a=1,b=2"): only the values Moonbow writes.
     if (o.aspect && o.aspect->find_first_not_of("0123456789.:") != std::string::npos) o.aspect.reset();
     if (o.zoomMode && *o.zoomMode != "quarter" && *o.zoomMode != "half" && *o.zoomMode != "original" &&
@@ -99,6 +101,7 @@ void WriteOptions(json::Value& v, const FileOptions& o) {
     WriteNum(v, "abB", o.abB);
     WriteNum(v, "subPos", o.subPos);
     WriteNum(v, "subScale", o.subScale);
+    WriteNum(v, "loudnessLufs", o.loudnessLufs);
 }
 
 }  // namespace

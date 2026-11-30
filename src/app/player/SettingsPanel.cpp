@@ -391,6 +391,28 @@ std::unique_ptr<Widget> AudioPanel(int id) {
                 Widget* s = AddSection(page);
                 AddToggle(page, s, Tr(L"Dialogue boost"), [] { return Cfg().GetBool("audio.dialogueBoost"); },
                           [](bool on) { Cfg().SetBool("audio.dialogueBoost", on); });
+                AddToggle(page, s, Tr(L"EBU R128 auto-gain"), [] { return Cfg().GetBool("audio.loudnessAutoGain"); },
+                          [](bool on) { Cfg().SetBool("audio.loudnessAutoGain", on); });
+            }
+            {
+                auto* scan = page->Add<ListRow>(
+                    "waveform_twotone", Tr(L"Scan loudness (EBU R128)"),
+                    []() -> std::wstring {
+                        const std::wstring path = TheApp().player().LoadedPath();
+                        if (path.empty() || path.find(L"://") != std::wstring::npos) return {};
+                        const std::optional<double> lufs = Live().StoredLoudness(path);
+                        if (!lufs) return {};
+                        wchar_t buf[32];
+                        swprintf_s(buf, L"%.1f LUFS", *lufs);
+                        return buf;
+                    },
+                    false);
+                scan->onClick = [] {
+                    Later([] {
+                        ClosePlayerPanels();
+                        TheApp().ScanCurrentLoudness();
+                    });
+                };
             }
             NavRow(page, "equalizer", L"Equalizer", [] {
                 const std::string v = EqValue();

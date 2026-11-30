@@ -36,6 +36,7 @@ struct FileOptions {
     std::optional<std::string> deinterlace;  // mpv's yes / no / auto
     std::optional<double> abA, abB;          // A-B loop points, seconds
     std::optional<double> subPos, subScale;  // sub-pos (%), sub-scale (1 = 100%)
+    std::optional<double> loudnessLufs;      // non-destructive EBU R128 integrated loudness (LUFS)
 
     bool Empty() const { return *this == FileOptions{}; }
     bool HasTracks() const { return aid || sid || secondarySid || audioFile || subFile; }

@@ -12,6 +12,12 @@ namespace audio {
 
 inline constexpr float kLoudnessNone = -200.0f;  // not enough signal measured yet
 
+// Non-destructive gain adjustment (dB) to shift an integrated LUFS measurement to targetLufs.
+inline double LoudnessGainDb(double measuredLufs, double targetLufs) {
+    if (!std::isfinite(measuredLufs) || !std::isfinite(targetLufs) || measuredLufs <= -69.5) return 0.0;
+    return std::clamp(targetLufs - measuredLufs, -12.0, 12.0);
+}
+
 class LoudnessMeter {
 public:
     void Configure(double rate) {

@@ -29,6 +29,8 @@
 #include "app/Torrents.h"
 #include "app/Updater.h"
 #include "app/player/PlayerView.h"
+#include "audio/Loudness.h"
+#include "audio/LoudnessScanner.h"
 #include "app/settings/ShortcutStore.h"
 #include "core/SettingsSchema.h"
 #include "gfx/Gpu.h"
@@ -1332,6 +1334,37 @@ void App::OpenUrl(const std::wstring& url) {
         ShowNetworkStreamDialog();
     else
         Open({url});
+}
+
+void App::ScanCurrentLoudness() {
+    if (quitting_ || !main_ || !player_.FileSettled() || !player_.Api().mpv_create) return;
+    const std::wstring path = player_.LoadedPath();
+    if (path.empty() || IsUrl(path)) return;
+    ShowToast(main_.get(), Tr(L"Scanning loudness (EBU R128)…"), "waveform_twotone", 3000);
+    const MpvApi api = player_.Api();
+    RunInBackground([this, api, path]() -> std::function<void()> {
+        const audio::LoudnessResult res = audio::ScanFileLoudness(api, path);
+        return [this, path, res] {
+            if (quitting_ || !main_) return;
+            if (!res.ok) {
+                ShowToast(main_.get(), Tr(L"Could not scan loudness"), "info");
+                return;
+            }
+            Live().SaveLoudness(path, res.integratedLufs);
+            const double gain = audio::LoudnessGainDb(res.integratedLufs, config_.GetDouble("audio.loudnessTarget"));
+            if (player_.FileSettled() && _wcsicmp(player_.LoadedPath().c_str(), path.c_str()) == 0) {
+                settings::SetMeasuredLoudnessLufs(res.integratedLufs);
+                if (config_.GetBool("audio.loudnessAutoGain")) {
+                    for (const auto& [name, value] : MpvOptionFor(config_, "audio.loudnessAutoGain"))
+                        player_.ApplySetting(name, value);
+                }
+            }
+            wchar_t lufsBuf[32], gainBuf[32];
+            swprintf_s(lufsBuf, L"%.1f", res.integratedLufs);
+            swprintf_s(gainBuf, L"%+.1f", gain);
+            ShowToast(main_.get(), Fmt(Tr(L"Loudness: {0} LUFS ({1} dB)"), {lufsBuf, gainBuf}), "waveform_twotone", 5000);
+        };
+    });
 }
 
 void App::Navigate(Route r) {

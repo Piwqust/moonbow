@@ -686,3 +686,8 @@
 {L"Saved look “{0}”", L"Лук «{0}» сохранён"},
 {L"Delete look", L"Удалить лук"},
 {L"Deleted look “{0}”", L"Лук «{0}» удалён"},
+{L"Scan loudness (EBU R128)", L"Измерить громкость (EBU R128)"},
+{L"EBU R128 auto-gain", L"Автогромкость EBU R128"},
+{L"Scanning loudness (EBU R128)…", L"Измерение громкости (EBU R128)…"},
+{L"Could not scan loudness", L"Не удалось измерить громкость"},
+{L"Loudness: {0} LUFS ({1} dB)", L"Громкость: {0} LUFS ({1} дБ)"},

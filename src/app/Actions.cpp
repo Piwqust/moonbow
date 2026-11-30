@@ -656,7 +656,7 @@ void ShowCommandPalette() {
         MenuItem toggles{Tr(L"Quick toggles"), L"", "settings"};
         Config& cfg = TheApp().config();
         static const char* kQuickKeys[] = {
-            "audio.nightMode", "audio.dialogueBoost", "audio.normalize", "audio.eq",
+            "audio.nightMode", "audio.dialogueBoost", "audio.loudnessAutoGain", "audio.normalize", "audio.eq",
             "video.smoothMotion", "subtitles.enabled", "interface.alwaysOnTop",
             "colorist.enabled", "colorist.gradeOn", "general.developerMode",
         };
@@ -675,6 +675,14 @@ void ShowCommandPalette() {
             toggles.submenu.push_back(std::move(m));
         }
         if (!toggles.submenu.empty()) items.push_back(std::move(toggles));
+        {
+            const std::wstring loaded = TheApp().player().LoadedPath();
+            const bool canScan = PS().fileLoaded && !loaded.empty() && loaded.find(L"://") == std::wstring::npos;
+            MenuItem scan{Tr(L"Scan loudness (EBU R128)"), L"", "waveform_twotone"};
+            scan.enabled = canScan;
+            scan.action = [] { TheApp().ScanCurrentLoudness(); };
+            items.push_back(std::move(scan));
+        }
     }
     // Any part of the player in a window of its own (app/player/DetachedWindows.h).
     MenuItem windows{Tr(L"Separate windows"), L"", "window"};
