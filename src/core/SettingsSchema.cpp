@@ -2751,6 +2751,10 @@ void BuildSystem(Builder& b) {
               L"a SOCKS5 proxy of your VPN brings them back. Leave empty to connect directly.",
               L"Адрес вида 127.0.0.1:1080. Если провайдер режет торренты, пиры подключаются, но ничего не присылают: "
               L"SOCKS5-прокси вашего VPN это исправляет. Если пусто — напрямую.");
+    b.Button("network.torrentAssociations", L"Associate with .torrent & magnet links",
+             L"Связать с .torrent и magnet-ссылками", "torrent-associations", L"Associate", L"Связать")
+        .Desc(L"Registers Moonbow in Windows for .torrent files and magnet: links under your account (no administrator rights needed).",
+              L"Регистрирует Moonbow в Windows для файлов .torrent и magnet-ссылок для текущего пользователя (права администратора не нужны).");
 
     // On the main page: people who paste a YouTube link look here first.
     b.Sec("web", L"Web videos", L"Видео с сайтов");
@@ -2874,6 +2878,12 @@ void BuildSystem(Builder& b) {
         .When("performance.realtimePriority", "false")
         .MpvBuild("priority", BuildPriority)
         .Startup();
+    b.Toggle("performance.lazyPlayerInit", L"Start playback engine on demand",
+             L"Запускать движок воспроизведения по требованию", false)
+        .Desc(L"Delays starting libmpv until you open a file or switch to the player. Makes cold startup into the library "
+              L"faster, with a short pause the first time you play.",
+              L"Откладывает запуск libmpv до открытия файла или перехода в плеер. Ускоряет холодный старт в медиатеку "
+              L"ценой небольшой паузы при первом воспроизведении.");
     b.Button("performance.rescanPlugins", L"Rescan plugins", L"Пересканировать плагины", "rescan-plugins", L"Rescan",
              L"Пересканировать");
 

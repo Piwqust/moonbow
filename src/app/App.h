@@ -208,6 +208,7 @@ private:
     void SaveHistoryPosition();
     double AudioResumePoint(const std::wstring& path) const;
     void RestoreWindowPlacement();
+    void EnsurePlayerStarted();
     // `paths` with every folder replaced by its media (library.openFolder, playback.folderOrder),
     // then `then`. Folders are walked on a worker (a drive root or a share takes long); without
     // any, `then` runs at once.
@@ -268,6 +269,7 @@ private:
     double forwardedAt_ = 0;
     int pendingIndex_ = -1;  // PlayIndex before mpv was ready: the queue is built, play this item
     bool pendingShowPlayer_ = true;  // that PlayIndex's showPlayer
+    bool playerStarted_ = false;
     bool engineReady_ = false;
     bool fitPending_ = false;
     bool fittedOnce_ = false;

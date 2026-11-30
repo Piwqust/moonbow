@@ -111,6 +111,17 @@ bool RunSettingsAction(const std::string& action) {
         }
         return true;
     }
+    if (action == "torrent-associations") {
+        if (ui::Host::Automation()) {
+            toast(L"Couldn't register torrent associations", "info");
+            return true;
+        }
+        if (RegisterTorrentAssociations())
+            toast(L"Registered for .torrent and magnet links", "check_selected");
+        else
+            toast(L"Couldn't register torrent associations", "info");
+        return true;
+    }
     if (action == "rescan-library") {
         lib::RescanLibrary();
         toast(L"Rescanning the library…", "refresh");

@@ -622,11 +622,7 @@ int App::Run(HINSTANCE instance, std::vector<std::wstring> args) {
     static const GUID kPowerSavingStatus = {0xe00958c0, 0xc213, 0x4ace, {0xac, 0x77, 0xfe, 0xcc, 0xed, 0x2e, 0xee, 0xa5}};
     RegisterPowerSettingNotification(main_->Hwnd(), &kAcDcPowerSource, DEVICE_NOTIFY_WINDOW_HANDLE);
     RegisterPowerSettingNotification(main_->Hwnd(), &kPowerSavingStatus, DEVICE_NOTIFY_WINDOW_HANDLE);
-    player_.SetStartOptions(MpvOptions(config_));
-    player_.rememberPosition = config_.GetBool("privacy.rememberPosition");
-    player_.onTrackChoice = OnTrackChoice;
-    player_.audioResumeAt = [this](const std::wstring& path) { return AudioResumePoint(path); };
-    player_.StartAsync(main_->Hwnd(), main_->VideoHwnd());
+    if (!config_.GetBool("performance.lazyPlayerInit") || !pendingOpen_.empty()) EnsurePlayerStarted();
 
     // Stores and the library scan load after the window is up.
     history_.Load();
@@ -708,6 +704,16 @@ int App::Run(HINSTANCE instance, std::vector<std::wstring> args) {
     main_.reset();
     Trace("close: window objects freed");
     return static_cast<int>(msg.wParam);
+}
+
+void App::EnsurePlayerStarted() {
+    if (playerStarted_ || quitting_ || !main_) return;
+    playerStarted_ = true;
+    player_.SetStartOptions(MpvOptions(config_));
+    player_.rememberPosition = config_.GetBool("privacy.rememberPosition");
+    player_.onTrackChoice = OnTrackChoice;
+    player_.audioResumeAt = [this](const std::wstring& path) { return AudioResumePoint(path); };
+    player_.StartAsync(main_->Hwnd(), main_->VideoHwnd());
 }
 
 void App::OnPlayerReady(bool ok) {
@@ -1090,6 +1096,7 @@ void App::BuildFolderQueue(const std::wstring& file) {
 
 void App::Open(const std::vector<std::wstring>& paths) {
     if (paths.empty()) return;
+    if (main_) EnsurePlayerStarted();
     ++openRequest_;
     if (!engineReady_ && !main_) {
         pendingOpen_ = paths;
@@ -1173,6 +1180,7 @@ void App::PlayQueueItems(std::vector<QueueItem> items, int index, std::wstring n
 }
 
 void App::PlayIndex(int index, bool showPlayer) {
+    EnsurePlayerStarted();
     ++openRequest_;
     settingCurrent_ = true;
     queue_.SetCurrent(index);
@@ -1362,6 +1370,7 @@ void App::GoForward() {
 }
 
 void App::ShowPlayer(bool show) {
+    if (show) EnsurePlayerStarted();
     const bool held = playerPending_;
     if (held) {
         playerPending_ = false;

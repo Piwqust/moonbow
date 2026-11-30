@@ -24,6 +24,8 @@ namespace {
 constexpr wchar_t kVideoProgId[] = L"Moonbow.Video";
 constexpr wchar_t kAudioProgId[] = L"Moonbow.Audio";
 constexpr wchar_t kPlaylistProgId[] = L"Moonbow.Playlist";
+constexpr wchar_t kTorrentProgId[] = L"Moonbow.Torrent";
+constexpr wchar_t kMagnetProgId[] = L"Moonbow.Magnet";
 constexpr wchar_t kCapabilities[] = L"Software\\Moonbow\\Capabilities";
 
 const wchar_t* const kVideo[] = {L".mkv", L".mp4", L".m4v", L".avi", L".mov", L".webm", L".wmv", L".flv", L".ts",
@@ -221,6 +223,28 @@ bool RegisterFileAssociations() {
     return ok;
 }
 
+bool RegisterTorrentAssociations() {
+    const std::wstring exe = ExePath();
+    bool ok = WriteProgId(kTorrentProgId, L"Moonbow torrent", exe) && WriteProgId(kMagnetProgId, L"Moonbow magnet link", exe);
+    ok &= SetValue(L"Software\\Classes\\Applications\\Moonbow.exe\\shell\\open\\command", nullptr, L"\"" + exe + L"\" \"%1\"");
+    ok &= SetValue(L"Software\\Classes\\Applications\\Moonbow.exe", L"FriendlyAppName", L"Moonbow");
+    ok &= SetValue(kCapabilities, L"ApplicationName", L"Moonbow");
+    ok &= SetValue(kCapabilities, L"ApplicationDescription", L"Fast, minimal video and music player");
+    ok &= SetValue(kCapabilities, L"ApplicationIcon", L"\"" + exe + L"\",0");
+    ok &= SetEmpty(L"Software\\Classes\\.torrent\\OpenWithProgids", kTorrentProgId);
+    ok &= SetValue(std::wstring(kCapabilities) + L"\\FileAssociations", L".torrent", kTorrentProgId);
+    ok &= SetEmpty(L"Software\\Classes\\Applications\\Moonbow.exe\\SupportedTypes", L".torrent");
+    // Register magnet URL protocol for current user (no admin needed).
+    ok &= SetValue(L"Software\\Classes\\magnet", nullptr, L"URL:Magnet Protocol");
+    ok &= SetValue(L"Software\\Classes\\magnet", L"URL Protocol", L"");
+    ok &= SetValue(L"Software\\Classes\\magnet\\DefaultIcon", nullptr, L"\"" + exe + L"\",0");
+    ok &= SetValue(L"Software\\Classes\\magnet\\shell\\open\\command", nullptr, L"\"" + exe + L"\" \"%1\"");
+    ok &= SetValue(std::wstring(kCapabilities) + L"\\URLAssociations", L"magnet", kMagnetProgId);
+    ok &= SetValue(L"Software\\RegisteredApplications", L"Moonbow", kCapabilities);
+    SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
+    return ok;
+}
+
 bool UnregisterFileAssociations() {
     // A key that is already gone counts as removed.
     auto gone = [](LSTATUS s) { return s == ERROR_SUCCESS || s == ERROR_FILE_NOT_FOUND; };
@@ -240,8 +264,20 @@ bool UnregisterFileAssociations() {
             ok &= gone(RegDeleteKeyW(HKEY_CURRENT_USER, (std::wstring(kFileExts) + ext + L"\\UserChoice").c_str()));
     });
     for (const wchar_t* key : {L"Software\\Classes\\Moonbow.Video", L"Software\\Classes\\Moonbow.Audio",
-                               L"Software\\Classes\\Moonbow.Playlist", L"Software\\Classes\\Applications\\Moonbow.exe", L"Software\\Moonbow"})
+                               L"Software\\Classes\\Moonbow.Playlist", L"Software\\Classes\\Moonbow.Torrent",
+                               L"Software\\Classes\\Moonbow.Magnet", L"Software\\Classes\\Applications\\Moonbow.exe",
+                               L"Software\\Moonbow"})
         ok &= removeTree(key);
+    {
+        wchar_t cmd[1024] = {};
+        DWORD n = sizeof(cmd);
+        if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Classes\\magnet\\shell\\open\\command", nullptr, RRF_RT_REG_SZ,
+                         nullptr, cmd, &n) == ERROR_SUCCESS &&
+            StrStrIW(cmd, L"Moonbow.exe")) {
+            ok &= removeTree(L"Software\\Classes\\magnet");
+        }
+    }
+    ok &= gone(RegDeleteKeyValueW(HKEY_CURRENT_USER, L"Software\\Classes\\.torrent\\OpenWithProgids", kTorrentProgId));
     for (const wchar_t* shell : {L"SystemFileAssociations\\video\\shell", L"SystemFileAssociations\\audio\\shell", L"Directory\\shell"})
         for (const wchar_t* verb : {L"Moonbow.play", L"Moonbow.enqueue"})
             ok &= removeTree(std::wstring(L"Software\\Classes\\") + shell + L"\\" + verb);

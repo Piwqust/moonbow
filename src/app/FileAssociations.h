@@ -8,6 +8,7 @@ namespace app {
 // let apps take defaults themselves, so OpenDefaultAppsSettings() opens the
 // page where the user confirms.
 bool RegisterFileAssociations();
+bool RegisterTorrentAssociations();
 // Removes everything RegisterFileAssociations() and SetDefaultPlayer() wrote (the uninstaller runs it);
 // types that still open in Moonbow get back the app they had before SetDefaultPlayer().
 bool UnregisterFileAssociations();

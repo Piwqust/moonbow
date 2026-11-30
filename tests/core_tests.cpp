@@ -555,6 +555,10 @@ void TestConfigValues() {
     CHECK(c.GetString("general.theme") == "light");
     CHECK(c.Dirty());
     CHECK(!c.IsDefault("general.theme"));
+    CHECK(!c.GetBool("performance.lazyPlayerInit"));
+    CHECK(c.SetBool("performance.lazyPlayerInit", true));
+    CHECK(c.GetBool("performance.lazyPlayerInit"));
+    c.Reset("performance.lazyPlayerInit");
 
     // Numbers: clamped and snapped to the step.
     CHECK(c.SetDouble("playback.speed", 7));

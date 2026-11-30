@@ -95,3 +95,5 @@
 {L"Settings imported", L"Настройки импортированы"},
 {L"Couldn't export settings", L"Не удалось экспортировать настройки"},
 {L"Couldn't import settings", L"Не удалось импортировать настройки"},
+{L"Registered for .torrent and magnet links", L"Связь с .torrent и magnet-ссылками настроена"},
+{L"Couldn't register torrent associations", L"Не удалось связать с .torrent и magnet-ссылками"},
