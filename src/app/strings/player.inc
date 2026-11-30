@@ -664,3 +664,6 @@
 {L"Luma in colour", L"Яркость в цвете"},
 {L"every pixel", L"каждый пиксель"},
 {L"Dialogue boost", L"Усиление речи"},
+{L"Subtitle tracks", L"Дорожки субтитров"},
+{L"Quick toggles", L"Быстрые переключатели"},
+{L"Jump to {0}", L"Перейти к {0}"},

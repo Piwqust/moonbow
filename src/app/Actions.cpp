@@ -449,9 +449,110 @@ Action ActionForKey(const KeyEvent& e) {
     return Action::None;
 }
 
+namespace {
+
+std::optional<double> ParseTimecodeJump(std::wstring_view raw, double pos, double duration) {
+    while (!raw.empty() && std::iswspace(raw.front())) raw.remove_prefix(1);
+    while (!raw.empty() && std::iswspace(raw.back())) raw.remove_suffix(1);
+    if (raw.empty() || !(duration > 0)) return std::nullopt;
+
+    auto parseClock = [](std::wstring_view s, double* out) -> bool {
+        if (s.empty()) return false;
+        double parts[3] = {};
+        int count = 0;
+        size_t i = 0;
+        while (i < s.size() && count < 3) {
+            size_t start = i;
+            bool dot = false;
+            while (i < s.size() && (std::iswdigit(s[i]) || (!dot && s[i] == L'.'))) {
+                if (s[i] == L'.') dot = true;
+                ++i;
+            }
+            if (i == start) return false;
+            wchar_t* end = nullptr;
+            const std::wstring tok(s.substr(start, i - start));
+            const double v = std::wcstod(tok.c_str(), &end);
+            if (!end || *end != L'\0' || !std::isfinite(v) || v < 0) return false;
+            parts[count++] = v;
+            if (i == s.size()) break;
+            if (s[i] != L':') return false;
+            ++i;
+            if (i == s.size()) return false;
+        }
+        if (i != s.size() || count < 2) return false;
+        if (count == 2) {
+            if (parts[1] >= 60.0) return false;
+            *out = parts[0] * 60.0 + parts[1];
+        } else {
+            if (parts[1] >= 60.0 || parts[2] >= 60.0) return false;
+            *out = parts[0] * 3600.0 + parts[1] * 60.0 + parts[2];
+        }
+        return true;
+    };
+
+    // Percentage: e.g. "45%" or "12.5%"
+    if (raw.back() == L'%') {
+        std::wstring_view body = raw.substr(0, raw.size() - 1);
+        if (body.empty()) return std::nullopt;
+        for (wchar_t c : body)
+            if (!std::iswdigit(c) && c != L'.' && c != L',') return std::nullopt;
+        std::wstring num(body);
+        for (wchar_t& c : num)
+            if (c == L',') c = L'.';
+        wchar_t* end = nullptr;
+        const double pct = std::wcstod(num.c_str(), &end);
+        if (!end || *end != L'\0' || !std::isfinite(pct) || pct < 0.0 || pct > 100.0) return std::nullopt;
+        return std::clamp(duration * pct / 100.0, 0.0, duration);
+    }
+
+    // Relative jump: +15m, -30s, +1h10m, +1:30
+    if (raw.front() == L'+' || raw.front() == L'-' || raw.front() == L'−') {
+        const double sign = (raw.front() == L'-' || raw.front() == L'−') ? -1.0 : 1.0;
+        std::wstring_view rest = raw.substr(1);
+        while (!rest.empty() && std::iswspace(rest.front())) rest.remove_prefix(1);
+        double clockSec = 0;
+        if (parseClock(rest, &clockSec)) return std::clamp(pos + sign * clockSec, 0.0, duration);
+
+        double total = 0;
+        bool anyUnit = false;
+        size_t i = 0;
+        while (i < rest.size()) {
+            size_t start = i;
+            bool dot = false;
+            while (i < rest.size() && (std::iswdigit(rest[i]) || (!dot && (rest[i] == L'.' || rest[i] == L',')))) {
+                if (rest[i] == L'.' || rest[i] == L',') dot = true;
+                ++i;
+            }
+            if (i == start || i >= rest.size()) return std::nullopt;
+            std::wstring num(rest.substr(start, i - start));
+            for (wchar_t& c : num)
+                if (c == L',') c = L'.';
+            wchar_t* end = nullptr;
+            const double val = std::wcstod(num.c_str(), &end);
+            if (!end || *end != L'\0' || !std::isfinite(val) || val < 0) return std::nullopt;
+            const wchar_t u = static_cast<wchar_t>(std::towlower(rest[i++]));
+            if (u == L'h' || u == L'ч') total += val * 3600.0;
+            else if (u == L'm' || u == L'м') total += val * 60.0;
+            else if (u == L's' || u == L'с') total += val;
+            else return std::nullopt;
+            anyUnit = true;
+        }
+        if (!anyUnit) return std::nullopt;
+        return std::clamp(pos + sign * total, 0.0, duration);
+    }
+
+    // Absolute clock: MM:SS or H:MM:SS
+    double absSec = 0;
+    if (parseClock(raw, &absSec)) return std::clamp(absSec, 0.0, duration);
+    return std::nullopt;
+}
+
+}  // namespace
+
 void ShowCommandPalette() {
     MainWindow* w = TheApp().main();
     if (!w) return;
+    const PlayerState& s = PS();
     // The commands by group, in the order of the shortcut list; typing finds them inside.
     static const std::pair<const wchar_t*, const char*> kGroups[] = {
         {L"Playback", "playback"}, {L"Audio", "audio-tracks"}, {L"Subtitles", "subtitles"},
@@ -471,6 +572,110 @@ void ShowCommandPalette() {
         }
         if (!g.submenu.empty()) items.push_back(std::move(g));
     }
+    if (s.fileLoaded) {
+        const bool hours = s.duration >= 3600;
+        if (!s.chapters.empty()) {
+            MenuItem chGroup{Tr(L"Chapters"), L"", "chapters"};
+            for (size_t k = 0; k < s.chapters.size(); ++k) {
+                const Chapter& ch = s.chapters[k];
+                std::wstring title =
+                    ch.title.empty() ? Fmt(Tr(L"Chapter {0}"), {std::to_wstring(k + 1)}) : ch.title;
+                MenuItem m{std::move(title), FormatTime(ch.time, hours)};
+                m.checked = static_cast<long long>(k) == s.chapter;
+                m.action = [t = ch.time] {
+                    if (!PS().fileLoaded) return;
+                    TheApp().player().SeekAbsolute(t, true);
+                    Toast(Clock(t) + L" / " + Clock(PS().duration), t < PS().position ? "backward-10-sec" : "forward-10-sec");
+                };
+                chGroup.submenu.push_back(std::move(m));
+            }
+            items.push_back(std::move(chGroup));
+        }
+        MenuItem audioGroup{Tr(L"Audio tracks"), L"", "audio-tracks"};
+        for (const Track& t : s.tracks) {
+            if (t.type != L"audio") continue;
+            MenuItem m{t.Label(), t.selected ? std::wstring(Tr(L"On")) : L""};
+            m.checked = t.selected;
+            m.action = [id = t.id] {
+                TheApp().player().SetProperty("aid", std::to_string(id));
+                OnTrackChoice("aid");
+            };
+            audioGroup.submenu.push_back(std::move(m));
+        }
+        if (!audioGroup.submenu.empty()) items.push_back(std::move(audioGroup));
+
+        MenuItem subGroup{Tr(L"Subtitle tracks"), L"", "subtitles"};
+        bool anySub = false;
+        for (const Track& t : s.tracks)
+            if (t.type == L"sub" && t.selected) anySub = true;
+        {
+            MenuItem off{Tr(L"Off"), L""};
+            off.checked = !anySub;
+            off.action = [] {
+                TheApp().player().SetProperty("sid", std::string("no"));
+                OnTrackChoice("sid");
+            };
+            subGroup.submenu.push_back(std::move(off));
+        }
+        for (const Track& t : s.tracks) {
+            if (t.type != L"sub") continue;
+            MenuItem m{t.Label(), L""};
+            m.checked = t.selected;
+            m.action = [id = t.id] {
+                TheApp().player().SetProperty("sid", std::to_string(id));
+                OnTrackChoice("sid");
+            };
+            subGroup.submenu.push_back(std::move(m));
+        }
+        if (subGroup.submenu.size() > 1) items.push_back(std::move(subGroup));
+
+        const QueueItem* qItem = TheApp().queue().CurrentItem();
+        const std::wstring curPath = qItem ? qItem->path : s.path;
+        if (!curPath.empty()) {
+            const auto marks = TheApp().bookmarks().For(curPath);
+            if (!marks.empty()) {
+                MenuItem bmGroup{Tr(L"Bookmarks"), L"", "bookmarks"};
+                for (size_t k = 0; k < marks.size(); ++k) {
+                    const library::Bookmark& bm = marks[k];
+                    std::wstring name =
+                        bm.name.empty() ? Fmt(Tr(L"Bookmark {0}"), {std::to_wstring(k + 1)}) : bm.name;
+                    MenuItem m{std::move(name), FormatTime(bm.time, true)};
+                    m.action = [t = bm.time] {
+                        if (!PS().fileLoaded) return;
+                        TheApp().player().SeekAbsolute(t, true);
+                        Toast(Clock(t) + L" / " + Clock(PS().duration), t < PS().position ? "backward-10-sec" : "forward-10-sec");
+                    };
+                    bmGroup.submenu.push_back(std::move(m));
+                }
+                items.push_back(std::move(bmGroup));
+            }
+        }
+    }
+    const settings::Lang lang = sui::Lang();
+    {
+        MenuItem toggles{Tr(L"Quick toggles"), L"", "settings"};
+        Config& cfg = TheApp().config();
+        static const char* kQuickKeys[] = {
+            "audio.nightMode", "audio.dialogueBoost", "audio.normalize", "audio.eq",
+            "video.smoothMotion", "subtitles.enabled", "interface.alwaysOnTop",
+            "colorist.enabled", "colorist.gradeOn", "general.developerMode",
+        };
+        for (const char* key : kQuickKeys) {
+            const settings::Item* item = settings::FindItem(key);
+            if (!item) continue;
+            const std::wstring label = item->Label(lang);
+            const bool cur = cfg.GetBool(key);
+            MenuItem m{label, Tr(cur ? L"On" : L"Off")};
+            m.checked = cur;
+            m.action = [keyStr = std::string(key), label] {
+                const bool next = !TheApp().config().GetBool(keyStr);
+                TheApp().config().SetBool(keyStr, next);
+                Toast(label + L": " + Tr(next ? L"On" : L"Off"), "settings");
+            };
+            toggles.submenu.push_back(std::move(m));
+        }
+        if (!toggles.submenu.empty()) items.push_back(std::move(toggles));
+    }
     // Any part of the player in a window of its own (app/player/DetachedWindows.h).
     MenuItem windows{Tr(L"Separate windows"), L"", "window"};
     windows.submenu = PanelWindowItems();
@@ -478,7 +683,6 @@ void ShowCommandPalette() {
     items.push_back(std::move(windows));
     // Every row of the Settings window; one opens the window on a search for its name.
     MenuItem all{Tr(L"Settings"), L"", "settings"};
-    const settings::Lang lang = sui::Lang();
     for (const settings::Category& cat : settings::Categories()) {
         MenuItem c{cat.Label(lang)};
         for (const settings::Section& sec : cat.sections)
@@ -494,10 +698,27 @@ void ShowCommandPalette() {
     }
     items.push_back(MenuItem::Separator());
     items.push_back(std::move(all));
+
+    auto timeJump = [](const std::wstring& query) -> std::optional<MenuItem> {
+        const PlayerState& st = PS();
+        if (!st.fileLoaded || !st.seekable || !(st.duration > 0)) return std::nullopt;
+        const std::optional<double> target = ParseTimecodeJump(query, st.position, st.duration);
+        if (!target) return std::nullopt;
+        const double t = *target;
+        MenuItem m{Fmt(Tr(L"Jump to {0}"), {Clock(t)}), Clock(st.duration), "forward-10-sec"};
+        m.action = [t] {
+            if (!PS().fileLoaded || !PS().seekable) return;
+            const bool back = t < PS().position;
+            TheApp().player().SeekAbsolute(t, true);
+            Toast(Clock(t) + L" / " + Clock(PS().duration), back ? "backward-10-sec" : "forward-10-sec");
+        };
+        return m;
+    };
+
     constexpr float kW = 560;
     const Size client = w->ClientSize();
     ShowSearchMenu(w, {std::max(8.0f, (client.w - kW) / 2), 64, std::min(kW, client.w - 16), 0}, std::move(items),
-                   Tr(L"Find a command or setting"), std::min(kW, client.w - 16), 460);
+                   Tr(L"Find a command or setting"), std::min(kW, client.w - 16), 460, std::move(timeJump));
 }
 
 bool Enabled(Action a) {

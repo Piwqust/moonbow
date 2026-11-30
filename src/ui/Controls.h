@@ -5,6 +5,7 @@
 #include "ui/Widget.h"
 
 #include <functional>
+#include <optional>
 #include <utility>
 #include <string>
 #include <vector>
@@ -420,7 +421,7 @@ Widget* ShowContextMenu(Host* host, Point at, std::vector<MenuItem> items, std::
 // A menu with a search field always on top (the command palette): typing filters it, submenu
 // commands included.
 Widget* ShowSearchMenu(Host* host, const Rect& anchor, std::vector<MenuItem> items, std::wstring placeholder, float width,
-                       float maxHeight);
+                       float maxHeight, std::function<std::optional<MenuItem>(const std::wstring&)> dynamicItem = nullptr);
 
 // --- dialogs ----------------------------------------------------------------------------
 

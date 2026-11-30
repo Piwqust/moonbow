@@ -1347,9 +1347,11 @@ public:
     // Big icon buttons above the list (pause, next, fullscreen), as in the Windows 11 context menu.
     void SetQuick(std::vector<MenuItem> quick) { quick_ = std::move(quick); }
     // A search field always on top (the command palette), with this hint while it is empty.
-    void SetSearchField(std::wstring placeholder, float maxHeight) {
+    void SetSearchField(std::wstring placeholder, float maxHeight,
+                        std::function<std::optional<MenuItem>(const std::wstring&)> dynamicItem = nullptr) {
         placeholder_ = std::move(placeholder);
         maxH_ = maxHeight;
+        dynamicProvider_ = std::move(dynamicItem);
     }
 
     int IndexAt(float y) const {
@@ -1637,7 +1639,10 @@ public:
 private:
     const MenuItem& At(int i) const {
         const size_t n = items_.size();
-        return static_cast<size_t>(i) < n ? items_[static_cast<size_t>(i)] : flat_[static_cast<size_t>(i) - n];
+        if (static_cast<size_t>(i) < n) return items_[static_cast<size_t>(i)];
+        const size_t fi = static_cast<size_t>(i) - n;
+        if (fi < flat_.size()) return flat_[fi];
+        return *dynamicItem_;
     }
 
     // Leaf commands of the submenus, labelled with their path, for the filter.
@@ -1706,6 +1711,11 @@ private:
         child_ = nullptr;
         highlight_ = -1;
         visible_.clear();
+        dynamicItem_.reset();
+        if (!filter_.empty() && dynamicProvider_) {
+            dynamicItem_ = dynamicProvider_(filter_);
+            if (dynamicItem_) visible_.push_back(static_cast<int>(items_.size() + flat_.size()));
+        }
         for (size_t i = 0; i < items_.size(); ++i) {
             const MenuItem& m = items_[i];
             // The palette lists commands only: a group row would open its submenu over the results.
@@ -1800,7 +1810,8 @@ private:
 
     void Activate(int i) {
         // Typed matches inside submenus come after items_ (see Refilter).
-        if (i < 0 || i >= static_cast<int>(items_.size() + flat_.size())) return;
+        const int limit = static_cast<int>(items_.size() + flat_.size()) + (dynamicItem_ ? 1 : 0);
+        if (i < 0 || i >= limit) return;
         const MenuItem& m = At(i);
         if (m.separator || !m.enabled) return;
         if (!m.submenu.empty()) {
@@ -1830,6 +1841,8 @@ private:
     bool hasIcons_ = false, hasChecks_ = false;
     UINT_PTR submenuTimer_ = 0;
     Host* timerHost_ = nullptr;
+    std::function<std::optional<MenuItem>(const std::wstring&)> dynamicProvider_;
+    std::optional<MenuItem> dynamicItem_;
 };
 
 }  // namespace
@@ -1854,13 +1867,13 @@ Widget* ShowContextMenu(Host* host, Point at, std::vector<MenuItem> items, std::
 }
 
 Widget* ShowSearchMenu(Host* host, const Rect& anchor, std::vector<MenuItem> items, std::wstring placeholder, float width,
-                       float maxHeight) {
+                       float maxHeight, std::function<std::optional<MenuItem>(const std::wstring&)> dynamicItem) {
     if (!host || items.empty()) return nullptr;
     PopupOptions o;
     o.anchor = anchor;
     o.place = Place::Below;
     auto menu = std::make_unique<MenuPopup>(std::move(items), width, nullptr);
-    menu->SetSearchField(std::move(placeholder), maxHeight);
+    menu->SetSearchField(std::move(placeholder), maxHeight, std::move(dynamicItem));
     return host->ShowPopup(std::move(menu), o);
 }
 
