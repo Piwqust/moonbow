@@ -201,7 +201,7 @@ void Colorist::Start() {
                 SyncVideoColor();
                 if (Cfg().GetBool("colorist.gradeOn") && !settings::GradeOf(Cfg()).Neutral()) {
                     for (const auto& [name, value] : MpvOptionFor(Cfg(), "video.sharpen"))
-                        if (name == "glsl-shader-opts") player.ApplySetting(name, value);
+                        if (name == "glsl-shader-opts") TheApp().player().ApplySetting(name, value);
                 }
             }
         }

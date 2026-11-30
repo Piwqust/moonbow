@@ -117,7 +117,26 @@ public:
         return std::nullopt;
     }
 
+    void Clear() {
+        {
+            std::lock_guard lock(mu_);
+            jobs_.clear();
+            store_.clear();
+            asked_.clear();
+            checked_.clear();
+            watched_.clear();
+            healthySince_ = 0;
+            clearPrints_ = true;
+        }
+        DeleteFileW(DataFilePath(L"intros.json").c_str());
+    }
+
 private:
+    struct Job {
+        std::wstring path;
+        bool persist = true;
+    };
+
     // The playing episode has run two minutes without a stall, or is paused: the scan won't hold
     // up its start. UI thread; asked again and again as playback goes on (the skip button).
     bool GoodTimeToScan(const std::wstring& key) {
@@ -134,24 +153,10 @@ private:
     void Request(const std::wstring& path, const std::wstring& key) {
         if (!GoodTimeToScan(key) || OnNetwork(path)) return;
         if (!asked_.insert(key).second) return;
-        const bool persist = TheApp().config().GetBool("privacy.saveHistory") && !TheApp().history().Excluded(path);
+        const bool persist = TheApp().config().GetBool("privacy.saveHistory") && !TheApp().history().IsExcluded(path);
         jobs_.push_back({path, persist});
         if (!worker_.joinable()) worker_ = std::thread([this] { Run(); });
         wake_.notify_all();
-    }
-
-    void Clear() {
-        {
-            std::lock_guard lock(mu_);
-            jobs_.clear();
-            store_.clear();
-            asked_.clear();
-            checked_.clear();
-            watched_.clear();
-            healthySince_ = 0;
-            clearPrints_ = true;
-        }
-        DeleteFileW(DataFilePath(L"intros.json").c_str());
     }
 
     void Run() {
@@ -308,10 +313,6 @@ private:
         return samples;
     }
 
-    struct Job {
-        std::wstring path;
-        bool persist = true;
-    };
     std::mutex mu_;
     std::condition_variable wake_;
     bool quit_ = false;

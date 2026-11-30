@@ -895,7 +895,7 @@ void TestCorruptBackup() {
         CloseHandle(lockL);
         CHECK(c.SetDouble("audio.startupVolume", 10));
         CHECK(!c.Flush() && !c.Save());
-        CHECK(lib.AddRoot(dir));
+        CHECK(!lib.AddRoot(dir) && lib.Roots().empty());
         CHECK(!lib.Save());
     }  // the Config destructor flushes too
     CHECK(json::ReadFileUtf8(dir + L"\\settings.json", &after) && after == lockedSettings);
@@ -4598,8 +4598,10 @@ void TestHttpClient() {
             got = resp;
             *done = true;
         });
+        std::string orig, copy;
         CHECK(wait(done) && got.Ok() && got.savedPath == subDir + L"\\movie.2.srt");
-        CHECK(ReadAll(subPath) == "keep-me" && ReadAll(got.savedPath) == "{\"ok\":1}");
+        CHECK(json::ReadFileUtf8(subPath, &orig) && orig == "keep-me" &&
+              json::ReadFileUtf8(got.savedPath, &copy) && copy == "{\"ok\":1}");
     }
     server.join();
 
