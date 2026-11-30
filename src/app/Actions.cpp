@@ -683,6 +683,20 @@ void ShowCommandPalette() {
             scan.action = [] { TheApp().ScanCurrentLoudness(); };
             items.push_back(std::move(scan));
         }
+        {
+            const std::wstring loaded = TheApp().player().LoadedPath();
+            const bool local = PS().fileLoaded && !loaded.empty() && loaded.find(L"://") == std::wstring::npos;
+            MenuItem sheet{Tr(L"Export contact sheet (4×4 PNG)…"), L"", "grid"};
+            sheet.enabled = local && PS().hasVideo && PS().duration > 1.0;
+            sheet.action = [] { TheApp().ExportContactSheet(); };
+            items.push_back(std::move(sheet));
+
+            const LiveValues& lv = Live().V();
+            MenuItem clip{Tr(L"Export A-B loop clip…"), L"", "record"};
+            clip.enabled = local && !std::isnan(lv.abA) && !std::isnan(lv.abB) && lv.abB > lv.abA + 0.1;
+            clip.action = [] { TheApp().ExportAbClip(); };
+            items.push_back(std::move(clip));
+        }
     }
     // Any part of the player in a window of its own (app/player/DetachedWindows.h).
     MenuItem windows{Tr(L"Separate windows"), L"", "window"};

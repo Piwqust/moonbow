@@ -846,17 +846,31 @@ std::unique_ptr<Widget> PlaybackPanel(int id) {
                 TheApp().player().SetProperty("ab-loop-b", PS().position);
             };
             AddHint(s, Tr(L"Press A where the part starts and B where it ends; it then plays over and over."));
+            auto* exportClip = page->Add<ListRow>("record", Tr(L"Export A-B loop clip…"), nullptr, false);
+            exportClip->onClick = [] {
+                Later([] {
+                    ClosePlayerPanels();
+                    TheApp().ExportAbClip();
+                });
+            };
             auto* clear = page->Add<ListRow>("close", Tr(L"Clear the loop"), nullptr, false);
             clear->onClick = [] {
                 TheApp().player().SetProperty("ab-loop-a", std::string("no"));
                 TheApp().player().SetProperty("ab-loop-b", std::string("no"));
             };
-            auto sync = [a, b, clear, info] {
+            auto sync = [a, b, exportClip, clear, info] {
                 const LiveValues& v = Live().V();
                 a->kind = std::isnan(v.abA) ? ButtonKind::Secondary : ButtonKind::Primary;
                 b->kind = std::isnan(v.abB) ? ButtonKind::Secondary : ButtonKind::Primary;
                 const bool on = !std::isnan(v.abA) || !std::isnan(v.abB);
+                const std::wstring loaded = TheApp().player().LoadedPath();
+                const bool canExport = !std::isnan(v.abA) && !std::isnan(v.abB) && v.abB > v.abA + 0.1 &&
+                                       !loaded.empty() && loaded.find(L"://") == std::wstring::npos;
                 info->SetText(on ? LoopText() : std::wstring(Tr(L"Not set")));
+                if (exportClip->visible != canExport) {
+                    exportClip->visible = canExport;
+                    exportClip->InvalidateLayout();
+                }
                 if (clear->visible != on) {
                     clear->visible = on;
                     clear->InvalidateLayout();

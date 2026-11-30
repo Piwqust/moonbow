@@ -116,6 +116,8 @@ public:
     void OpenSubtitleDialog();
     void OpenUrl(const std::wstring& url);
     void ScanCurrentLoudness();
+    void ExportContactSheet();
+    void ExportAbClip();
     bool HasMedia() const;
 
     // --- navigation ---------------------------------------------------------------

@@ -31,6 +31,7 @@
 #include "app/player/PlayerView.h"
 #include "audio/Loudness.h"
 #include "audio/LoudnessScanner.h"
+#include "video/ContactSheet.h"
 #include "app/settings/ShortcutStore.h"
 #include "core/SettingsSchema.h"
 #include "gfx/Gpu.h"
@@ -1363,6 +1364,99 @@ void App::ScanCurrentLoudness() {
             swprintf_s(lufsBuf, L"%.1f", res.integratedLufs);
             swprintf_s(gainBuf, L"%+.1f", gain);
             ShowToast(main_.get(), Fmt(Tr(L"Loudness: {0} LUFS ({1} dB)"), {lufsBuf, gainBuf}), "waveform_twotone", 5000);
+        };
+    });
+}
+
+namespace {
+
+std::wstring PickSaveExportPath(HWND owner, const std::wstring& defaultName, const wchar_t* filterLabel,
+                                const wchar_t* pattern, const wchar_t* defExt) {
+    gfx::ComPtr<IFileDialog> dlg;
+    if (FAILED(ui::Host::CoCreateDialog(CLSID_FileSaveDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dlg))))
+        return {};
+    const COMDLG_FILTERSPEC spec[] = {{filterLabel, pattern}};
+    dlg->SetFileTypes(1, spec);
+    dlg->SetDefaultExtension(defExt);
+    FILEOPENDIALOGOPTIONS opts = 0;
+    dlg->GetOptions(&opts);
+    dlg->SetOptions(opts | FOS_FORCEFILESYSTEM | FOS_OVERWRITEPROMPT);
+    dlg->SetFileName(defaultName.c_str());
+    if (FAILED(dlg->Show(owner))) return {};
+    gfx::ComPtr<IShellItem> item;
+    PWSTR path = nullptr;
+    std::wstring out;
+    if (SUCCEEDED(dlg->GetResult(&item)) && SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path))) {
+        out = path;
+        CoTaskMemFree(path);
+    }
+    return out;
+}
+
+std::wstring StemOf(const std::wstring& path) {
+    std::wstring name = FileNameOf(path);
+    const size_t dot = name.find_last_of(L'.');
+    if (dot != std::wstring::npos && dot > 0) name.resize(dot);
+    return name;
+}
+
+}  // namespace
+
+void App::ExportContactSheet() {
+    if (quitting_ || !main_ || ui::Host::Automation() || !player_.FileSettled() || !player_.State().hasVideo ||
+        player_.State().duration <= 1.0 || !player_.Api().mpv_create)
+        return;
+    const std::wstring src = player_.LoadedPath();
+    if (src.empty() || IsUrl(src)) return;
+    const std::wstring filterLabel = Tr(L"PNG image (.png)");
+    const std::wstring out =
+        PickSaveExportPath(main_->Hwnd(), StemOf(src) + L" - Contact Sheet.png", filterLabel.c_str(), L"*.png", L"png");
+    if (out.empty()) return;
+
+    ShowToast(main_.get(), Tr(L"Generating contact sheet…"), "grid", 4000);
+    const MpvApi api = player_.Api();
+    const double duration = player_.State().duration;
+    RunInBackground([this, api, src, duration, out]() -> std::function<void()> {
+        const bool ok = video::GenerateContactSheet(api, nullptr, src, duration, out);
+        return [this, ok, out] {
+            if (quitting_ || !main_) return;
+            if (!ok) {
+                ShowToast(main_.get(), Tr(L"Could not create contact sheet"), "info");
+                return;
+            }
+            ShowToast(main_.get(), Tr(L"Contact sheet saved"), "grid", 6000, Tr(L"Open"),
+                      [out] { ui::Host::ShellOpen(nullptr, L"open", out.c_str(), nullptr, nullptr, SW_SHOWNORMAL); });
+        };
+    });
+}
+
+void App::ExportAbClip() {
+    if (quitting_ || !main_ || ui::Host::Automation() || !player_.FileSettled() || !player_.Api().mpv_create) return;
+    const std::wstring src = player_.LoadedPath();
+    if (src.empty() || IsUrl(src)) return;
+    const LiveValues& lv = Live().V();
+    if (std::isnan(lv.abA) || std::isnan(lv.abB) || lv.abB <= lv.abA + 0.1) return;
+
+    const std::wstring filterLabel = Tr(L"Matroska video (.mkv)");
+    const std::wstring out =
+        PickSaveExportPath(main_->Hwnd(), StemOf(src) + L" - Clip.mkv", filterLabel.c_str(), L"*.mkv", L"mkv");
+    if (out.empty()) return;
+
+    ShowToast(main_.get(), Tr(L"Exporting A-B clip…"), "record", 4000);
+    const MpvApi api = player_.Api();
+    const double a = lv.abA, b = lv.abB;
+    RunInBackground([this, api, src, a, b, out]() -> std::function<void()> {
+        const bool ok = video::ExportAbClip(api, src, a, b, out);
+        return [this, ok, out] {
+            if (quitting_ || !main_) return;
+            if (!ok) {
+                ShowToast(main_.get(), Tr(L"Could not export clip"), "info");
+                return;
+            }
+            ShowToast(main_.get(), Tr(L"Clip exported"), "record", 6000, Tr(L"Open folder"), [out] {
+                const std::wstring arg = L"/select,\"" + out + L"\"";
+                ui::Host::ShellOpen(nullptr, L"open", L"explorer.exe", arg.c_str(), nullptr, SW_SHOWNORMAL);
+            });
         };
     });
 }

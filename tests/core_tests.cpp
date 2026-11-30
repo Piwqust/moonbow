@@ -37,6 +37,7 @@
 #include "../src/setup/Package.h"
 #include "../src/setup/UpdateFeed.h"
 #include "../src/torrent/TorrentSource.h"
+#include "../src/video/ContactSheet.h"
 #include "../src/video/Grade.h"
 #include "../src/video/Scopes.h"
 
@@ -5757,6 +5758,19 @@ void TestTimecode() {
     CHECK(cfg.GetBool("colorist.timecode"));
 }
 
+void TestContactSheetPlan() {
+    const video::ContactSheetPlan empty = video::PlanContactSheet(0.0);
+    CHECK(empty.timestamps.empty());
+    CHECK(empty.canvasW > 1000 && empty.canvasH > 600);
+
+    const video::ContactSheetPlan plan = video::PlanContactSheet(1200.0);
+    CHECK(plan.cols == 4 && plan.rows == 4);
+    CHECK(plan.timestamps.size() == 16);
+    CHECK(std::fabs(plan.timestamps.front() - 60.0) < 1e-6);
+    CHECK(std::fabs(plan.timestamps.back() - 1140.0) < 1e-6);
+    for (size_t i = 1; i < plan.timestamps.size(); ++i) CHECK(plan.timestamps[i] > plan.timestamps[i - 1]);
+}
+
 struct TestCase {
     const char* name;
     void (*fn)();
@@ -5856,6 +5870,7 @@ const TestCase kTests[] = {
     {"torrent_window", TestTorrentWindow},
     {"torrent_proxy", TestTorrentProxy},
     {"timecode", TestTimecode},
+    {"contact_sheet", TestContactSheetPlan},
     {"config_wrong_shape", TestConfigWrongShape},
 };
 
