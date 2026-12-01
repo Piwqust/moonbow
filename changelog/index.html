@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Журнал изменений Moonbow</title>
-<meta name="description" content="Что происходило с плеером Moonbow (до 25 октября Lumen) с 17 октября по 24 ноября 2026: 47 глав, по одной на раунд правок, с рисунком к каждой.">
+<meta name="description" content="Что происходило с плеером Moonbow (до 25 октября Lumen) с 17 октября по 30 ноября 2026: 60 глав, по одной на раунд правок, с рисунком к каждой.">
 <meta name="color-scheme" content="dark light">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Crect width='18' height='18' rx='4' fill='%230E0E0E'/%3E%3Cpath d='M7 5.5v7l5.5-3.5z' fill='%23EDEDED'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -397,21 +397,21 @@ h2.t:focus { outline: none; }
 <div class="wrap">
   <header class="top">
     <span class="mark"><svg viewBox="0 0 24 12" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2.5 11.5a9.5 9.5 0 0 1 19 0"/><path d="M5.5 11.5a6.5 6.5 0 0 1 13 0"/><path d="M8.5 11.5a3.5 3.5 0 0 1 7 0"/></g></svg>Moonbow</span>
-    <span>17.10 → 28.11.2026 · 55 глав</span>
+    <span>17.10 → 30.11.2026 · 60 глав</span>
   </header>
 
   <section class="hero grid" id="now" aria-labelledby="h1">
     <h1 id="h1">Moonbow,<br>глава за главой</h1>
-    <p class="lede"><strong>Moonbow</strong> (до 25 октября он назывался Lumen): минималистичный видео- и аудиоплеер для Windows с медиатекой, на C++20, Direct2D и libmpv, в монохроме «белый на чёрном». Здесь всё, что с ним произошло с 17 октября по 28 ноября: глава на каждый раунд правок, от новых к старым.</p>
+    <p class="lede"><strong>Moonbow</strong> (до 25 октября он назывался Lumen): минималистичный видео- и аудиоплеер для Windows с медиатекой, на C++20, Direct2D и libmpv, в монохроме «белый на чёрном». Здесь всё, что с ним произошло с 17 октября по 30 ноября: глава на каждый раунд правок, от новых к старым.</p>
     <aside class="now" aria-labelledby="now-h">
-      <h2 id="now-h">Где проект сейчас, 28.11</h2>
+      <h2 id="now-h">Где проект сейчас, 30.11</h2>
       <dl>
-        <div><dt>Состояние</dt><dd>Вышли 0.1.0, 0.2.0, 0.3.0 и 0.4.0 (24.11), репозиторий публичный, сайт на своём сервере, установленный Moonbow обновляется сам. В main после 0.4.0: торренты, инструменты колориста, простые настройки и исправления после полного аудита; ваш Moonbow уже обновлён этой сборкой (98bc41c). 93 теста, 9244 проверки, ошибок нет.</dd></div>
+        <div><dt>Состояние</dt><dd>Вышли 0.1.0, 0.2.0, 0.3.0 и 0.4.0 (24.11), репозиторий публичный, сайт на своём сервере, установленный Moonbow обновляется сам. В main после 0.4.0: волны исправлений гонок и стабильности, диалоговый буст и палитра команд, умные фильтры и пресеты колориста, замер громкости R128, контакт-листы 4×4, вырезка фрагментов, локальный пульт в браузере с QR-кодом и сервер команд по именованному каналу (a7c0d6d). 97 тестов, 9695 проверок, ошибок нет.</dd></div>
         <div><dt>Последнее</dt><dd><ol class="latest"></ol></dd></div>
         <div><dt>Открыто</dt><dd>Из аудита: кэш встроенных обложек на диске, очередь в одном месте, остаток защиты выпуска (отдельная задача подписи, actions по SHA, срок годности ленты), /analyze и AddressSanitizer в проверках. Субтитры из речи и облегчённый libmpv ждут скачивания. Запрос в winget-pkgs не отправлен.</dd></div>
-        <div><dt>Проверить вам руками</dt><dd>Торрент с раздачей, где много сидов, инструменты колориста на своих роликах, скробблинг и Discord со своими ключами, DVD или Blu-ray с меню, «От батареи» на ноутбуке, удвоение кадров на AMD.</dd></div>
+        <div><dt>Проверить вам руками</dt><dd>Локальный веб-пульт на телефоне по QR-коду, контакт-лист 4×4 и вырезку фрагмента A-B без перекодирования, нормализацию громкости R128, глобальные горячие клавиши, торрент с раздачей, где много сидов, инструменты колориста на своих роликах.</dd></div>
         <div><dt>Решения, которые можно поменять</dt><dd>Ключи сервисов вписывают пользователи, украинский перевод не загружается, поиск заставок по звуку включён по умолчанию, прокси торрентов вида http://host:port считается ошибкой.</dd></div>
-        <div><dt>Ждут вашего выбора</dt><dd>Экономия видеопамяти на 4K (734 → 662 МБ) и при деинтерлейсе «Авто», две двери «открыть», крупные карточки на главной, число категорий настроек, субтитры через Whisper, веб-пульт, DLNA и Chromecast, SVP.</dd></div>
+        <div><dt>Ждут вашего выбора</dt><dd>Экономия видеопамяти на 4K (734 → 662 МБ) и при деинтерлейсе «Авто», две двери «открыть», крупные карточки на главной, число категорий настроек, субтитры через Whisper, DLNA и Chromecast, SVP.</dd></div>
         <div><dt>Проверено только по коду</dt><dd>Сбой видеодрайвера, два монитора с разным масштабом, настоящий выход из Windows, настоящая программа чтения с экрана, обновление при двух открытых окнах, настоящая сетевая папка, видеокарты AMD и Intel, HDR.</dd></div>
       </dl>
     </aside>
@@ -433,6 +433,272 @@ h2.t:focus { outline: none; }
 </div>
 
 <main id="chapters" class="wrap" tabindex="-1">
+<article class="ch grid flip" id="ch-60" data-n="60" data-topic="features" data-date="30.11" aria-labelledby="t60">
+  <div class="meta"><span class="num">60</span><span class="date">30.11.2026</span><span class="tag">Новое</span><span class="state">в main, 30.11</span></div>
+  <div class="body">
+    <h2 class="t" id="t60" tabindex="-1">Локальный веб-пульт с QR-кодом и канал команд</h2>
+    <p class="say">Moonbow научился управляться снаружи двумя способами: с телефона по локальной сети через QR-код, и с рабочего стола по именованному каналу или глобальным клавишам поверх любых окон.</p>
+    <ul>
+      <li>Включив <code>network.webRemote</code>, можно открыть диалог <code>ShowWebRemoteDialog</code>: встроенный энкодер ISO/IEC 18004 в <code>src/net/QrCode.h</code> рисует QR-код прямо в Direct2D, а <code>BCryptGenRandom</code> выдаёт 6-значный PIN с проверкой за постоянное время на порту 8765.</li>
+      <li>Пульт работает в браузере телефона по домашнему Wi-Fi без интернета и сторонних приложений.</li>
+      <li>Именованный канал <code>\\.\pipe\moonbow-ipc</code> (<code>extensions.ipcServer</code>) принимает JSON-команды от скриптов и лаунчеров.</li>
+      <li>Глобальные горячие клавиши <code>Ctrl+Alt+Пробел</code> и <code>Стрелки</code> (<code>controls.globalHotkeys</code>) срабатывают при свёрнутом плеере, а <code>network.torrentAssociations</code> регистрирует <code>.torrent</code> и <code>magnet:</code> в ветке HKCU вместе с <code>performance.lazyPlayerInit</code>.</li>
+    </ul>
+    <dl class="figs">
+      <div><dd>8765</dd><dt>порт локального веб-пульта</dt></div>
+      <div><dd>6 цифр</dd><dt>PIN из BCryptGenRandom</dt></div>
+      <div><dd>ISO 18004</dd><dt>QR-код, нарисованный в Direct2D</dt></div>
+    </dl>
+    <p class="src">Коммиты: <code>a7c0d6d</code>, <code>0964070</code>, <code>b4aa867</code></p>
+  </div>
+  <figure class="plate">
+    <div class="frame">
+      <svg class="ill" data-keys="22,88;458,88;458,208" viewBox="0 0 480 300" role="img" aria-label="Диалог Moonbow с QR-кодом и 6-значным PIN ведёт к веб-пульту на телефоне по порту 8765 и к каналу JSON-команд moonbow-ipc">
+        <rect class="pn" x="40" y="36" width="160" height="228" rx="6"/>
+        <text class="tm" x="56" y="60">веб-пульт · 8765</text>
+        <rect class="cd" x="72" y="76" width="96" height="96" rx="4"/>
+        <rect class="ik" x="80" y="84" width="24" height="24" rx="2"/><rect class="pn" x="84" y="88" width="16" height="16"/><rect class="ik" x="88" y="92" width="8" height="8"/>
+        <rect class="ik" x="136" y="84" width="24" height="24" rx="2"/><rect class="pn" x="140" y="88" width="16" height="16"/><rect class="ik" x="144" y="92" width="8" height="8"/>
+        <rect class="ik" x="80" y="140" width="24" height="24" rx="2"/><rect class="pn" x="84" y="144" width="16" height="16"/><rect class="ik" x="88" y="148" width="8" height="8"/>
+        <rect class="ik" x="112" y="88" width="8" height="8"/><rect class="ik" x="116" y="108" width="12" height="12"/>
+        <rect class="ik" x="84" y="116" width="12" height="8"/><rect class="ik" x="136" y="116" width="16" height="8"/>
+        <rect class="ik" x="116" y="132" width="12" height="12"/><rect class="ik" x="140" y="144" width="16" height="16"/>
+        <rect class="dp" x="60" y="188" width="120" height="28" rx="4"/>
+        <text class="tr" x="80" y="207">PIN 482 915</text>
+        <text class="t" x="68" y="240">QR-код в Direct2D</text>
+
+        <path class="ln" d="M212 96h36m-6-5l6 5-6 5"/>
+        <path class="ln" d="M212 208h36m-6-5l6 5-6 5"/>
+
+        <rect class="cd" x="260" y="36" width="180" height="120" rx="6"/>
+        <text class="tm" x="276" y="60">телефон в сети</text>
+        <rect class="dp" x="276" y="72" width="148" height="24" rx="4"/>
+        <text class="t" x="288" y="88">192.168.x.x:8765</text>
+        <rect class="ac" x="276" y="108" width="52" height="28" rx="4"/>
+        <text class="tk" x="285" y="126">Пауза</text>
+        <rect class="dp" x="334" y="108" width="42" height="28" rx="4"/>
+        <text class="t" x="342" y="126">-10с</text>
+        <rect class="dp" x="382" y="108" width="42" height="28" rx="4"/>
+        <text class="t" x="390" y="126">+10с</text>
+
+        <rect class="cd" x="260" y="172" width="180" height="92" rx="6"/>
+        <text class="tm" x="276" y="196">канал moonbow-ipc</text>
+        <rect class="dp" x="276" y="208" width="148" height="20" rx="3"/>
+        <text class="t" x="284" y="222">{"cmd": JSON}</text>
+        <text class="t" x="276" y="248">Ctrl+Alt+клавиши</text>
+      </svg>
+    </div>
+    <ol class="keys"><li data-k="1">QR-код строится внутри плеера без внешних картинок; PIN проверяется за постоянное время</li><li data-k="2">Браузер телефона держит только локальную страницу пульта в своей подсети</li><li data-k="3">Именованный канал и глобальные клавиши выключаются настройками по отдельности</li></ol>
+    <figcaption>Рис. 60. Локальный веб-пульт с QR-кодом и канал JSON-команд</figcaption>
+  </figure>
+</article>
+
+<article class="ch grid" id="ch-59" data-n="59" data-topic="features" data-date="30.11" aria-labelledby="t59">
+  <div class="meta"><span class="num">59</span><span class="date">30.11.2026</span><span class="tag">Новое</span><span class="state">в main, 30.11</span></div>
+  <div class="body">
+    <h2 class="t" id="t59" tabindex="-1">Громкость EBU R128, контакт-лист 4×4 и вырезка A-B</h2>
+    <p class="say">Плеер научился измерять и выравнивать громкость фильмов и альбомов без изменения файлов, собирать лист из 16 кадров в PNG и сохранять отмеченный отрезок A-B без перекодирования.</p>
+    <ul>
+      <li><code>LoudnessScanner</code> считает интегрированную громкость каждого файла (<code>loudnessLufs</code>), а <code>audio.loudnessAutoGain</code> подтягивает усиление к выбранной цели <code>audio.loudnessTarget</code> от −24 до −10 LUFS.</li>
+      <li><code>ContactSheet</code> строит PNG-сетку 4×4 из 16 кадров по всей длине видео с временными метками и шапкой с данными файла.</li>
+      <li>Режим <code>stream-record</code> вырезает отрезок цикла A-B в отдельный файл с исходными дорожками и без повторного сжатия.</li>
+    </ul>
+    <dl class="figs">
+      <div><dd>−24..-10</dd><dt>диапазон цели в LUFS</dt></div>
+      <div><dd>4 × 4</dd><dt>кадров в контакт-листе PNG</dt></div>
+      <div><dd>0</dd><dt>перекодирований при вырезке A-B</dt></div>
+    </dl>
+    <p class="src">Коммиты: <code>15132c3</code>, <code>ff00db5</code></p>
+  </div>
+  <figure class="plate">
+    <div class="frame">
+      <svg class="ill" data-keys="22,92;458,92" viewBox="0 0 480 300" role="img" aria-label="Слева выравнивание разных файлов к целевому уровню в LUFS по EBU R128. Справа контакт-лист из шестнадцати кадров 4 на 4 и отрезок A-B без перекодирования">
+        <text class="tm" x="40" y="36">громкость EBU R128</text>
+        <text class="t" x="40" y="64">тихий файл</text>
+        <rect class="ms" x="40" y="72" width="76" height="14" rx="3"/><text class="tr" x="124" y="84">−23</text>
+        <rect class="ac" x="40" y="90" width="124" height="14" rx="3"/><text class="tr" x="172" y="102">−16</text>
+        <text class="t" x="40" y="132">громкий файл</text>
+        <rect class="ms" x="40" y="140" width="168" height="14" rx="3"/><text class="tr" x="216" y="152">−8</text>
+        <rect class="ac" x="40" y="158" width="124" height="14" rx="3"/><text class="tr" x="172" y="170">−16</text>
+        <path class="ld" d="M164.5 64v116"/>
+        <text class="t" x="40" y="204">цель: −24..-10 LUFS</text>
+        <text class="t" x="40" y="224">исходный файл не трогаем</text>
+
+        <path class="ln" d="M244.5 28v244"/>
+
+        <text class="tm" x="264" y="36">лист 4×4 и отрезок A-B</text>
+        <rect class="cd" x="264" y="48" width="176" height="148" rx="4"/>
+        <rect class="dp" x="272" y="60" width="36" height="24" rx="2"/><rect class="dp" x="312" y="60" width="36" height="24" rx="2"/><rect class="dp" x="352" y="60" width="36" height="24" rx="2"/><rect class="dp" x="392" y="60" width="36" height="24" rx="2"/>
+        <rect class="dp" x="272" y="92" width="36" height="24" rx="2"/><rect class="dp" x="312" y="92" width="36" height="24" rx="2"/><rect class="dp" x="352" y="92" width="36" height="24" rx="2"/><rect class="dp" x="392" y="92" width="36" height="24" rx="2"/>
+        <rect class="dp" x="272" y="124" width="36" height="24" rx="2"/><rect class="dp" x="312" y="124" width="36" height="24" rx="2"/><rect class="dp" x="352" y="124" width="36" height="24" rx="2"/><rect class="dp" x="392" y="124" width="36" height="24" rx="2"/>
+        <rect class="dp" x="272" y="156" width="36" height="24" rx="2"/><rect class="dp" x="312" y="156" width="36" height="24" rx="2"/><rect class="dp" x="352" y="156" width="36" height="24" rx="2"/><rect class="dp" x="392" y="156" width="36" height="24" rx="2"/>
+
+        <rect class="dp" x="264" y="212" width="176" height="12" rx="4"/>
+        <rect class="ac" x="304" y="212" width="76" height="12" rx="2"/>
+        <text class="t" x="300" y="242">A</text>
+        <text class="t" x="372" y="242">B</text>
+        <text class="t" x="264" y="264">вырезка A-B без потерь</text>
+      </svg>
+    </div>
+    <ol class="keys"><li data-k="1">Значение loudnessLufs пишется в карточку; гейн применяется при воспроизведении</li><li data-k="2">ContactSheet генерирует 16 кадров в PNG; stream-record копирует потоки без перекодирования</li></ol>
+    <figcaption>Рис. 59. Выравнивание громкости и экспорт кадров и отрезков</figcaption>
+  </figure>
+</article>
+
+<article class="ch grid wide" id="ch-58" data-n="58" data-topic="features" data-date="30.11" aria-labelledby="t58">
+  <div class="meta"><span class="num">58</span><span class="date">30.11.2026</span><span class="tag">Новое</span><span class="state">в main, 30.11</span></div>
+  <div class="body">
+    <h2 class="t" id="t58" tabindex="-1">Палитра Ctrl+K, умные виды, живой наблюдатель и пресеты колориста</h2>
+    <p class="say">Большая волна удобства: быстрые переключения из палитры команд, умные фильтры сериалов, диалоговый буст, пресеты цветокоррекции и обновление папок на лету.</p>
+    <ul>
+      <li>Палитра <code>Ctrl+K</code> теперь переключает дорожки, главы и закладки, хранит быстрые тумблеры и понимает прыжок к таймкоду.</li>
+      <li>В разделе «Видео» появились умные фильтры (<code>All</code>, <code>Unwatched</code>, <code>In progress</code>, <code>Watched</code>, <code>Feature length (&gt; 60m)</code>), счётчик <code>Season X · Y/Z watched</code> и действия <code>Mark Show Watched</code> / <code>Unwatched</code>.</li>
+      <li>Добавлены <code>audio.dialogueBoost</code> для чёткой речи, фильтр изменённых настроек <code>Modified</code> и экспорт или импорт профиля в JSON.</li>
+      <li>Наблюдатель папок на базе <code>ReadDirectoryChangesW</code> обновляет кэш за <code>O(N)</code>; откреплённые окна получили бесшовную панель при наведении; в колористе появились пресеты в <code>grades.json</code> (<code>Clean Contrast</code>, <code>Warm Film</code>, <code>Cool Matte</code>) и таймкод SMPTE (<code>colorist.timecode</code>, <code>container-fps</code>).</li>
+      <li>Добавлены <code>build.bat fast</code> и многопоточная сборка тестов <code>/MP</code>.</li>
+    </ul>
+    <dl class="figs">
+      <div><dd>5 видов</dd><dt>умных фильтров библиотеки видео</dt></div>
+      <div><dd>3 пресета</dd><dt>колориста в grades.json и SMPTE</dt></div>
+      <div><dd>8 + 1</dd><dt>коммитов второй волны и умных видов</dt></div>
+    </dl>
+    <p class="src">Коммиты: <code>e345f7e</code>..<code>6ce9921</code>, <code>5224979</code></p>
+  </div>
+  <figure class="plate">
+    <div class="frame">
+      <svg class="ill" data-keys="22,84;320,84;616,84" viewBox="0 0 960 300" role="img" aria-label="Три панели улучшений: слева палитра Ctrl+K с дорожками и прыжком по таймкоду, в центре умные фильтры библиотеки и прогресс сезона, справа пресеты колориста и таймкод SMPTE">
+        <rect class="pn" x="40" y="36" width="264" height="228" rx="6"/>
+        <text class="tm" x="56" y="60">палитра команд Ctrl+K</text>
+        <rect class="dp" x="56" y="72" width="232" height="28" rx="4"/>
+        <text class="tr" x="68" y="91">&gt; 01:23:45</text>
+        <rect class="ac" x="56" y="112" width="232" height="28" rx="4"/>
+        <text class="tk" x="68" y="130">Перейти к 01:23:45</text>
+        <rect class="dp" x="56" y="148" width="232" height="28" rx="4"/>
+        <text class="t" x="68" y="166">Дорожки, главы, закладки</text>
+        <rect class="dp" x="56" y="184" width="232" height="28" rx="4"/>
+        <text class="t" x="68" y="202">Буст речи и настройки JSON</text>
+        <text class="t" x="56" y="244">фильтр Modified в настройках</text>
+
+        <rect class="pn" x="336" y="36" width="264" height="228" rx="6"/>
+        <text class="tm" x="352" y="60">умные виды и наблюдатель</text>
+        <rect class="dp" x="352" y="76" width="60" height="24" rx="4"/><text class="t" x="368" y="92">All</text>
+        <rect class="ac" x="420" y="76" width="88" height="24" rx="4"/><text class="tk" x="430" y="92">Unwatched</text>
+        <rect class="dp" x="516" y="76" width="68" height="24" rx="4"/><text class="t" x="528" y="92">&gt; 60m</text>
+        <rect class="cd" x="352" y="116" width="232" height="68" rx="4"/>
+        <text class="tr" x="368" y="140">Season 1 · 6/10 watched</text>
+        <rect class="dp" x="368" y="156" width="200" height="10" rx="3"/>
+        <rect class="ac" x="368" y="156" width="120" height="10" rx="3"/>
+        <rect class="dp" x="352" y="200" width="232" height="44" rx="4"/>
+        <text class="t" x="364" y="220">ReadDirectoryChangesW</text>
+        <text class="t" x="364" y="236">слияние кэша за O(N)</text>
+
+        <rect class="pn" x="632" y="36" width="288" height="228" rx="6"/>
+        <text class="tm" x="648" y="60">колорист и откреплённые окна</text>
+        <rect class="cd" x="648" y="76" width="256" height="96" rx="4"/>
+        <text class="tr" x="664" y="100">01:14:22:08 SMPTE</text>
+        <rect class="ac" x="664" y="116" width="112" height="22" rx="4"/><text class="tk" x="672" y="131">Clean Contrast</text>
+        <rect class="dp" x="784" y="116" width="104" height="22" rx="4"/><text class="t" x="794" y="131">Warm Film</text>
+        <rect class="dp" x="664" y="144" width="104" height="20" rx="4"/><text class="t" x="674" y="158">Cool Matte</text>
+        <rect class="dp" x="648" y="188" width="256" height="56" rx="4"/>
+        <text class="t" x="660" y="210">grades.json · container-fps</text>
+        <text class="t" x="660" y="228">рабочая область без рамки</text>
+      </svg>
+    </div>
+    <ol class="keys"><li data-k="1">Палитра Ctrl+K и фильтр Modified сокращают путь до дорожек и изменённых флагов</li><li data-k="2">Умные виды и ReadDirectoryChangesW держат сериалы и папки актуальными без ручного скана</li><li data-k="3">В колористе сохраняются три готовых стиля и включается покадровый таймкод SMPTE</li></ol>
+    <figcaption>Рис. 58. Новые инструменты навигации, библиотеки и колориста</figcaption>
+  </figure>
+</article>
+
+<article class="ch grid flip" id="ch-57" data-n="57" data-topic="access" data-date="30.11" aria-labelledby="t57">
+  <div class="meta"><span class="num">57</span><span class="date">30.11.2026</span><span class="tag">Доступность</span><span class="state">в main, 30.11</span></div>
+  <div class="body">
+    <h2 class="t" id="t57" tabindex="-1">Изоляция модалок в UIA, прокси-сеть и блокировка каталога</h2>
+    <p class="say">Часть исправлений первой волны касается доступности, сети и целостности данных: считыватель экрана больше не уходит за открытое окно, сеть слушается прокси, а две копии не портят каталог.</p>
+    <ul>
+      <li>В дереве UI Automation модальные диалоги изолированы от фона; уточнён хит-тест карточек в <code>ItemGrid</code>.</li>
+      <li>HTTP-клиент учитывает прокси и держит отдельный backoff на каждый хост; убрана гонка при загрузке субтитров и поправлена работа <code>IntroFinder</code>.</li>
+      <li>Установщик умеет делать бэкап и безопасный откат; каталог данных блокируется от одновременного запуска, ошибки сохранения библиотеки больше не игнорируются, а торрент-кэш соблюдает свой бюджет на диске.</li>
+    </ul>
+    <dl class="figs">
+      <div><dd>1 копия</dd><dt>эксклюзивная блокировка каталога</dt></div>
+      <div><dd>0</dd><dt>потерянных ошибок сохранения</dt></div>
+    </dl>
+    <p class="src">Первая волна: доступность, сеть и надёжность до <code>2474923</code></p>
+  </div>
+  <figure class="plate">
+    <div class="frame">
+      <svg class="ill" data-keys="22,88;458,200" viewBox="0 0 480 300" role="img" aria-label="Сверху изоляция открытого модального диалога от фоновой сетки в дереве доступности UIA. Снизу эксклюзивная блокировка каталога данных и откат установщика">
+        <text class="tm" x="40" y="36">дерево UI Automation</text>
+        <rect class="dp" x="40" y="52" width="168" height="84" rx="4"/>
+        <text class="t" x="56" y="78">фон скрыт от UIA</text>
+        <text class="t" x="56" y="98">ItemGrid не забирает</text>
+        <text class="t" x="56" y="114">фокус под окном</text>
+
+        <rect class="oa" x="232" y="52" width="208" height="84" rx="4"/>
+        <text class="tr" x="248" y="78">активная модалка</text>
+        <rect class="ac" x="248" y="92" width="88" height="24" rx="4"/><text class="tk" x="260" y="108">фокус здесь</text>
+
+        <path class="ln" d="M40 156h400"/>
+
+        <text class="tm" x="40" y="182">каталог данных и сеть</text>
+        <rect class="cd" x="40" y="196" width="184" height="68" rx="4"/>
+        <text class="tr" x="56" y="220">блокировка каталога</text>
+        <text class="t" x="56" y="242">откат бэкапа и лимит кэша</text>
+
+        <rect class="cd" x="244" y="196" width="196" height="68" rx="4"/>
+        <text class="tr" x="260" y="220">HTTP-прокси и backoff</text>
+        <text class="t" x="260" y="242">без гонки субтитров</text>
+      </svg>
+    </div>
+    <ol class="keys"><li data-k="1">При открытом диалоге UIA видит только его элементы, не проваливаясь в сетку позади</li><li data-k="2">Блокировка каталога, проверка ошибок записи и бэкап защищают библиотеку при сбоях</li></ol>
+    <figcaption>Рис. 57. Изоляция модалок и защита каталога данных</figcaption>
+  </figure>
+</article>
+
+<article class="ch grid" id="ch-56" data-n="56" data-topic="window" data-date="30.11" aria-labelledby="t56">
+  <div class="meta"><span class="num">56</span><span class="date">30.11.2026</span><span class="tag">Исправления</span><span class="state">в main, 30.11</span></div>
+  <div class="body">
+    <h2 class="t" id="t56" tabindex="-1">Гонки в плеере, точность LUT и восстановление GPU после TDR</h2>
+    <p class="say">Волна глубоких исправлений в ядре: убраны гонки данных между потоком воспроизведения и колористом, выправлена цветопередача LUT/HDR и добавлено восстановление после сброса видеодрайвера.</p>
+    <ul>
+      <li>Устранены гонки данных в воспроизведении и уточнена математика GPU-конвейера LUT и HDR у колориста.</li>
+      <li>При сбое видеодрайвера (TDR) плеер повторяет восстановление D3D11 и позволяет прервать долгую операцию по клавише <code>Esc</code>.</li>
+      <li>Набор проверок пополнился новыми сценариями: с 93 тестов и 9244 проверок до 97 тестов и 9695 проверок без единого падения.</li>
+    </ul>
+    <dl class="figs">
+      <div><dd>93 → 97</dd><dt>тестов в релизном прогоне</dt></div>
+      <div><dd>9244 → 9695</dd><dt>проверок после всех трёх волн</dt></div>
+    </dl>
+    <p class="src">Первая волна: ядро от <code>5a5b92f</code></p>
+  </div>
+  <figure class="plate">
+    <div class="frame">
+      <svg class="ill" data-keys="22,88;458,200" viewBox="0 0 480 300" role="img" aria-label="Сверху восстановление D3D11 после сброса драйвера TDR с отменой по Esc. Снизу синхронизация состояния плеера и точный расчёт LUT и HDR">
+        <text class="tm" x="40" y="36">восстановление GPU после TDR</text>
+        <rect class="dp" x="40" y="56" width="84" height="44" rx="4"/><text class="t" x="56" y="82">сбой TDR</text>
+        <path class="ln" d="M128 78h28m-6-5l6 5-6 5"/>
+        <rect class="ac" x="160" y="56" width="128" height="44" rx="4"/><text class="tk" x="174" y="82">повтор D3D11</text>
+        <path class="ln" d="M292 78h28m-6-5l6 5-6 5"/>
+        <rect class="cd" x="324" y="56" width="116" height="44" rx="4"/><text class="tr" x="344" y="82">кадр готов</text>
+        <text class="t" x="160" y="122">Esc отменяет долгое ожидание</text>
+
+        <path class="ln" d="M40 152h400"/>
+
+        <text class="tm" x="40" y="180">ядро плеера и колорист</text>
+        <rect class="cd" x="40" y="196" width="184" height="64" rx="4"/>
+        <text class="tr" x="56" y="220">без гонок потоков</text>
+        <text class="t" x="56" y="242">снимок состояния кадра</text>
+
+        <rect class="cd" x="244" y="196" width="196" height="64" rx="4"/>
+        <text class="tr" x="260" y="220">точность LUT и HDR</text>
+        <text class="t" x="260" y="242">проверено: 97 тестов</text>
+      </svg>
+    </div>
+    <ol class="keys"><li data-k="1">При потере устройства D3D11 выполняет повторную инициализацию; Esc сразу отменяет</li><li data-k="2">Снимки состояния убирают гонки, а цветовой конвейер LUT/HDR проверен 9695 проверками</li></ol>
+    <figcaption>Рис. 56. Перезапуск D3D11 и синхронизация колориста</figcaption>
+  </figure>
+</article>
+
 <article class="ch grid wide" id="ch-55" data-n="55" data-topic="checks" data-date="28.11" aria-labelledby="t55">
   <div class="meta"><span class="num">55</span><span class="date">28.11.2026</span><span class="tag">Замеры</span><span class="state">в main, после 0.4.0</span></div>
   <div class="body">
@@ -3430,7 +3696,7 @@ h2.t:focus { outline: none; }
 </main>
 
 <footer class="wrap foot">
-  <p>Собрано из <a href="../STATUS.md">STATUS.md</a>, <a href="../CHANGELOG.md">CHANGELOG.md</a>, отчётов в <a href="../qa/">qa/</a> и <a href="../docs/TORRENT-STREAMING.md">docs/</a> и истории git: 740 коммитов с 17 октября по 28 ноября.</p>
+  <p>Собрано из <a href="../STATUS.md">STATUS.md</a>, <a href="../CHANGELOG.md">CHANGELOG.md</a>, отчётов в <a href="../qa/">qa/</a> и <a href="../docs/TORRENT-STREAMING.md">docs/</a> и истории git: 761 коммит с 17 октября по 30 ноября.</p>
   <p>Шрифт Inter и цвета из <a href="../design/DESIGN.md">design/DESIGN.md</a>, как в самом плеере. Как добавить главу: <a href="README.md">changelog/README.md</a>.</p>
 </footer>
 
