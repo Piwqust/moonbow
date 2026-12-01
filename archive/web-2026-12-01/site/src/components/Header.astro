@@ -1,0 +1,70 @@
+---
+import Logo from './Logo.astro';
+import { nav, site, download } from '../data/site';
+
+interface Props { home?: boolean }
+const { home = false } = Astro.props;
+const path = Astro.url.pathname;
+---
+<header class:list={['site-header', home && 'site-header--home']} data-header>
+  <div class="site-header__bar">
+    <a class="brand" href="/" aria-label="Moonbow, на главную">
+      <Logo class="brand__mark" />
+      <span class="brand__word">moonbow</span>
+    </a>
+    <nav class="site-nav" id="site-nav" aria-label="Основная">
+      <ul>
+        {nav.map((n) => (
+          <li><a class="seek-link" href={n.href} aria-current={path.startsWith(n.href) ? 'page' : undefined}>{n.label}</a></li>
+        ))}
+      </ul>
+    </nav>
+    <div class="site-header__actions">
+      <a class="ghost ghost--small site-header__gh" href={site.source} rel="noopener">
+        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
+        GitHub
+      </a>
+      <a class="btn btn--small" href="/download/">Скачать</a>
+      <button class="menu-btn" type="button" aria-expanded="false" aria-controls="site-nav" data-menu>
+        <span class="sr-only">Меню</span><span class="menu-btn__bars" aria-hidden="true"></span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<style>
+  .site-header { position: fixed; inset: 0 0 auto 0; z-index: 100; color: var(--ink); }
+  .site-header::before {
+    content: ''; position: absolute; inset: 0 0 -1.5rem 0; z-index: -1; pointer-events: none;
+    background: linear-gradient(to bottom, rgb(11 12 16 / 0.92), rgb(11 12 16 / 0.55) 60%, transparent);
+    transition: opacity 0.3s;
+  }
+  .site-header--home::before { background: linear-gradient(to bottom, rgb(11 12 16 / 0.78), transparent); }
+  .site-header.is-solid::before { background: linear-gradient(to bottom, rgb(11 12 16 / 0.96), rgb(11 12 16 / 0.8) 70%, transparent); }
+  .site-header__bar {
+    display: flex; align-items: center; gap: 1.5rem; height: var(--header-h);
+    max-width: var(--max); margin-inline: auto; padding-inline: var(--margin);
+  }
+  .brand { display: inline-flex; align-items: center; gap: 0.7rem; padding-block: 0.4rem; margin-right: auto; }
+  .brand__mark { width: 1.9rem; height: auto; }
+  .brand__word { font-size: 1.3rem; font-weight: 500; letter-spacing: -0.045em; line-height: 1; padding-bottom: 0.1rem; }
+  .site-nav ul { display: flex; gap: clamp(1rem, 2.4vw, 2.2rem); }
+  .site-nav a { font-size: 0.95rem; font-weight: 450; }
+  .site-header__actions { display: flex; align-items: center; gap: 0.75rem; }
+  .menu-btn { display: none; width: 2.5rem; height: 2.5rem; border-radius: 50%; border: 1px solid var(--line-strong); place-items: center; }
+  .menu-btn__bars { width: 1rem; height: 0.7rem; border-block: 1.5px solid currentColor; position: relative; }
+  .menu-btn__bars::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 1.5px; background: currentColor; translate: 0 -50%; }
+
+  @media (max-width: 820px) {
+    .site-header__gh { display: none; }
+    .menu-btn { display: grid; }
+    .site-nav {
+      position: fixed; inset: var(--header-h) 0 auto 0; padding: 1rem var(--margin) 1.5rem;
+      background: rgb(8 9 12 / 0.97); border-bottom: 1px solid var(--line);
+      translate: 0 -120%; visibility: hidden; transition: translate 0.32s var(--ease), visibility 0s 0.32s;
+    }
+    .site-nav ul { flex-direction: column; gap: 0; }
+    .site-nav a { display: block; padding-block: 0.9rem; font-size: 1.25rem; }
+    .site-header.is-open .site-nav { translate: 0 0; visibility: visible; transition: translate 0.32s var(--ease), visibility 0s; }
+  }
+</style>

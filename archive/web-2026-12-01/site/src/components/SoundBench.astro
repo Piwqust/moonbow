@@ -1,0 +1,128 @@
+---
+import Shot from './Shot.astro';
+import { sound } from '../data/site';
+
+const wspec = (text: string, from: number, to: number) =>
+  [...text].map((ch, i, a) => ({ ch, w: Math.round(from + ((to - from) * i) / Math.max(1, a.length - 1)) }));
+---
+<section class="sound" id="sound" aria-labelledby="sound-h" data-sound>
+  <div class="wrap">
+    <div class="sound__head grid">
+      <h2 class="t-xl sound__h" id="sound-h">А теперь <span class="wspec">{wspec('звук', 250, 850).map((l) => <span style={`--w:${l.w}`}>{l.ch}</span>)}</span>.</h2>
+      <p class="t-m soft sound__lede">{sound.lede}</p>
+    </div>
+
+    <div class="rack">
+      <div class="rack__bar">
+        <button class="btn" type="button" data-sound-play aria-pressed="false">
+          <svg class="i-play" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M3 1.8v12.4L14 8z" /></svg>
+          <svg class="i-pause" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M3 2h3.4v12H3zM9.6 2H13v12H9.6z" /></svg>
+          <span class="rack__play-t"></span>
+        </button>
+        <canvas class="rack__wave" data-sound-wave aria-label="Форма волны трека, щелчок переносит воспроизведение"></canvas>
+        <div class="rack__meta">
+          <span class="data" data-sound-time>0:00 / 0:20</span>
+          <button class="rack__reset data" type="button" data-sound-reset>сбросить пики и громкость</button>
+        </div>
+      </div>
+      <p class="data rack__state" data-sound-state aria-live="polite"></p>
+
+      <div class="rack__cards">
+        <div class="card card--vu">
+          <h3 class="card__t">VU-индикаторы <span class="data">0 VU = −10 dBFS</span></h3>
+          <canvas class="card__vu" data-sound-vu aria-hidden="true"></canvas>
+          <p class="card__vals data"><span>L <b data-vu-l>−∞ VU</b></span><span>R <b data-vu-r>−∞ VU</b></span></p>
+        </div>
+        <div class="card card--lufs">
+          <h3 class="card__t">Громкость <span class="data">EBU R128</span></h3>
+          <p class="lufs__big"><b data-lufs-i>−∞</b> <span class="data">LUFS, интегральная</span></p>
+          <dl class="lufs__row">
+            <div><dt class="data">M · LUFS</dt><dd data-lufs-m>−∞</dd></div>
+            <div><dt class="data">S · LUFS</dt><dd data-lufs-s>−∞</dd></div>
+            <div><dt class="data">LRA · LU</dt><dd data-lufs-lra>−∞</dd></div>
+          </dl>
+          <canvas class="card__hist" data-sound-hist aria-hidden="true"></canvas>
+        </div>
+        <div class="card card--gonio">
+          <h3 class="card__t">Стерео <span class="data">гониометр</span></h3>
+          <canvas class="card__gonio" data-sound-gonio aria-hidden="true"></canvas>
+          <div class="meter"><p class="meter__t"><span>Корреляция</span> <b class="data" data-corr>+0,00</b></p><div class="meter__bar" data-corr-bar></div></div>
+          <div class="meter"><p class="meter__t"><span>Баланс</span> <b class="data" data-bal>0,0 дБ</b></p><div class="meter__bar" data-bal-bar></div></div>
+        </div>
+        <div class="card card--spec">
+          <h3 class="card__t">Спектр <span class="data">40 Гц – 16 кГц</span></h3>
+          <canvas class="card__spec" data-sound-spec aria-hidden="true"></canvas>
+        </div>
+      </div>
+      <p class="data rack__note">{sound.note}</p>
+    </div>
+
+    <div class="sound__real">
+      <figure class="sound__shot">
+        <Shot name="meters" alt="Окно индикаторов звука Moonbow: VU-стрелки, громкость EBU R128, уровни, спектр и стерео" sizes="(max-width: 900px) 100vw, 55vw" />
+        <figcaption class="shot-cap">Окно приборов Moonbow над тем же треком: −13,4 LUFS и диапазон 1,6 LU совпали с ffmpeg.</figcaption>
+      </figure>
+      <div class="sound__text">
+        <h3 class="t-l">В плеере это окно</h3>
+        <ul class="sound__list">{sound.inPlayer.map((t) => <li>{t}</li>)}</ul>
+        <p class="data">Ctrl+Shift+M открывает приборы. Правый щелчок по любому прибору открывает его в отдельном окне.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  .sound { padding-block: clamp(6rem, 12vw, 11rem) 0; position: relative; z-index: 1; background: var(--night); }
+  .sound__head { row-gap: 1.4rem; align-items: end; }
+  .sound__h { grid-column: 1 / span 7; }
+  .sound__lede { grid-column: 8 / span 5; }
+  .rack { margin-top: clamp(2rem, 4vw, 3.5rem); }
+  .rack__bar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 1.2rem; }
+  .rack .btn { min-width: 7.5rem; }
+  .rack .btn .i-pause { display: none; }
+  .rack .btn.is-on .i-pause { display: block; }
+  .rack .btn.is-on .i-play { display: none; }
+  .rack__play-t::before { content: 'Play'; }
+  .rack .btn.is-on .rack__play-t::before { content: 'Пауза'; }
+  .rack__wave { width: 100%; height: 3.4rem; cursor: pointer; background: var(--dusk); }
+  .rack__meta { display: grid; gap: 0.2rem; justify-items: end; }
+  .rack__reset { text-decoration: underline; text-underline-offset: 0.2em; cursor: pointer; padding: 0.3rem 0; }
+  .rack__reset:hover { color: var(--ink); }
+  .rack__state { margin-top: 0.7rem; min-height: 1.4em; }
+  .rack__cards { margin-top: 1rem; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--gutter); }
+  .card { background: var(--dusk); border: 1px solid var(--line); padding: 1rem 1.1rem 1.1rem; display: grid; gap: 0.7rem; align-content: start; min-width: 0; }
+  .card__t { font-size: 0.95rem; color: var(--soft); display: flex; justify-content: space-between; gap: 1rem; font-weight: 450; }
+  .card--vu { grid-column: 1 / span 7; }
+  .card--lufs { grid-column: 8 / span 5; }
+  .card--gonio { grid-column: 1 / span 4; }
+  .card--spec { grid-column: 5 / span 8; }
+  .card__vu { width: 100%; height: 15rem; }
+  .card__vals { display: flex; justify-content: space-around; font-size: 0.85rem; }
+  .card__vals b { color: var(--ink); font-weight: 500; }
+  .lufs__big { display: flex; align-items: baseline; gap: 0.7rem; }
+  .lufs__big b { font-size: clamp(2.6rem, 5vw, 4.2rem); font-weight: 400; letter-spacing: -0.04em; line-height: 1; font-variant-numeric: tabular-nums; }
+  .lufs__row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; }
+  .lufs__row dd { font-size: 1.3rem; font-variant-numeric: tabular-nums; }
+  .card__hist { width: 100%; height: 6.5rem; }
+  .card__gonio { width: 100%; aspect-ratio: 1; max-height: 17rem; justify-self: center; background: var(--dusk); }
+  .card__spec { width: 100%; height: 22rem; }
+  .meter__t { display: flex; justify-content: space-between; font-size: 0.85rem; color: var(--soft); }
+  .meter__bar { position: relative; height: 0.9rem; margin-top: 0.3rem; background: #0e1015; --v: 0.5; }
+  .meter__bar::before { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--line-strong); }
+  .meter__bar::after { content: ''; position: absolute; top: 0; bottom: 0; left: calc(var(--v) * 100% - 2px); width: 4px; background: var(--ink); }
+  .rack__note { margin-top: 1rem; max-width: 46rem; }
+  .sound__real { margin-top: clamp(4rem, 8vw, 7rem); display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--gutter); row-gap: 2rem; align-items: center; }
+  .sound__shot { grid-column: 1 / span 7; }
+  .sound__text { grid-column: 9 / span 4; display: grid; gap: 1rem; }
+  .sound__list { display: grid; gap: 0.7rem; color: var(--soft); font-size: 0.95rem; }
+  .sound__list li { padding-left: 1rem; position: relative; }
+  .sound__list li::before { content: ''; position: absolute; left: 0; top: 0.65em; width: 0.4rem; height: 1px; background: var(--mist); }
+  @media (max-width: 960px) {
+    .sound__h, .sound__lede { grid-column: 1 / -1; }
+    .rack__bar { grid-template-columns: auto 1fr; }
+    .rack__meta { grid-column: 1 / -1; justify-items: start; grid-auto-flow: column; justify-content: space-between; }
+    .card--vu, .card--lufs, .card--gonio, .card--spec { grid-column: 1 / -1; }
+    .card__spec { height: 15rem; }
+    .sound__shot, .sound__text { grid-column: 1 / -1; }
+  }
+</style>

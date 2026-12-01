@@ -1,0 +1,171 @@
+---
+// The poster and the signature scene in one pinned stage: the frame with the moonbow, which scrolling
+// pulls apart into the instruments of a colorist. Without motion the poster stands and the five faces
+// of the frame follow as still pictures (public/stages/, made by tools/stills.mjs).
+import { hero, stages, chapters, release, download, site, frames, frameNotes } from '../data/site';
+
+const wspec = (text: string, from: number, to: number) =>
+  [...text].map((ch, i, a) => ({ ch, w: Math.round(from + ((to - from) * i) / Math.max(1, a.length - 1)) }));
+const dl = release.shipped ? download.setup.href : '/download/';
+const moon = frames[0];
+---
+<section class="scene" id="spectrum" data-scene aria-labelledby="scene-h">
+  <div class="scene__pin" data-scene-pin>
+    <div class="scene__media" aria-hidden="false">
+      <img class="scene__img" data-scene-img src="/frames/moonbow.jpg" width="1280" height="719" alt={moon.alt} fetchpriority="high" decoding="async" />
+      <div class="scene__video" data-scene-video hidden></div>
+      <canvas class="scene__grid" data-scene-grid aria-hidden="true"></canvas>
+      <canvas class="scene__gl" data-scene-gl aria-hidden="true"></canvas>
+    </div>
+
+    <div class="scene__hero" data-scene-hero>
+      <h1 class="t-display scene__h1">
+        <span class="scene__line">Плеер, который</span>
+        <span class="scene__line">умеет <span class="wspec" aria-label="всё">{wspec('всё', 250, 850).map((l) => <span style={`--w:${l.w}`} aria-hidden="true">{l.ch}</span>)}</span>.</span>
+      </h1>
+      <div class="scene__sub">
+        <p class="t-m scene__lede">{hero.lede}</p>
+        <div class="scene__cta">
+          <a class="btn" href={dl} data-download>
+            <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M3 1.8v12.4L14 8z" /></svg>
+            Скачать для Windows
+          </a>
+          <a class="ghost" href={site.source} rel="noopener">Исходный код</a>
+        </div>
+        <p class="data scene__small">{hero.small}</p>
+      </div>
+    </div>
+
+    <div class="scene__copy" data-scene-copy>
+      <h2 class="t-l scene__title" id="scene-h">Разложите кадр</h2>
+      <p class="soft scene__intro">Moonbow считает каждый пиксель. Листайте: тот же кадр превращается в приборы, которыми колорист проверяет картинку. Формулы те же, что в плеере.</p>
+      <ol class="steps">
+        {stages.map((s, i) => (
+          <li data-step={i} class:list={['step', i === 0 && 'is-active']}>
+            <button type="button" aria-current={i === 0 ? 'step' : 'false'}>
+              <span class="step__n data">{i + 1}</span>
+              <span class="step__t">{s.title}</span>
+              {s.tag && <span class="step__tag data">{s.tag}</span>}
+            </button>
+            <p class="step__p">{s.text}</p>
+          </li>
+        ))}
+      </ol>
+      <p class="data scene__note" data-scene-note>{frameNotes.moonbow}</p>
+    </div>
+
+    <div class="scene__stage" data-scene-stage aria-hidden="true"></div>
+    <p class="data scene__readout" data-scene-readout></p>
+
+    <div class="scene__tools" data-scene-tools role="group" aria-label="Кадр для разбора">
+      {frames.map((f, i) => <button class="chip" type="button" data-frame={f.id} aria-pressed={i === 0 ? 'true' : 'false'}>{f.label}</button>)}
+      <label class="chip chip--file">
+        <input type="file" accept="image/*,video/*" data-frame-file />
+        <span>Свой кадр или видео</span>
+      </label>
+      <span class="data scene__hint">Файл не покидает страницу: всё считается у вас в браузере.</span>
+    </div>
+
+    <nav class="chapters" data-scene-chapters aria-label="Главы страницы">
+      <ol>
+        {chapters.map((c) => <li><a class="seek-link" href={`#${c.id}`}>{c.label}</a></li>)}
+      </ol>
+    </nav>
+  </div>
+
+  <div class="scene__still">
+    <p class="t-m soft scene__still-lead">{stages[0].text}</p>
+    <div class="scene__still-grid">
+      {[['wave', 1], ['parade', 2], ['vector', 3], ['cie', 4]].map(([id, i]) => (
+        <figure>
+          <img src={`/stages/${id}.webp`} loading="lazy" width="1100" height="620" alt={`${stages[Number(i)].title}: ${stages[Number(i)].tag}`} />
+          <figcaption><span class="t-m">{stages[Number(i)].title}</span> <span class="data">{stages[Number(i)].tag}</span><br />{stages[Number(i)].text}</figcaption>
+        </figure>
+      ))}
+    </div>
+  </div>
+</section>
+
+<style>
+  .scene { position: relative; background: var(--night); }
+  .scene__pin { position: relative; min-height: 100svh; overflow: hidden; display: grid; align-content: end; }
+  .scene__media { position: absolute; inset: 0; overflow: hidden; }
+  .scene__img, .scene__video { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform, opacity; max-width: none; }
+  .scene__img { object-fit: cover; width: 100%; height: 100%; }
+  :global(.scene__video) { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .scene__grid, .scene__gl { position: absolute; left: 0; top: 0; pointer-events: none; }
+  .scene__stage, .scene__readout, .scene__tools, .scene__copy, .chapters { display: none; }
+
+  /* The poster: the headline at the bottom left, over the dark reeds. */
+  .scene__hero { position: relative; z-index: 3; padding: 0 var(--margin) clamp(5.5rem, 12vh, 8.5rem); max-width: 80rem; }
+  .scene__hero::before {
+    content: ''; position: absolute; inset: -30vh -20vw 0 -10vw; z-index: -1; pointer-events: none;
+    background: radial-gradient(ellipse 70% 80% at 22% 100%, rgb(7 8 11 / 0.86), rgb(7 8 11 / 0.55) 48%, transparent 76%);
+  }
+  .scene__h1 { margin-left: -0.04em; }
+  .scene__line { display: block; }
+  .scene__sub { margin-top: clamp(1.4rem, 3vh, 2.4rem); display: grid; gap: 1.4rem; max-width: 36rem; }
+  .scene__lede { color: var(--ink); text-shadow: 0 1px 24px rgb(0 0 0 / 0.6); }
+  .scene__cta { display: flex; flex-wrap: wrap; gap: 0.8rem; }
+  .scene__small { color: var(--soft); }
+
+  /* The step list */
+  .scene__intro { margin-top: 0.8rem; }
+  .steps { margin-top: 1.4rem; display: grid; gap: 0.15rem; }
+  .step button { display: grid; grid-template-columns: 1.6rem 1fr auto; align-items: baseline; gap: 0.6rem; width: 100%; text-align: left; padding: 0.5rem 0; color: var(--mist); transition: color 0.2s; }
+  .step button:hover, .step.is-active button { color: var(--ink); }
+  .step__t { font-size: 1.35rem; font-weight: 500; letter-spacing: -0.02em; }
+  .step__p { display: none; padding: 0 0 0.6rem 2.2rem; font-size: 0.95rem; color: var(--soft); max-width: 26rem; }
+  .step.is-active .step__p { display: block; }
+
+  /* Static fallback: the poster stands, the faces of the frame follow. */
+  .scene__still { padding: clamp(3rem, 7vw, 6rem) var(--margin); max-width: var(--max); margin-inline: auto; }
+  .scene__still-lead { max-width: 40rem; }
+  .scene__still-grid { margin-top: 2rem; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gutter); }
+  .scene__still-grid figcaption { margin-top: 0.6rem; font-size: var(--t-s); color: var(--soft); }
+  .scene__still-grid img { width: 100%; background: var(--deep); }
+  @media (max-width: 700px) { .scene__still-grid { grid-template-columns: 1fr; } }
+  :global(html.motion) .scene__still { display: none; }
+
+  /* Pinned: the stage. */
+  :global(html.motion) .scene { height: 640svh; }
+  :global(html.motion) .scene.is-static { height: auto; }
+  :global(html.motion) .scene__pin { position: sticky; top: 0; height: 100svh; min-height: 0; display: block; }
+  :global(html.motion) .scene__hero { position: absolute; left: 0; bottom: 0; right: 0; will-change: opacity, transform; }
+  :global(html.motion) .scene__stage { display: block; position: absolute; left: calc(var(--margin) + min(27rem, 31vw)); right: var(--margin); top: calc(var(--header-h) + 2.6rem); bottom: 8.4rem; pointer-events: none; }
+  :global(html.motion) .scene__copy { display: block; position: absolute; z-index: 3; left: var(--margin); top: calc(var(--header-h) + 1.2rem); width: min(25rem, 29vw); opacity: 0; visibility: hidden; }
+  :global(html.motion) .scene__readout { display: block; position: absolute; z-index: 3; left: calc(var(--margin) + min(27rem, 31vw)); right: var(--margin); bottom: 5.2rem; opacity: 0; min-height: 2.6em; max-width: 60rem; }
+  :global(html.motion) .scene__tools { display: flex; position: absolute; z-index: 3; left: calc(var(--margin) + min(27rem, 31vw)); right: var(--margin); bottom: 1.6rem; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+  :global(html.motion) .scene__hero { z-index: 3; }
+  .chip { display: inline-flex; align-items: center; height: 2.3rem; padding: 0 1rem; border-radius: var(--r-pill); border: 1px solid var(--line-strong); font-size: 0.9rem; color: var(--soft); cursor: pointer; transition: color 0.2s, border-color 0.2s, background-color 0.2s; background: rgb(11 12 16 / 0.55); }
+  .chip:hover { color: var(--ink); border-color: var(--mist); }
+  .chip[aria-pressed='true'] { color: var(--night); background: var(--ink); border-color: var(--ink); }
+  .chip--file input { position: absolute; inline-size: 1px; block-size: 1px; opacity: 0; }
+  .chip--file:focus-within { outline: 2px solid var(--ink); outline-offset: 3px; }
+  .scene__hint { margin-left: 0.4rem; }
+
+  :global(html.motion) .chapters { display: block; position: absolute; z-index: 4; left: 0; right: 0; bottom: 0; padding: 0 var(--margin) 1.1rem; }
+  .chapters ol { display: flex; justify-content: space-between; gap: 1rem; border-top: 1px solid rgb(238 241 246 / 0.22); padding-top: 0.6rem; }
+  .chapters a { font-size: 0.85rem; color: var(--soft); }
+
+  .scene.is-drop::after { content: ''; position: absolute; inset: 0; z-index: 9; box-shadow: inset 0 0 0 3px var(--ink); pointer-events: none; }
+
+  @media (max-width: 760px) {
+    :global(html.motion) .scene { height: 600svh; }
+    :global(html.motion) .scene__stage { left: 0; right: 0; top: calc(var(--header-h) + 0.4rem); bottom: auto; height: min(94vw, 46svh); }
+    :global(html.motion) .scene__copy { left: var(--margin); right: var(--margin); width: auto; top: calc(var(--header-h) + min(94vw, 46svh) + 1.2rem); }
+    .steps { display: flex; flex-wrap: wrap; gap: 0.2rem 1rem; margin-top: 0.6rem; }
+    .step { display: contents; }
+    .step button { width: auto; grid-template-columns: auto auto; padding: 0.35rem 0; }
+    .step__tag, .step__n { display: none; }
+    .step__t { font-size: 1.05rem; }
+    .step__p { order: 99; flex-basis: 100%; padding: 0.4rem 0 0 0; max-width: none; }
+    .step.is-active .step__p { display: block; }
+    .scene__intro, .scene__title { display: none; }
+    :global(html.motion) .scene__readout { left: var(--margin); bottom: 4.6rem; font-size: 0.7rem; }
+    :global(html.motion) .scene__tools { left: var(--margin); bottom: 1rem; }
+    .scene__hint { display: none; }
+    .scene__hero { padding-bottom: 5.5rem; }
+    .chapters ol { overflow-x: auto; }
+  }
+</style>

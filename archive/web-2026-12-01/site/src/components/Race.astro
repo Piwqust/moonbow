@@ -1,0 +1,108 @@
+---
+import { race, costs } from '../data/site';
+
+const lanes = race.players.map((p, i) => ({ ...p, n: i + 1, src: `/race/lane-${i + 1}.webp` }));
+const ticks = Array.from({ length: Math.floor(race.span * 10) + 1 }, (_, k) => k);
+const sec = (v: number) => v.toFixed(2).replace('.', ',');
+---
+<section class="race" id="speed" aria-labelledby="speed-h" data-race data-span={race.span} data-players={JSON.stringify(race.players)}>
+  <div class="wrap">
+    <div class="race__head grid">
+      <h2 class="t-xl race__h" id="speed-h">И он <span class="race__fast">успевает</span> раньше.</h2>
+      <p class="t-m soft race__lede">Окно появляется за {sec(race.players[0].window)} с, первый кадр фильма за {sec(race.players[0].first)} с. VLC и MPC-HC на том же ПК показывают фильм за {sec(race.players[1].first)} и {sec(race.players[2].first)} с. Это замер, а не обещание. Платим за него памятью: ниже честная таблица.</p>
+    </div>
+
+    <figure class="race__fig">
+      <div class="race__stage" data-race-stage>
+        <div class="race__ruler" aria-hidden="true">
+          {ticks.map((k) => <span class:list={['tick', k % 10 === 0 && 'tick--s', k % 5 === 0 && 'tick--h']} style={`--x:${(k / 10 / race.span) * 100}%`}>{k % 10 === 0 ? <b class="data">{k / 10} с</b> : null}</span>)}
+        </div>
+        <div class="race__lanes">
+          {lanes.map((l) => (
+            <div class="lane" data-lane={l.id}>
+              <p class="lane__name"><span class="lane__n">{l.n}</span><b>{l.name}</b> <span class="data">{l.version}</span></p>
+              <div class="lane__strip">
+                <img src={l.src} width="1655" height="278" alt="" loading="lazy" decoding="async" />
+                <span class="lane__state data" data-state>окна ещё нет</span>
+              </div>
+            </div>
+          ))}
+          <div class="race__hair" data-hair aria-hidden="true"><span class="race__tag" data-tag>0,000 с</span></div>
+        </div>
+      </div>
+      <div class="race__controls">
+        <button class="btn btn--small" type="button" data-race-play><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M3 1.8v12.4L14 8z" /></svg>Прогнать в реальном времени</button>
+        <label class="race__slider"><span class="sr-only">Время от запуска, секунды</span><input class="race__range" type="range" min="0" max={race.span} step="0.001" value="1" data-race-range /></label>
+      </div>
+      <figcaption class="race__cap data">
+        <b>ВИЗУАЛИЗАЦИЯ ЗАМЕРА.</b> Не запись экрана: полосы и кадр построены по измеренным временам. Момент ноль это старт процесса. Moonbow {race.players[0].version} · VLC {race.players[1].version} · MPC-HC {race.players[2].version} · {race.date} · {race.machine} · первый кадр 1080p H.264, медианы. Данные и скрипты: <a class="link" href={race.source} rel="noopener">qa/perf/compare</a>. Кадры: приложение и Unsplash.
+      </figcaption>
+    </figure>
+
+    <div class="costs">
+      <h3 class="t-l costs__h">Где Moonbow платит</h3>
+      <table class="costs__t">
+        <thead><tr><th scope="col"><span class="sr-only">Измерение</span></th>{race.players.map((p) => <th scope="col">{p.name}</th>)}</tr></thead>
+        <tbody>
+          {costs.map((r) => (
+            <tr><th scope="row">{r.label}</th>{r.v.map((v, i) => <td class:list={[r.best === i && 'is-best']}>{v}</td>)}</tr>
+          ))}
+        </tbody>
+      </table>
+      <p class="data costs__note">Лучшее в строке выделено. Тот же ПК и те же файлы, версии как выше. Moonbow грузит движок mpv заранее и рисует каждый кадр своими шейдерами, отсюда память и процессор на 1080p.</p>
+    </div>
+  </div>
+</section>
+
+<style>
+  .race { padding-block: clamp(6rem, 12vw, 11rem) 0; position: relative; z-index: 1; background: var(--night); }
+  .race__head { row-gap: 1.4rem; align-items: end; }
+  .race__h { grid-column: 1 / span 6; }
+  .race__lede { grid-column: 8 / span 5; }
+  .race__fast { font-weight: 800; }
+  .race__fig { margin-top: clamp(2.5rem, 5vw, 4rem); }
+  .race__stage { --label: 9.5rem; position: relative; display: grid; gap: 0.6rem; }
+  .race__ruler { position: relative; height: 2rem; margin-left: var(--label); border-bottom: 1px solid var(--line-strong); }
+  .tick { position: absolute; bottom: -1px; left: var(--x); width: 1px; height: 0.4rem; background: var(--line-strong); }
+  .tick--h { height: 0.65rem; }
+  .tick--s { height: 1rem; background: var(--mist); }
+  .tick b { position: absolute; left: 0.4rem; bottom: 0.55rem; font-weight: 400; white-space: nowrap; }
+  .race__lanes { position: relative; display: grid; gap: 0.6rem; }
+  .lane { display: grid; grid-template-columns: var(--label) minmax(0, 1fr); align-items: center; }
+  .lane__name { display: grid; grid-template-columns: auto 1fr; column-gap: 0.7rem; align-items: baseline; padding-right: 0.5rem; }
+  .lane__name .data { grid-column: 2; margin-top: -0.2rem; }
+  .lane__n { grid-row: 1 / span 2; font-size: 2rem; font-weight: 300; color: var(--mist); }
+  .lane__name b { font-weight: 600; font-size: 1.1rem; letter-spacing: -0.02em; }
+  .lane__strip { position: relative; border: 1px solid rgb(255 255 255 / 0.1); overflow: hidden; }
+  .lane__strip img { width: 100%; aspect-ratio: 1655 / 278; object-fit: cover; }
+  .lane__state { position: absolute; left: 0; top: 0.5rem; padding: 0.15rem 0.5rem; background: rgb(0 0 0 / 0.74); color: #fff; white-space: nowrap; transform: translateX(var(--sx, 0)); opacity: 0; }
+  .race__hair { position: absolute; top: -2.6rem; bottom: 0; left: calc(var(--label) + var(--t, 0.32) * (100% - var(--label))); width: 1.5px; background: #fff; pointer-events: none; }
+  .race__tag { position: absolute; top: 0; left: 0; padding: 0.1rem 0.5rem; background: #fff; color: var(--night); font-weight: 600; font-size: 0.85rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .race__controls { margin-top: 1.2rem; display: grid; grid-template-columns: auto 1fr; gap: 1.4rem; align-items: center; margin-left: var(--label); }
+  .race__slider { display: block; }
+  .race__range { width: 100%; -webkit-appearance: none; appearance: none; height: 1.6rem; background: transparent; cursor: ew-resize; }
+  .race__range::-webkit-slider-runnable-track { height: 2px; background: var(--line-strong); }
+  .race__range::-moz-range-track { height: 2px; background: var(--line-strong); }
+  .race__range::-webkit-slider-thumb { -webkit-appearance: none; width: 1.1rem; height: 1.1rem; border-radius: 50%; background: #fff; margin-top: -0.55rem; border: 0; }
+  .race__range::-moz-range-thumb { width: 1.1rem; height: 1.1rem; border-radius: 50%; background: #fff; border: 0; }
+  .race__cap { margin-top: 1.4rem; max-width: 62rem; }
+  .race__cap b { color: var(--ink); letter-spacing: 0.04em; }
+  .costs { margin-top: clamp(4rem, 8vw, 7rem); max-width: 62rem; }
+  .costs__t { margin-top: 1.4rem; width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+  .costs__t th, .costs__t td { text-align: left; padding: 0.8rem 0.8rem 0.8rem 0; border-bottom: 1px solid var(--line); font-weight: 400; vertical-align: top; }
+  .costs__t thead th { color: var(--mist); font-weight: 500; font-size: 0.85rem; }
+  .costs__t tbody th { color: var(--soft); width: 36%; }
+  .costs__t .is-best { color: var(--ink); font-weight: 600; }
+  .costs__note { margin-top: 1rem; }
+  @media (max-width: 960px) {
+    .race__h, .race__lede { grid-column: 1 / -1; }
+    .race__stage { --label: 0px; }
+    .lane { grid-template-columns: 1fr; row-gap: 0.3rem; }
+    .lane__name { grid-template-columns: auto auto 1fr; }
+    .lane__name .data { grid-column: auto; margin: 0; }
+    .lane__n { grid-row: auto; font-size: 1.3rem; }
+    .race__controls { margin-left: 0; grid-template-columns: 1fr; }
+    .race__hair { top: -2.6rem; }
+    .costs__t tbody th { width: 30%; }
+  }
+</style>

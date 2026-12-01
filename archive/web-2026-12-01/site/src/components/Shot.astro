@@ -1,0 +1,17 @@
+---
+// A real Moonbow screenshot from src/assets/shots/<name>.(png|jpg), served as sized AVIF/WebP.
+import { Picture } from 'astro:assets';
+import type { ImageMetadata } from 'astro';
+
+interface Props { name: string; alt: string; sizes?: string; eager?: boolean; frame?: boolean; class?: string; width?: number }
+const { name, alt, sizes = '(max-width: 800px) 100vw, 60vw', eager = false, frame = true, class: cls, width } = Astro.props;
+const files = import.meta.glob<{ default: ImageMetadata }>('../assets/shots/*.{png,jpg,webp}', { eager: true });
+const entry = Object.entries(files).find(([p]) => p.split('/').pop()!.replace(/\.\w+$/, '') === name);
+if (!entry) throw new Error(`No screenshot "${name}" in src/assets/shots`);
+const src = entry[1].default;
+const widths = [480, 720, 960, 1280, 1600, 2048].filter((w) => w <= src.width);
+---
+<div class:list={[frame && 'window', cls]}>
+  <Picture src={src} alt={alt} formats={['avif', 'webp']} fallbackFormat="jpg" widths={widths} width={Math.min(width ?? 1280, src.width)}
+    sizes={sizes} loading={eager ? 'eager' : 'lazy'} decoding="async" quality={80} />
+</div>

@@ -1,0 +1,46 @@
+---
+import Logo from './Logo.astro';
+import { site, nav, frames, credits } from '../data/site';
+
+const lighthouse = credits.find((c) => c.id === '870');
+---
+<footer class="site-footer">
+  <div class="wrap site-footer__inner">
+    <div class="site-footer__brand">
+      <a class="brand" href="/" aria-label="Moonbow, на главную"><Logo class="brand__mark" /><span class="brand__word">moonbow</span></a>
+      <p class="soft">Плеер, который умеет всё. Бесплатно, с открытым кодом.</p>
+    </div>
+    <nav aria-label="Ссылки">
+      <ul>
+        {nav.map((n) => <li><a class="seek-link" href={n.href}>{n.label}</a></li>)}
+        <li><a class="seek-link" href="/download/">Скачать</a></li>
+      </ul>
+      <ul>
+        <li><a class="seek-link" href={site.source} rel="noopener">GitHub</a></li>
+        <li><a class="seek-link" href={site.changelog} rel="noopener">История изменений</a></li>
+        <li><a class="seek-link" href={site.issues} rel="noopener">Нашли ошибку</a></li>
+      </ul>
+    </nav>
+    <p class="data site-footer__small">
+      Moonbow {site.year}, {site.license}. Набрано шрифтами Onest и Geist Mono. Кадр с лунной радугой сделан в orvey для Moonbow, кадр с маяком: фото{' '}
+      <a class="link" href={lighthouse?.source} rel="noopener">{lighthouse?.author}</a>, Unsplash. Фильмы, сериалы и альбомы на снимках экрана выдуманы, звук синтезирован.
+      Код этой страницы весит {'{{page-kb}}'} КБ.
+    </p>
+  </div>
+</footer>
+
+<style>
+  .site-footer { border-top: 1px solid var(--line); margin-top: clamp(5rem, 11vw, 9rem); padding-block: clamp(2.5rem, 6vw, 4.5rem); background: var(--night); position: relative; z-index: 1; }
+  .site-footer__inner { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--gutter); row-gap: 2rem; }
+  .site-footer__brand { grid-column: 1 / span 5; }
+  .site-footer__brand p { margin-top: 0.9rem; max-width: 22rem; }
+  .brand { display: inline-flex; align-items: center; gap: 0.7rem; }
+  .brand__mark { width: 1.9rem; height: auto; }
+  .brand__word { font-size: 1.3rem; font-weight: 500; letter-spacing: -0.045em; line-height: 1; }
+  .site-footer nav { grid-column: 7 / span 6; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--gutter); }
+  .site-footer nav li { margin-bottom: 0.25rem; }
+  .site-footer__small { grid-column: 1 / span 9; }
+  @media (max-width: 820px) {
+    .site-footer__brand, .site-footer nav, .site-footer__small { grid-column: 1 / -1; }
+  }
+</style>

@@ -1,0 +1,66 @@
+---
+import { compare } from '../data/site';
+
+const cell = (v: string) => (v === 'yes' ? { k: 'yes', t: 'есть' } : v === 'no' ? { k: 'no', t: 'нет' } : { k: 'text', t: v });
+---
+<section class="paper" id="compare" aria-labelledby="compare-h">
+  <div class="wrap">
+    <div class="paper__head grid">
+      <h2 class="t-xl paper__h" id="compare-h">Что есть из коробки.</h2>
+      <p class="t-m paper__lede">Moonbow, VLC и MPC-HC на {compare.date}. Без плагинов, расширений и своих шейдеров. Где Moonbow хуже, это тоже в таблице.</p>
+    </div>
+
+    <div class="sheet" role="region" aria-labelledby="compare-h" tabindex="0">
+      <table class="sheet__t">
+        <thead>
+          <tr><th scope="col"><span class="sr-only">Возможность</span></th>{compare.versions.map((v) => <th scope="col">{v}</th>)}</tr>
+        </thead>
+        {compare.groups.map((g) => (
+          <tbody>
+            <tr class="sheet__g"><th colspan="4" scope="colgroup">{g.title}</th></tr>
+            {g.rows.map((r) => (
+              <tr>
+                <th scope="row">{r.label}</th>
+                {r.v.map((v, i) => {
+                  const c = cell(v);
+                  return <td data-col={compare.versions[i]} class:list={['cell', `cell--${c.k}`]}>{c.k === 'yes' ? <i aria-hidden="true"></i> : null}{c.t}</td>;
+                })}
+              </tr>
+            ))}
+          </tbody>
+        ))}
+      </table>
+    </div>
+    <p class="paper__foot data">{compare.footnote}</p>
+  </div>
+</section>
+
+<style>
+  .paper { margin-top: clamp(6rem, 12vw, 11rem); background: var(--paper); color: var(--paper-ink); padding-block: clamp(4rem, 9vw, 8rem); position: relative; z-index: 1; color-scheme: light; }
+  .paper :focus-visible { outline-color: var(--paper-ink); }
+  .paper__head { row-gap: 1.2rem; align-items: end; }
+  .paper__h { grid-column: 1 / span 7; }
+  .paper__lede { grid-column: 8 / span 5; color: var(--paper-soft); }
+  .sheet { margin-top: clamp(2rem, 4vw, 3.5rem); overflow-x: auto; }
+  .sheet__t { width: 100%; min-width: 46rem; border-collapse: collapse; font-size: 1rem; }
+  .sheet__t thead th { text-align: left; padding: 0 1rem 0.9rem 0; font-weight: 600; font-size: 1.05rem; letter-spacing: -0.01em; border-bottom: 2px solid var(--paper-ink); }
+  .sheet__t thead th:first-child { width: 40%; }
+  .sheet__t th[scope='row'] { text-align: left; font-weight: 400; padding: 0.85rem 1.4rem 0.85rem 0; border-bottom: 1px solid var(--paper-line); color: var(--paper-ink); }
+  .sheet__g th { text-align: left; padding: 2.2rem 0 0.5rem; font-weight: 600; font-size: 0.82rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--paper-soft); border-bottom: 1px solid var(--paper-ink); }
+  .cell { padding: 0.85rem 1rem 0.85rem 0; border-bottom: 1px solid var(--paper-line); vertical-align: top; }
+  .cell--yes { font-weight: 600; }
+  .cell--yes i { display: inline-block; width: 0.6rem; height: 0.6rem; margin-right: 0.55rem; border-radius: 50%; background: var(--paper-ink); }
+  .cell--no { color: #7a7f8b; }
+  .cell--text { color: var(--paper-soft); }
+  .paper__foot { margin-top: 1.4rem; max-width: 56rem; color: var(--paper-soft); }
+  @media (max-width: 960px) {
+    .paper__h, .paper__lede { grid-column: 1 / -1; }
+    .sheet__t { min-width: 0; }
+    .sheet__t thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+    .sheet__t tr:not(.sheet__g) { display: grid; grid-template-columns: 1fr 1fr 1fr; column-gap: 0.8rem; border-bottom: 1px solid var(--paper-line); padding-block: 0.7rem; }
+    .sheet__t th[scope='row'] { grid-column: 1 / -1; border: 0; padding: 0 0 0.3rem; font-weight: 600; }
+    .cell { border: 0; padding: 0; font-size: 0.9rem; }
+    .cell::before { content: attr(data-col); display: block; font-family: var(--f-mono); font-size: 0.68rem; color: #7a7f8b; margin-bottom: 0.15rem; }
+    .sheet__g, .sheet__g th { display: block; }
+  }
+</style>

@@ -1,0 +1,77 @@
+---
+import Shot from './Shot.astro';
+import { bands, counts } from '../data/site';
+
+const swatch = ['#f6cbbb', '#f2e6c4', '#d3ead0', '#c6dcf4', '#d2c8f2'];
+---
+<section class="bands" id="more" aria-labelledby="more-h">
+  <div class="wrap">
+    <h2 class="t-xl bands__h" id="more-h">И всё<br />остальное.</h2>
+    <p class="t-m soft bands__lede">Приборы нужны не каждый день. Каждый день нужен хороший плеер, и вот что в нём ещё есть.</p>
+
+    {bands.map((b, i) => (
+      <article class:list={['band', i % 2 === 1 && 'band--flip']} id={`band-${b.id}`} aria-labelledby={`band-${b.id}-h`}>
+        <header class="band__head">
+          <span class="band__sw" style={`--c:${swatch[i % swatch.length]}`} aria-hidden="true"></span>
+          <h3 class="band__t t-xl" id={`band-${b.id}-h`}>{[...b.title].map((ch, k) => <span style={`--i:${k}`}>{ch}</span>)}</h3>
+          <p class="t-m band__lead">{b.lead}</p>
+        </header>
+        <div class="band__body">
+          <dl class="facts">
+            {b.facts.map((f) => <div><dt>{f.h}</dt><dd>{f.p}</dd></div>)}
+          </dl>
+          {b.shot ? (
+            <figure class:list={['band__fig', b.id === 'torrents' && 'band__fig--top']}>
+              <Shot name={b.shot} alt={b.alt ?? b.title} sizes="(max-width: 900px) 100vw, 64vw" />
+            </figure>
+          ) : (
+            <div class="band__fig control">
+              <button class="control__key" type="button" data-palette-open>
+                <span class="keycap">Ctrl</span><span class="keycap">K</span>
+                <span class="control__t">Попробуйте здесь: любое действие плеера по названию</span>
+              </button>
+              <dl class="numbers">
+                <div><dt class="data">настроек</dt><dd>{counts.settings}</dd></div>
+                <div><dt class="data">команд</dt><dd>{counts.commands}</dd></div>
+                <div><dt class="data">форматов файлов</dt><dd>{counts.formats}</dd></div>
+              </dl>
+              <p class="data">Списки собраны из кода плеера, поэтому совпадают с окном Moonbow. <a class="link" href="/features/">Все настройки</a>, <a class="link" href="/keys/">все клавиши</a>.</p>
+            </div>
+          )}
+        </div>
+      </article>
+    ))}
+  </div>
+</section>
+
+<style>
+  .bands { padding-block: clamp(6rem, 12vw, 11rem) 0; position: relative; z-index: 1; background: var(--night); }
+  .bands__h { max-width: 14ch; }
+  .bands__lede { margin-top: 1.4rem; max-width: 34rem; }
+  .band { margin-top: clamp(4rem, 8vw, 7rem); padding-top: clamp(2.5rem, 5vw, 4rem); border-top: 1px solid var(--line); }
+  .band__head { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--gutter); row-gap: 0.8rem; align-items: end; }
+  .band__sw { grid-column: 1 / -1; width: 3.2rem; height: 3px; background: var(--c); margin-bottom: 0.6rem; }
+  .band__t { grid-column: 1 / span 6; }
+  .band__t span { display: inline-block; font-weight: 500; transition: font-weight 0.6s var(--ease); transition-delay: calc(var(--i) * 28ms); }
+  @media (hover: hover) { .band:hover .band__t span { font-weight: calc(250 + var(--i) * 95); } }
+  .band__lead { grid-column: 8 / span 5; color: var(--soft); }
+  .band__body { margin-top: clamp(1.8rem, 3.5vw, 3rem); display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--gutter); row-gap: 2rem; align-items: start; }
+  .facts { grid-column: 1 / span 4; display: grid; gap: 1.1rem; }
+  .facts dt { font-weight: 500; font-size: 1rem; }
+  .facts dd { color: var(--soft); font-size: 0.95rem; margin-top: 0.15rem; }
+  .band__fig { grid-column: 5 / span 8; }
+  .band--flip .facts { grid-column: 9 / span 4; grid-row: 1; }
+  .band--flip .band__fig { grid-column: 1 / span 8; grid-row: 1; }
+  .band__fig--top :global(img) { aspect-ratio: 16 / 9.4; object-fit: cover; object-position: top; }
+  .control { display: grid; gap: 2rem; align-content: start; }
+  .control__key { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem 0.6rem; padding: 1.4rem 1.6rem; border: 1px solid var(--line-strong); text-align: left; transition: border-color 0.2s, background-color 0.2s; width: 100%; }
+  .control__key:hover { border-color: var(--ink); background: var(--dusk); }
+  .control__t { margin-left: 0.6rem; font-size: 1.15rem; letter-spacing: -0.015em; }
+  .keycap { display: inline-grid; place-items: center; min-width: 3.1rem; height: 2.7rem; padding: 0 0.8rem; border: 1px solid var(--mist); border-bottom-width: 3px; border-radius: 6px; font-family: var(--f-mono); font-size: 0.95rem; }
+  .numbers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gutter); }
+  .numbers dd { font-size: clamp(3rem, 7vw, 6rem); line-height: 1; letter-spacing: -0.05em; font-weight: 300; font-variant-numeric: tabular-nums; }
+  @media (max-width: 960px) {
+    .band__t, .band__lead { grid-column: 1 / -1; }
+    .facts, .band__fig, .band--flip .facts, .band--flip .band__fig { grid-column: 1 / -1; grid-row: auto; }
+  }
+</style>

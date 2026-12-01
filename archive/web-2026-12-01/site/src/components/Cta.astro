@@ -1,0 +1,28 @@
+---
+import { release, download, site, frames } from '../data/site';
+
+const dl = release.shipped ? download.setup.href : '/download/';
+---
+<section class="cta" id="download" aria-labelledby="cta-h">
+  <img class="cta__img" src="/frames/moonbow.jpg" alt="" width="1280" height="719" loading="lazy" decoding="async" />
+  <div class="cta__veil" aria-hidden="true"></div>
+  <div class="wrap cta__in">
+    <h2 class="t-display cta__h" id="cta-h">Откройте<br />любой файл.</h2>
+    <p class="t-m cta__lede">Двойной щелчок, и он играет. Всё остальное включается, когда понадобится.</p>
+    <div class="cta__btns">
+      <a class="btn" href={dl}><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M3 1.8v12.4L14 8z" /></svg>Скачать для Windows</a>
+      <a class="ghost" href={site.source} rel="noopener">Исходный код на GitHub</a>
+    </div>
+    <p class="data cta__small">{download.requirements} · {download.setup.size} · бесплатно, GPL-3.0 · <a class="link" href="/download/">все способы установки</a></p>
+  </div>
+</section>
+
+<style>
+  .cta { position: relative; margin-top: clamp(6rem, 12vw, 11rem); min-height: min(52rem, 100svh); display: grid; align-items: end; overflow: hidden; background: var(--night); z-index: 1; }
+  .cta__img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 74% 50%; opacity: 0.8; }
+  .cta__veil { position: absolute; inset: 0; background: linear-gradient(to top, rgb(11 12 16 / 0.96), rgb(11 12 16 / 0.2) 60%, rgb(11 12 16 / 0.5)); }
+  .cta__in { position: relative; padding-block: clamp(5rem, 14vh, 9rem) clamp(4rem, 9vh, 6.5rem); }
+  .cta__lede { margin-top: 1.4rem; max-width: 30rem; text-shadow: 0 1px 24px rgb(0 0 0 / 0.6); }
+  .cta__btns { margin-top: 1.8rem; display: flex; flex-wrap: wrap; gap: 0.8rem; }
+  .cta__small { margin-top: 1.2rem; color: var(--soft); }
+</style>

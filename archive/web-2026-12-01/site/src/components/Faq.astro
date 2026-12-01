@@ -1,0 +1,34 @@
+---
+import { faq } from '../data/site';
+---
+<section class="faq" id="faq" aria-labelledby="faq-h">
+  <div class="wrap faq__grid">
+    <h2 class="t-xl faq__h" id="faq-h">Вопросы.</h2>
+    <div class="faq__list">
+      {faq.map((f) => (
+        <details class="qa">
+          <summary><span>{f.q}</span><i aria-hidden="true"></i></summary>
+          <p>{f.a}</p>
+        </details>
+      ))}
+    </div>
+  </div>
+</section>
+<script type="application/ld+json" set:html={JSON.stringify({ '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faq.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) })} />
+
+<style>
+  .faq { padding-block: clamp(6rem, 12vw, 11rem) 0; position: relative; z-index: 1; background: var(--night); }
+  .faq__grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--gutter); row-gap: 2rem; }
+  .faq__h { grid-column: 1 / span 4; }
+  .faq__list { grid-column: 6 / span 7; border-top: 1px solid var(--line); }
+  .qa { border-bottom: 1px solid var(--line); }
+  .qa summary { display: grid; grid-template-columns: 1fr auto; gap: 1.5rem; align-items: center; min-height: 4.2rem; padding-block: 1rem; cursor: pointer; list-style: none; font-size: 1.2rem; letter-spacing: -0.015em; }
+  .qa summary::-webkit-details-marker { display: none; }
+  .qa summary i { position: relative; width: 1rem; height: 1rem; }
+  .qa summary i::before, .qa summary i::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 1.5px; background: currentColor; transition: rotate 0.3s var(--ease); }
+  .qa summary i::after { rotate: 90deg; }
+  .qa[open] summary i::after { rotate: 0deg; }
+  @media (hover: hover) { .qa summary:hover span { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.2em; } }
+  .qa p { padding: 0 3rem 1.6rem 0; color: var(--soft); max-width: 46rem; }
+  @media (max-width: 960px) { .faq__h, .faq__list { grid-column: 1 / -1; } .qa p { padding-right: 0; } }
+</style>

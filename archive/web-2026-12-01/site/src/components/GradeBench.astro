@@ -1,0 +1,138 @@
+---
+import Shot from './Shot.astro';
+import { grade } from '../data/site';
+
+const wheels = [
+  { id: 'lift', label: 'Подъём', en: 'Lift' },
+  { id: 'gamma', label: 'Гамма', en: 'Gamma' },
+  { id: 'gain', label: 'Усиление', en: 'Gain' },
+];
+const wspec = (text: string, from: number, to: number) =>
+  [...text].map((ch, i, a) => ({ ch, w: Math.round(from + ((to - from) * i) / Math.max(1, a.length - 1)) }));
+---
+<section class="bench" id="grade" aria-labelledby="grade-h" data-bench>
+  <div class="wrap">
+    <div class="bench__head grid">
+      <h2 class="t-xl bench__h" id="grade-h">Теперь <span class="wspec">{wspec('покрутите', 200, 800).map((l) => <span style={`--w:${l.w}`}>{l.ch}</span>)}</span>.</h2>
+      <p class="t-m soft bench__lede">{grade.lede}</p>
+    </div>
+
+    <div class="bench__app">
+      <div class="bench__screen" data-bench-screen>
+        <canvas class="bench__grid" data-bench-grid aria-hidden="true"></canvas>
+        <canvas class="bench__gl" data-bench-gl aria-hidden="true"></canvas>
+        <span class="bench__tag data" data-before>до</span>
+        <span class="bench__tag bench__tag--after data" data-after>после</span>
+        <div class="bench__handle" data-bench-handle role="slider" tabindex="0" aria-label="Граница «до» и «после»" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"><span></span></div>
+        <p class="sr-only">Картинка с коррекцией и без неё, рядом вейвформа и вектороскоп. Всё считается на этой странице.</p>
+      </div>
+
+      <div class="bench__panel">
+        <div class="bench__wheels">
+          {wheels.map((w) => (
+            <div class="wheel" data-wheel={w.id} data-label={w.label}>
+              <p class="wheel__t">{w.label} <span class="data">{w.en}</span></p>
+              <canvas class="wheel__c" aria-hidden="false"></canvas>
+              <input class="range" type="range" aria-label={`${w.label}: общая яркость`} />
+            </div>
+          ))}
+        </div>
+        <div class="bench__sliders">
+          <label class="slider"><span>Контраст</span><input class="range" type="range" min="0.5" max="1.6" step="0.01" data-slider="contrast" /><output class="data" data-out></output></label>
+          <label class="slider"><span>Насыщенность</span><input class="range" type="range" min="0" max="2" step="0.01" data-slider="sat" /><output class="data" data-out></output></label>
+          <label class="slider"><span>Температура</span><input class="range" type="range" min="-60" max="60" step="1" data-slider="temp" /><output class="data" data-out></output></label>
+        </div>
+        <div class="bench__group">
+          <p class="bench__gt data">Луки Moonbow</p>
+          <div class="bench__row">
+            {grade.looks.map((l) => <button class="chip" type="button" data-look={l.id} aria-pressed={l.id === 'warm' ? 'true' : 'false'}>{l.label}</button>)}
+          </div>
+        </div>
+        <div class="bench__group">
+          <p class="bench__gt data">Вид поверх картинки</p>
+          <div class="bench__row">
+            {grade.views.map((v) => <button class="chip" type="button" data-view={v.id} aria-pressed={v.id === 'none' ? 'true' : 'false'} title={v.key || undefined}>{v.label}</button>)}
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="bench__real">
+      <div class="bench__real-text">
+        <h3 class="t-l">В плеере это два окна</h3>
+        <ul class="bench__list">{grade.inPlayer.map((t) => <li>{t}</li>)}</ul>
+        <p class="data">Настройки, Колорист: включается по желанию. Ctrl+Shift+W скопы, Ctrl+Shift+A цветокоррекция.</p>
+      </div>
+      <figure class="bench__real-a">
+        <Shot name="scopes" alt="Окно видеоскопов Moonbow: вейвформа, вектороскоп, CIE 1931, парад RGB, гистограмма и числа кадра" sizes="(max-width: 900px) 100vw, 52vw" />
+        <figcaption class="shot-cap">Видеоскопы для второго монитора. Тот же кадр, настоящее окно Moonbow.</figcaption>
+      </figure>
+      <figure class="bench__real-b">
+        <Shot name="grade" alt="Окно цветокоррекции Moonbow: четыре колеса, контраст, насыщенность, температура и кривые" sizes="(max-width: 900px) 100vw, 44vw" />
+        <figcaption class="shot-cap">Цветокоррекция: четыре колеса, кривые, .cube LUT, до и после.</figcaption>
+      </figure>
+      <figure class="bench__real-c">
+        <Shot name="falsecolor" alt="Кадр с лунной радугой в ложных цветах: лес фиолетовый, середина серого зелёная" sizes="(max-width: 900px) 100vw, 44vw" />
+        <figcaption class="shot-cap">Ложный цвет поверх фильма: по цвету видно экспозицию. Подсказка в углу объясняет шкалу.</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<style>
+  .bench { padding-block: clamp(5rem, 11vw, 10rem) 0; position: relative; z-index: 1; background: var(--night); }
+  .bench__head { row-gap: 1.4rem; align-items: end; }
+  .bench__h { grid-column: 1 / span 7; }
+  .bench__lede { grid-column: 8 / span 5; }
+  .bench__app { margin-top: clamp(2rem, 4vw, 3.5rem); display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: var(--gutter) clamp(1.5rem, 3vw, 3rem); align-items: start; }
+  .bench__screen { position: relative; width: 100%; background: var(--deep); }
+  .bench__gl, .bench__grid { position: absolute; left: 0; top: 0; }
+  .bench__grid { pointer-events: none; }
+  .bench__gl { touch-action: pan-y; cursor: ew-resize; }
+  .bench__tag { position: absolute; top: 0.7rem; left: 0.8rem; padding: 0.15rem 0.5rem; background: rgb(0 0 0 / 0.6); color: var(--ink); transition: opacity 0.2s; pointer-events: none; }
+  .bench__tag--after { left: 0; margin-left: 0.8rem; }
+  .bench__handle { position: absolute; top: 0; width: 2.4rem; margin-left: -1.2rem; display: grid; place-items: center; cursor: ew-resize; touch-action: none; }
+  .bench__handle span { width: 2.2rem; height: 2.2rem; border-radius: 50%; background: var(--ink); box-shadow: 0 2px 12px rgb(0 0 0 / 0.5); position: relative; }
+  .bench__handle span::before, .bench__handle span::after { content: ''; position: absolute; top: 50%; width: 0.45rem; height: 0.45rem; border: 2px solid var(--night); border-width: 2px 2px 0 0; translate: 0 -50%; }
+  .bench__handle span::before { left: 0.55rem; rotate: -135deg; }
+  .bench__handle span::after { right: 0.55rem; rotate: 45deg; }
+  .bench__handle:focus-visible span { outline: 2px solid var(--ink); outline-offset: 3px; }
+  .bench__handle { align-items: center; }
+
+  .bench__panel { display: grid; gap: 1.5rem; }
+  .bench__wheels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.9rem; }
+  .wheel { display: grid; gap: 0.4rem; justify-items: center; }
+  .wheel__t { font-size: 0.9rem; color: var(--soft); }
+  .wheel__c { width: 100%; max-width: 9rem; aspect-ratio: 1; cursor: crosshair; touch-action: none; border-radius: 50%; }
+  .wheel .range { width: 100%; max-width: 9rem; }
+  .bench__sliders { display: grid; gap: 0.5rem; }
+  .slider { display: grid; grid-template-columns: 8.5rem 1fr 3rem; align-items: center; gap: 0.8rem; font-size: 0.95rem; color: var(--soft); }
+  .slider output { text-align: right; }
+  .bench__gt { margin-bottom: 0.5rem; }
+  .bench__row { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .range { -webkit-appearance: none; appearance: none; height: 1.6rem; background: transparent; cursor: pointer; }
+  .range::-webkit-slider-runnable-track { height: 2px; background: var(--line-strong); }
+  .range::-moz-range-track { height: 2px; background: var(--line-strong); }
+  .range::-webkit-slider-thumb { -webkit-appearance: none; width: 1rem; height: 1rem; border-radius: 50%; background: var(--ink); margin-top: -0.5rem; border: 0; }
+  .range::-moz-range-thumb { width: 1rem; height: 1rem; border-radius: 50%; background: var(--ink); border: 0; }
+  .range:focus-visible { outline-offset: 2px; }
+  .chip { display: inline-flex; align-items: center; height: 2.3rem; padding: 0 1rem; border-radius: var(--r-pill); border: 1px solid var(--line-strong); font-size: 0.9rem; color: var(--soft); cursor: pointer; transition: color 0.2s, border-color 0.2s, background-color 0.2s; }
+  .chip:hover { color: var(--ink); border-color: var(--mist); }
+  .chip[aria-pressed='true'] { color: var(--night); background: var(--ink); border-color: var(--ink); }
+
+  .bench__real { margin-top: clamp(4rem, 8vw, 7rem); display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--gutter); row-gap: 2.5rem; align-items: start; }
+  .bench__real-text { grid-column: 1 / span 4; position: sticky; top: calc(var(--header-h) + 1.5rem); display: grid; gap: 1rem; align-self: start; grid-row: 1 / span 2; }
+  .bench__list { display: grid; gap: 0.7rem; color: var(--soft); font-size: 0.95rem; }
+  .bench__list li { padding-left: 1rem; position: relative; }
+  .bench__list li::before { content: ''; position: absolute; left: 0; top: 0.65em; width: 0.4rem; height: 1px; background: var(--mist); }
+  .bench__real-a { grid-column: 5 / span 8; }
+  .bench__real-b { grid-column: 5 / span 4; }
+  .bench__real-c { grid-column: 9 / span 4; }
+  @media (max-width: 960px) {
+    .bench__h, .bench__lede { grid-column: 1 / -1; }
+    .bench__app { grid-template-columns: 1fr; }
+    .bench__real-text { grid-column: 1 / -1; position: static; grid-row: auto; }
+    .bench__real-a, .bench__real-b, .bench__real-c { grid-column: 1 / -1; }
+    .slider { grid-template-columns: 7rem 1fr 2.6rem; }
+  }
+</style>

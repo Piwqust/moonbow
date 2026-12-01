@@ -268,7 +268,8 @@ export function render(canvas, cfg, assets, scale = 1) {
     text(ctx, p.version, 88, mid + 24, { size: 14, color: skin.muted });
   });
 
-  // The judges' line.
+  // The judges' line (the site draws its own and passes hairline: null).
+  if (cfg.hairline !== null) {
   const t = Math.min(cfg.span, Math.max(0, cfg.hairline));
   const hx = timeToX(cfg, t);
   ctx.fillStyle = skin.hair;
@@ -288,6 +289,7 @@ export function render(canvas, cfg, assets, scale = 1) {
     ctx.fillRect(lx, LANE_Y[i] + 10, lw, 22);
     text(ctx, label, lx + 8, LANE_Y[i] + 26, { size: 14, weight: 500, color: '#FFFFFF' });
   });
+  }
 
   // Rule 9: the honest caption is part of the picture and cannot be switched off.
   const y1 = 838;

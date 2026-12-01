@@ -1,0 +1,154 @@
+/* Foundation and the pieces every page shares: links, buttons, type, the weight spectrum. */
+*, *::before, *::after { box-sizing: border-box; }
+* { margin: 0; }
+html {
+  -webkit-text-size-adjust: none;
+  text-size-adjust: none;
+  background: var(--night);
+  color: var(--ink);
+  scroll-padding-top: calc(var(--header-h) + 1rem);
+}
+body {
+  min-height: 100dvh;
+  font-family: var(--f-body);
+  font-size: var(--t-body);
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-kerning: normal;
+  overflow-x: clip;
+  background: var(--night);
+}
+img, picture, video, canvas, svg { display: block; max-width: 100%; }
+img { height: auto; }
+input, button, textarea, select { font: inherit; color: inherit; }
+button { background: none; border: 0; cursor: pointer; padding: 0; }
+a { color: inherit; text-decoration: none; }
+h1, h2, h3, h4 { font-weight: inherit; font-size: inherit; text-wrap: balance; }
+p { text-wrap: pretty; }
+ul, ol { padding: 0; list-style: none; }
+::selection { background: var(--ink); color: var(--night); }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; border-radius: 2px; }
+#main:focus { outline: none; }
+[hidden] { display: none !important; }
+
+.skip-link {
+  position: fixed; left: var(--margin); top: 0.75rem; z-index: 200;
+  padding: 0.6em 1.1em; background: var(--white); color: var(--night); border-radius: var(--r-pill);
+  font-weight: 500; translate: 0 -200%;
+}
+.skip-link:focus-visible { translate: 0 0; }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+.wrap { width: 100%; max-width: var(--max); margin-inline: auto; padding-inline: var(--margin); }
+.grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--gutter); }
+
+/* Type */
+.t-display { font-size: var(--t-display); line-height: 0.92; letter-spacing: -0.05em; font-weight: 500; }
+.t-xl { font-size: var(--t-xl); line-height: 0.98; letter-spacing: -0.04em; font-weight: 500; }
+.t-l { font-size: var(--t-l); line-height: 1.1; letter-spacing: -0.03em; font-weight: 500; }
+.t-m { font-size: var(--t-m); line-height: 1.3; letter-spacing: -0.012em; }
+.soft { color: var(--soft); }
+.mist { color: var(--mist); }
+
+/* Instrument print: readings, scales, keys. Data only. */
+.data {
+  font-family: var(--f-mono);
+  font-size: var(--t-xs);
+  line-height: 1.45;
+  letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums;
+  color: var(--mist);
+}
+
+/* The weight spectrum: one word, every letter at its own weight of the same font. */
+.wspec > span { font-weight: var(--w, 500); }
+
+/* Inline links in text: underlined at rest, the line thickens. */
+.link {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.22em;
+  text-decoration-color: color-mix(in srgb, currentColor 55%, transparent);
+  transition: text-decoration-thickness 0.18s, text-decoration-color 0.18s;
+  padding-block: 0.25em;
+}
+@media (hover: hover) { .link:hover { text-decoration-thickness: 2px; text-decoration-color: currentColor; } }
+.link:focus-visible { text-decoration-thickness: 2px; text-decoration-color: currentColor; }
+
+/* The Play button: the one white thing in the player. Hover holds the exposure: over 0.6 s the
+   spectrum of the mark comes up around it, as a moonbow does on a long exposure. */
+.btn {
+  --h: 3.25rem;
+  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 0.65em;
+  height: var(--h); padding: 0 1.55em 0 1.2em; border-radius: var(--r-pill);
+  background: var(--white); color: var(--night);
+  font-weight: 500; font-size: 1.0625rem; letter-spacing: -0.01em; white-space: nowrap;
+  transition: scale 0.1s ease-out, background-color 0.18s;
+  -webkit-tap-highlight-color: transparent;
+}
+.btn::before {
+  content: ''; position: absolute; inset: -4px; border-radius: inherit; padding: 2px;
+  background: var(--spectrum); opacity: 0; transition: opacity 0.6s var(--ease);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude; pointer-events: none;
+}
+@media (hover: hover) { .btn:hover::before { opacity: 1; } }
+.btn:focus-visible::before { opacity: 1; }
+.btn:focus-visible { outline: 2px solid var(--white); outline-offset: 7px; }
+.btn:active { scale: 0.975; background: #dcdfe5; }
+.btn svg { width: 0.95em; height: 0.95em; flex: none; }
+.btn--small { --h: 2.5rem; font-size: 0.9375rem; padding: 0 1.2em 0 1em; }
+
+/* Secondary: an outline that fills left to right, like the played part of the seek bar. */
+.ghost {
+  --h: 3.25rem;
+  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 0.6em;
+  height: var(--h); padding: 0 1.4em; border-radius: var(--r-pill);
+  border: 1px solid var(--line-strong); color: var(--ink);
+  font-weight: 500; font-size: 1.0625rem; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; isolation: isolate;
+  transition: color 0.24s var(--ease), border-color 0.24s, scale 0.1s ease-out;
+}
+.ghost::before {
+  content: ''; position: absolute; inset: 0; z-index: -1; background: var(--ink);
+  scale: 0 1; transform-origin: left; transition: scale 0.36s var(--ease);
+}
+@media (hover: hover) { .ghost:hover { color: var(--night); border-color: var(--ink); } .ghost:hover::before { scale: 1 1; } }
+.ghost:focus-visible { color: var(--night); border-color: var(--ink); outline-offset: 4px; }
+.ghost:focus-visible::before { scale: 1 1; }
+.ghost:active { scale: 0.975; }
+.ghost--small { --h: 2.5rem; font-size: 0.9375rem; padding: 0 1.1em; }
+.ghost svg { width: 1.05em; height: 1.05em; flex: none; }
+
+/* A nav word with the seek-bar underline that draws left to right. */
+.seek-link { position: relative; display: inline-block; padding-block: 0.4em; }
+.seek-link::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: 0.1em; height: 2px; background: currentColor;
+  scale: 0 1; transform-origin: left; transition: scale 0.32s var(--ease);
+}
+@media (hover: hover) { .seek-link:hover::after { scale: 1 1; } }
+.seek-link:focus-visible::after, .seek-link[aria-current='page']::after { scale: 1 1; }
+
+/* Screenshots of the real app: a Windows 11 window with a hairline edge. */
+.window { border-radius: var(--r-window); overflow: hidden; position: relative; background: var(--deep); }
+.window img { width: 100%; }
+.window::after {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  box-shadow: inset 0 0 0 1px oklch(1 0 0 / 0.1);
+}
+.shot-cap { margin-top: 0.7rem; font-size: var(--t-s); color: var(--mist); max-width: 46rem; }
+
+/* Page transitions: the new page opens left to right behind a white slit. */
+@view-transition { navigation: auto; }
+::view-transition-old(root) { animation: 0.18s ease-in both vt-out; }
+::view-transition-new(root) { animation: 0.4s var(--ease) both vt-in; }
+@keyframes vt-out { to { opacity: 0.0; } }
+@keyframes vt-in { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; scroll-behavior: auto !important; }
+  @view-transition { navigation: none; }
+}
