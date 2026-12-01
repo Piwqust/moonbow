@@ -1,0 +1,94 @@
+---
+import Base from '../layouts/Base.astro';
+import { benchmark, site } from '../data/site';
+---
+<Base
+  locale="ru"
+  title="Скорость и честные замеры"
+  description="Сравнение скорости запуска, первого кадра, потребления памяти и нагрузки процессора Moonbow с VLC 3.0.24 и MPC-HC 2.8.5."
+>
+  <section class="inner-hero">
+    <div class="wrap">
+      <h1>Окно за 0,07&nbsp;с. Первый кадр за 0,42&nbsp;с.</h1>
+      <p>
+        Все числа измерены снаружи на одном компьютере ({benchmark.machine}, замер {benchmark.dateRu}, версия плеера на стенде 0.2.0). Где VLC или MPC-HC легче по памяти или процессору, таблица честно об этом говорит.
+      </p>
+    </div>
+  </section>
+
+  <section class="wrap" style="padding-top:2.5rem;">
+    <div class="ruler-box">
+      <div class="ruler-ticks" aria-hidden="true">
+        <span>0.0s</span>
+        <span>0.5s</span>
+        <span>1.0s</span>
+        <span>1.5s</span>
+        <span>2.0s</span>
+        <span>2.5s</span>
+      </div>
+      {benchmark.bars.map((group) => (
+        <div class="ruler-group">
+          <div class="ruler-group__head">
+            <span class="ruler-group__title">{group.labelRu}</span>
+            <span class="ruler-badge">{group.badgeRu}</span>
+          </div>
+          {group.rows.map((r) => (
+            <div class={`ruler-row ${r.accent ? 'is-moonbow' : ''}`}>
+              <span style="color:var(--c-muted);">{r.name}</span>
+              <div class="ruler-track">
+                <div class={`ruler-fill ${r.accent ? 'is-moonbow' : ''}`} style={`width:${r.pct}%`}></div>
+              </div>
+              <span class="ruler-val">{r.textRu}</span>
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
+
+    <div class="ledger-wrap">
+      <table class="ledger">
+        <thead>
+          <tr>
+            <th>Метрика</th>
+            <th>Moonbow 0.2.0</th>
+            <th>VLC 3.0.24</th>
+            <th>MPC-HC 2.8.5</th>
+          </tr>
+        </thead>
+        <tbody>
+          {benchmark.honestRowsRu.map((row) => (
+            <tr>
+              <td>{row.label}</td>
+              {row.v.map((cell, idx) => (
+                <td
+                  data-col={['Moonbow 0.2.0', 'VLC 3.0.24', 'MPC-HC 2.8.5'][idx]}
+                  style={idx === row.best ? 'color:var(--c-accent);font-weight:500;' : undefined}
+                >
+                  {cell}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="data-card" style="margin-top:2rem;">
+      <h2>Проверьте на своём компьютере</h2>
+      <p style="font-size:14px;color:var(--c-muted);line-height:1.6;">
+        Запустите Moonbow с переменной <code class="mono">MOONBOW_TRACE=1</code>, откройте любой фильм и посмотрите временные метки в файле <code class="mono">%TEMP%\moonbow-trace.txt</code>. Сценарии внешнего хронометража лежат в репозитории:
+        <a class="inline-link" href={benchmark.sourceUrl} target="_blank" rel="noopener noreferrer">qa/perf/compare</a>.
+      </p>
+      <div style="margin-top:1.25rem;display:flex;flex-wrap:wrap;gap:0.75rem;">
+        <a class="pill pill--light" href={site.download.setup} data-fill>
+          <span class="btn__fill" aria-hidden="true"></span>
+          Скачать Moonbow ({site.download.setupSizeRu})
+        </a>
+        <a class="pill pill--glass" href="/" data-fill>
+          <span class="btn__fill" aria-hidden="true"></span>
+          На главную
+        </a>
+      </div>
+    </div>
+  </section>
+</Base>

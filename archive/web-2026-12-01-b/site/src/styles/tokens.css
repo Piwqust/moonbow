@@ -1,0 +1,69 @@
+@font-face {
+  font-family: 'Onest';
+  src: url('/fonts/onest-cyrillic.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: 'Onest';
+  src: url('/fonts/onest-latin.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('/fonts/geist-mono-cyrillic.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('/fonts/geist-mono-latin.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+FEFF, U+FFFD;
+}
+
+:root {
+  --c-bg: #07080a;
+  --c-surface: #0e1014;
+  --c-surface-2: #15181f;
+  --c-fg: #f2f0eb;
+  --c-muted: #a3a6b0;
+  --c-dim: #858994;
+  --c-line: rgb(242 240 235 / 0.11);
+  --c-line-strong: rgb(242 240 235 / 0.24);
+  --c-accent: #e6b86a;
+  --c-peak: #e05252;
+  --c-curtain: #0a0b0e;
+
+  --f-display: 'Onest', system-ui, -apple-system, sans-serif;
+  --f-body: 'Onest', system-ui, -apple-system, sans-serif;
+  --f-mono: 'Geist Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
+
+  --t-hero: clamp(2.2rem, 1.45rem + 3.8vw, 3.85rem);
+  --t-xl: clamp(1.65rem, 1.25rem + 1.6vw, 2.4rem);
+  --t-l: clamp(1.25rem, 1.05rem + 0.8vw, 1.65rem);
+  --t-body: clamp(0.96rem, 0.93rem + 0.16vw, 1.06rem);
+  --t-s: 0.875rem;
+  --t-xs: 0.78rem;
+
+  --col: 1080px;
+  --gutter: clamp(1rem, 0.65rem + 1.6vw, 2rem);
+
+  --radius: 14px;
+  --radius-sm: 10px;
+  --radius-pill: 999px;
+
+  --z-gl: 0;
+  --z-content: 1;
+  --z-header: 50;
+  --z-curtain: 90;
+}

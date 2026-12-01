@@ -1,0 +1,515 @@
+---
+import { Image } from 'astro:assets';
+import { benchmark, copy, site, type Locale } from '../data/site';
+
+import shotSeek from '../assets/shots/player-seek.jpg';
+import shotScopes from '../assets/shots/scopes.png';
+import shotGrade from '../assets/shots/grade.png';
+import shotFalsecolor from '../assets/shots/falsecolor.png';
+import shotMeters from '../assets/shots/meters.png';
+import shotMusic from '../assets/shots/music-lyrics.jpg';
+import shotTorrent from '../assets/shots/torrent.png';
+import shotLibrary from '../assets/shots/library-home.jpg';
+import shotPalette from '../assets/shots/palette.jpg';
+import shotLight from '../assets/shots/home-light.jpg';
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const c = copy[locale];
+const isEn = locale === 'en';
+
+const heroAssets = {
+  cinema: { img: shotSeek, alt: isEn ? 'Moonbow playback with frame preview over the seek bar' : 'Окно Moonbow: превью кадра над полосой перемотки' },
+  colorist: { img: shotScopes, alt: isEn ? 'Moonbow video scopes: waveform, parade, vectorscope, CIE 1931, histogram' : 'Видеоскопы Moonbow: вейвформа, парад, вектороскоп, CIE 1931 и гистограмма' },
+  audio: { img: shotMeters, alt: isEn ? 'Moonbow audio meters: VU needles, EBU R128 loudness, goniometer, spectrum' : 'Стойка звука Moonbow: VU-стрелки, EBU R128, гониометр и спектр' },
+  music: { img: shotMusic, alt: isEn ? 'Moonbow music view with album art and synced lyrics' : 'Экран музыки Moonbow с обложкой и синхронным текстом' },
+  torrents: { img: shotTorrent, alt: isEn ? 'Moonbow torrent season page buffered in RAM' : 'Страница торрент-сериала в Moonbow с буферизацией в памяти' },
+} as const;
+
+const wsAssets = {
+  torrent: { img: shotTorrent, alt: isEn ? 'Torrent season episodes view' : 'Страница раздачи сериала по сериям' },
+  library: { img: shotLibrary, alt: isEn ? 'Moonbow library Continue Watching view' : 'Главная медиатеки: продолжить просмотр' },
+  palette: { img: shotPalette, alt: isEn ? 'Ctrl+K command palette over playback' : 'Палитра команд Ctrl+K поверх фильма' },
+  calm: { img: shotLight, alt: isEn ? 'Moonbow light theme calm library view' : 'Светлая тема медиатеки Moonbow' },
+} as const;
+
+const scoopCmd = `${site.download.scoopBucket} && ${site.download.scoopInstall}`;
+---
+
+<!-- Chapter 01: The Screening Deck Hero -->
+<section class="hero">
+  <div class="wrap hero__head">
+    <h1 class="hero__title" data-split="lines" data-intro>
+      {c.hero.h1Top}
+      <span class="hero__title-sub">{c.hero.h1Sub}</span>
+    </h1>
+    <p class="hero__lede" data-reveal="up" data-intro data-delay="0.06">{c.hero.lede}</p>
+    <div class="hero__ctas" data-reveal="up" data-intro data-delay="0.12">
+      <a class="pill pill--light" href={site.download.setup} data-fill>
+        <span class="btn__fill" aria-hidden="true"></span>
+        {c.hero.ctaDownload}
+      </a>
+      <a class="pill pill--glass" href={site.source} target="_blank" rel="noopener noreferrer" data-fill>
+        <span class="btn__fill" aria-hidden="true"></span>
+        {c.hero.ctaGithub}
+      </a>
+    </div>
+    <p class="hero__meta mono">{c.hero.meta}</p>
+  </div>
+
+  <div class="wrap">
+    <div class="deck" data-hero-stage>
+      <div class="deck__viewport">
+        {c.hero.modes.map((m, i) => {
+          const asset = heroAssets[m.id as keyof typeof heroAssets];
+          return (
+            <div class="deck__frame" data-stage-frame={m.id} hidden={i !== 0}>
+              <Image
+                src={asset.img}
+                alt={asset.alt}
+                widths={[420, 760, 1080]}
+                sizes="(max-width: 767px) 92vw, 1020px"
+                format="webp"
+                quality={78}
+                loading={i === 0 ? 'eager' : 'lazy'}
+                fetchpriority={i === 0 ? 'high' : undefined}
+              />
+            </div>
+          );
+        })}
+      </div>
+
+      <div class="deck__controls">
+        <div class="deck__seek" aria-hidden="true">
+          <div class="deck__seek-fill" data-stage-seekfill></div>
+        </div>
+        <div class="deck__bar">
+          <div class="deck__tabs" role="tablist" aria-label={isEn ? 'Moonbow screening modes' : 'Режимы Moonbow'}>
+            {c.hero.modes.map((m, i) => (
+              <button
+                class="deck__tab"
+                type="button"
+                role="tab"
+                aria-selected={i === 0 ? 'true' : 'false'}
+                tabindex={i === 0 ? 0 : -1}
+                data-stage-tab={m.id}
+                data-telemetry={m.telemetry}
+                data-caption={m.caption}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+          <div class="deck__telemetry mono" data-stage-telemetry>{c.hero.modes[0].telemetry}</div>
+        </div>
+        <p class="deck__caption" data-stage-caption>{c.hero.modes[0].caption}</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Chapter 02: Editorial Statement & 3-Column Hairline Fact Strip -->
+<section class="wrap statement" aria-label={isEn ? 'Positioning' : 'Позиционирование'}>
+  <p class="statement__lead" data-split="lines">
+    {c.statement.lead}
+    <span>{c.statement.rest}</span>
+  </p>
+
+  <div class="facts-strip">
+    {c.statement.facts.map((f) => (
+      <div class="fact-cell">
+        <div class="fact-cell__num">{f.num}</div>
+        <p class="fact-cell__label">{f.label}</p>
+      </div>
+    ))}
+  </div>
+</section>
+
+<!-- Chapter 03: Full-Width 1080px Colorist Console -->
+<section id="colorist" class="wrap chapter" aria-labelledby="colorist-heading">
+  <div class="chapter__head">
+    <div>
+      <span class="chapter__code">{c.chapters.colorist.code}</span>
+      <h2 id="colorist-heading" class="chapter__title" data-split="lines">{c.chapters.colorist.title}</h2>
+    </div>
+    <p class="chapter__desc">
+      <strong>{c.chapters.colorist.strong}</strong>{c.chapters.colorist.rest}
+    </p>
+  </div>
+
+  <div class="console" data-bay-tabs>
+    <div class="bay__tabs">
+      <div class="bay__tab-group" role="tablist">
+        <button class="chip" type="button" role="tab" aria-selected="true" data-bay-tab="bench">{c.chapters.colorist.tabBench}</button>
+        <button class="chip" type="button" role="tab" aria-selected="false" data-bay-tab="app">{c.chapters.colorist.tabApp}</button>
+      </div>
+    </div>
+
+    <div class="bay__panel" data-bay-panel="bench" data-colorist-bench>
+      <div class="bay__tabs">
+        <div class="bay__tab-group">
+          {c.chapters.colorist.frames.map((f, i) => (
+            <button class="chip" type="button" data-frame-pick={f.id} aria-pressed={i === 0 ? 'true' : 'false'}>{f.label}</button>
+          ))}
+          <label class="chip chip--upload">
+            <input type="file" accept="image/*" class="sr-only" data-frame-upload />
+            {c.chapters.colorist.uploadLabel}
+          </label>
+        </div>
+        <div class="bay__tab-group">
+          {c.chapters.colorist.looks.map((l) => (
+            <button class="chip" type="button" data-look={l.id} aria-pressed={l.id === 'warm' ? 'true' : 'false'}>{l.label}</button>
+          ))}
+        </div>
+      </div>
+
+      <div class="bay__tabs">
+        <div class="bay__tab-group">
+          {c.chapters.colorist.views.map((v, i) => (
+            <button class="chip" type="button" data-view={v.id} aria-pressed={i === 0 ? 'true' : 'false'}>{v.label}</button>
+          ))}
+        </div>
+      </div>
+
+      <div class="bench-screen" data-bench-screen>
+        <canvas data-bench-gl></canvas>
+        <canvas data-bench-grid></canvas>
+        <span class="bench-tag bench-tag--before" data-before>{c.chapters.colorist.before}</span>
+        <span class="bench-tag bench-tag--after" data-after>{c.chapters.colorist.after}</span>
+        <div
+          class="bench-handle"
+          data-bench-handle
+          role="slider"
+          tabindex="0"
+          aria-label={isEn ? 'Before and after divider' : 'Ползунок сравнения до и после'}
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-valuenow="50"
+        ></div>
+      </div>
+
+      <div class="bench-controls">
+        <div class="wheels-row">
+          <div class="wheel-item" data-wheel="lift" data-label="Lift">
+            <canvas width="86" height="86"></canvas>
+            <span>Lift</span>
+            <input type="range" aria-label="Lift master" />
+          </div>
+          <div class="wheel-item" data-wheel="gamma" data-label="Gamma">
+            <canvas width="86" height="86"></canvas>
+            <span>Gamma</span>
+            <input type="range" aria-label="Gamma master" />
+          </div>
+          <div class="wheel-item" data-wheel="gain" data-label="Gain">
+            <canvas width="86" height="86"></canvas>
+            <span>Gain</span>
+            <input type="range" aria-label="Gain master" />
+          </div>
+        </div>
+
+        <div class="sliders-col">
+          <label class="slider-row">
+            <span>{isEn ? 'Contrast' : 'Контраст'}</span>
+            <input type="range" min="0.5" max="1.6" step="0.01" value="1.08" data-slider="contrast" />
+            <span data-out>1,08</span>
+          </label>
+          <label class="slider-row">
+            <span>{isEn ? 'Sat' : 'Насыщ.'}</span>
+            <input type="range" min="0" max="1.6" step="0.01" value="0.94" data-slider="sat" />
+            <span data-out>0,94</span>
+          </label>
+          <label class="slider-row">
+            <span>{isEn ? 'Temp' : 'Темп.'}</span>
+            <input type="range" min="-40" max="40" step="1" value="14" data-slider="temp" />
+            <span data-out>14</span>
+          </label>
+        </div>
+      </div>
+      <p class="bench-hint">{c.chapters.colorist.hint}</p>
+    </div>
+
+    <div class="bay__panel" data-bay-panel="app" hidden>
+      <div class="shot-grid-2">
+        <div class="shot-frame">
+          <Image src={shotGrade} alt={isEn ? 'Moonbow Color Grading window' : 'Окно цветокоррекции в Moonbow'} widths={[480, 760]} sizes="(max-width: 860px) 92vw, 490px" format="webp" quality={82} loading="lazy" />
+        </div>
+        <div class="shot-frame">
+          <Image src={shotFalsecolor} alt={isEn ? 'Moonbow False Color overlay' : 'Режим ложного цвета поверх кадра в Moonbow'} widths={[480, 760]} sizes="(max-width: 860px) 92vw, 490px" format="webp" quality={80} loading="lazy" />
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Chapter 04: Asymmetric 7fr / 5fr Audio Rack + Music Column -->
+<section id="audio" class="wrap chapter" aria-labelledby="audio-heading">
+  <div class="chapter__head">
+    <div>
+      <span class="chapter__code">{c.chapters.audio.code}</span>
+      <h2 id="audio-heading" class="chapter__title" data-split="lines">{c.chapters.audio.title}</h2>
+    </div>
+    <p class="chapter__desc">
+      <strong>{c.chapters.audio.strong}</strong>{c.chapters.audio.rest}
+    </p>
+  </div>
+
+  <div class="audio-split">
+    <div class="console" data-sound-bench>
+      <div class="sound-top">
+        <button class="pill pill--light" type="button" data-sound-play data-fill aria-pressed="false" style="min-height:36px;padding:0 1rem;">
+          <span class="btn__fill" aria-hidden="true"></span>
+          {c.chapters.audio.play}
+        </button>
+        <button class="chip" type="button" data-sound-reset>{c.chapters.audio.reset}</button>
+        <span class="mono" style="font-size:12px;color:var(--c-fg);" data-sound-time>0:00 / 0:20</span>
+        <span style="font-size:12px;color:var(--c-muted);" data-sound-state></span>
+      </div>
+
+      <div class="sound-grid">
+        <div class="meter-box">
+          <div class="meter-box__head">
+            <span>VU (0 VU = −6 dBFS)</span>
+            <span class="mono"><span data-vu-l>−20,0 VU</span> · <span data-vu-r>−20,0 VU</span></span>
+          </div>
+          <canvas data-sound-vu></canvas>
+        </div>
+        <div class="meter-box">
+          <div class="meter-box__head">
+            <span>{isEn ? 'Stereo' : 'Стерео'}</span>
+            <span class="mono"><span data-corr>+0,00</span> · <span data-bal>0,0</span></span>
+          </div>
+          <canvas data-sound-gonio></canvas>
+        </div>
+      </div>
+
+      <div class="lufs-grid">
+        <div class="lufs-cell"><span>I (LUFS)</span><strong data-lufs-i>−∞</strong></div>
+        <div class="lufs-cell"><span>M (400 ms)</span><strong data-lufs-m>−∞</strong></div>
+        <div class="lufs-cell"><span>S (3 s)</span><strong data-lufs-s>−∞</strong></div>
+        <div class="lufs-cell"><span>LRA (LU)</span><strong data-lufs-lra>−∞</strong></div>
+      </div>
+
+      <canvas class="wave-strip" data-sound-wave></canvas>
+      <div class="meter-box" style="margin-top:0.65rem;">
+        <div class="meter-box__head">
+          <span>{isEn ? 'Spectrum (40 Hz · 16 kHz)' : 'Спектр (40 Гц · 16 кГц)'}</span>
+          <span class="mono">EBU R128</span>
+        </div>
+        <canvas class="spec-canvas" data-sound-spec></canvas>
+      </div>
+      <p class="bench-hint">{c.chapters.audio.note}</p>
+    </div>
+
+    <div class="console" data-bay-tabs>
+      <div class="bay__tabs">
+        <div class="bay__tab-group" role="tablist">
+          <button class="chip" type="button" role="tab" aria-selected="true" data-bay-tab="music-shot">{c.chapters.audio.musicTab1}</button>
+          <button class="chip" type="button" role="tab" aria-selected="false" data-bay-tab="meters-shot">{c.chapters.audio.musicTab2}</button>
+        </div>
+      </div>
+
+      <div class="bay__panel" data-bay-panel="music-shot">
+        <div class="shot-frame">
+          <Image src={shotMusic} alt={isEn ? 'Moonbow music view with synced lyrics' : 'Экран музыки Moonbow с синхронным текстом'} widths={[420, 680]} sizes="(max-width: 860px) 92vw, 420px" format="webp" quality={82} loading="lazy" />
+        </div>
+      </div>
+      <div class="bay__panel" data-bay-panel="meters-shot" hidden>
+        <div class="shot-frame">
+          <Image src={shotMeters} alt={isEn ? 'Moonbow audio metering window' : 'Окно аудиоприборов Moonbow'} widths={[420, 680]} sizes="(max-width: 860px) 92vw, 420px" format="webp" quality={82} loading="lazy" />
+        </div>
+      </div>
+
+      <div class="music-specs">
+        {c.chapters.audio.musicSpecs.map((sp) => (
+          <div class="music-spec">
+            <strong>{sp.title}</strong>
+            <span>{sp.desc}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Chapter 05: Interactive Workspace Index (4.6fr / 7.4fr) -->
+<section id="workspaces" class="wrap chapter" aria-labelledby="ws-heading">
+  <div class="chapter__head">
+    <div>
+      <span class="chapter__code">{c.chapters.workspaces.code}</span>
+      <h2 id="ws-heading" class="chapter__title" data-split="lines">{c.chapters.workspaces.title}</h2>
+    </div>
+    <p class="chapter__desc">
+      <strong>{c.chapters.workspaces.strong}</strong>{c.chapters.workspaces.rest}
+    </p>
+  </div>
+
+  <div class="ws-grid" data-workspace-index>
+    <div class="ws-index">
+      {c.chapters.workspaces.items.map((item, i) => (
+        <button
+          class="ws-item"
+          type="button"
+          data-ws-item={item.id}
+          data-caption={item.caption}
+          aria-pressed={i === 0 ? 'true' : 'false'}
+        >
+          <span class="ws-item__num">{item.num}</span>
+          <strong>{item.title}</strong>
+          <span>{item.sub}</span>
+        </button>
+      ))}
+    </div>
+
+    <div class="ws-stage">
+      {c.chapters.workspaces.items.map((item, i) => {
+        const asset = wsAssets[item.id as keyof typeof wsAssets];
+        return (
+          <div class="ws-frame" data-ws-frame={item.id} hidden={i !== 0}>
+            <div class="shot-frame">
+              <Image
+                src={asset.img}
+                alt={asset.alt}
+                widths={[480, 760]}
+                sizes="(max-width: 860px) 92vw, 620px"
+                format="webp"
+                quality={82}
+                loading="lazy"
+              />
+            </div>
+          </div>
+        );
+      })}
+      <p class="ws-caption" data-ws-caption>{c.chapters.workspaces.items[0].caption}</p>
+    </div>
+  </div>
+</section>
+
+<!-- Chapter 06: Timecode Finish Ruler & Comparison Ledger -->
+<section id="speed" class="wrap chapter" aria-labelledby="speed-heading">
+  <div class="chapter__head">
+    <div>
+      <span class="chapter__code">{c.chapters.speed.code}</span>
+      <h2 id="speed-heading" class="chapter__title" data-split="lines">{c.chapters.speed.title}</h2>
+    </div>
+    <div>
+      <p class="chapter__desc">
+        <strong>{c.chapters.speed.strong}</strong>{c.chapters.speed.rest}
+      </p>
+      <p style="margin-top:0.65rem;">
+        <a class="inline-link" href="/speed/">{c.chapters.speed.linkText} →</a>
+      </p>
+    </div>
+  </div>
+
+  <div class="ruler-box">
+    <div class="ruler-ticks" aria-hidden="true">
+      <span>0.0s</span>
+      <span>0.5s</span>
+      <span>1.0s</span>
+      <span>1.5s</span>
+      <span>2.0s</span>
+      <span>2.5s</span>
+    </div>
+
+    {benchmark.bars.map((group) => (
+      <div class="ruler-group">
+        <div class="ruler-group__head">
+          <span class="ruler-group__title">{isEn ? group.labelEn : group.labelRu}</span>
+          <span class="ruler-badge">{isEn ? group.badgeEn : group.badgeRu}</span>
+        </div>
+        {group.rows.map((r) => (
+          <div class={`ruler-row ${r.accent ? 'is-moonbow' : ''}`}>
+            <span style="color:var(--c-muted);">{r.name}</span>
+            <div class="ruler-track">
+              <div class={`ruler-fill ${r.accent ? 'is-moonbow' : ''}`} style={`width:${r.pct}%`}></div>
+            </div>
+            <span class="ruler-val">{isEn ? r.textEn : r.textRu}</span>
+          </div>
+        ))}
+      </div>
+    ))}
+    <p class="bench-hint mono">{benchmark.machine} · {isEn ? benchmark.dateEn : benchmark.dateRu}</p>
+  </div>
+
+  <div class="ledger-wrap">
+    <table class="ledger">
+      <thead>
+        <tr>
+          {c.compare.cols.map((col) => <th>{col}</th>)}
+        </tr>
+      </thead>
+      <tbody>
+        {c.compare.groups.map((grp) => (
+          <>
+            <tr class="group-row"><td colspan="4">{grp.title}</td></tr>
+            {grp.rows.map((row) => (
+              <tr>
+                <td>{row.label}</td>
+                {row.v.map((cell, ci) => (
+                  <td data-col={c.compare.cols[ci + 1]}>{cell}</td>
+                ))}
+              </tr>
+            ))}
+          </>
+        ))}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- Chapter 07: Release Band & FAQ -->
+<section id="download" class="wrap chapter" aria-labelledby="download-heading">
+  <div class="release-band">
+    <div>
+      <span class="chapter__code">{c.chapters.download.code}</span>
+      <h2 id="download-heading" class="release-band__title" data-split="lines">{c.chapters.download.title}</h2>
+      <p class="release-band__lead">{c.chapters.download.lead}</p>
+      <p class="release-band__meta mono">
+        {isEn
+          ? `${site.counts.formats} formats · ${site.counts.settings} settings · ${site.counts.commands} commands · GPL-3.0`
+          : `${site.counts.formats} форматов · ${site.counts.settings} настроек · ${site.counts.commands} команды · GPL-3.0`}
+      </p>
+    </div>
+
+    <div class="release-band__actions">
+      <div class="release-band__pills">
+        <a class="pill pill--light" href={site.download.setup} data-fill>
+          <span class="btn__fill" aria-hidden="true"></span>
+          {c.chapters.download.ctaPrimary}
+        </a>
+        <a class="pill pill--glass" href={site.download.zip} data-fill>
+          <span class="btn__fill" aria-hidden="true"></span>
+          {c.chapters.download.ctaZip}
+        </a>
+        <button
+          class="pill pill--glass mono"
+          type="button"
+          data-copy={scoopCmd}
+          data-copied-label={isEn ? 'Copied' : 'Скопировано'}
+          style="font-size:12px;"
+        >
+          {c.chapters.download.scoopBtn}
+        </button>
+      </div>
+
+      <ul class="release-band__list">
+        {c.chapters.download.bullets.map((b) => <li>· {b}</li>)}
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="faq" class="wrap chapter" aria-labelledby="faq-heading">
+  <h2 id="faq-heading" class="chapter__title" data-split="lines">{c.faq.title}</h2>
+  <dl class="faq-list">
+    {c.faq.items.map((item) => (
+      <div class="faq-item">
+        <dt>{item.q}</dt>
+        <dd>{item.a}</dd>
+      </div>
+    ))}
+  </dl>
+</section>

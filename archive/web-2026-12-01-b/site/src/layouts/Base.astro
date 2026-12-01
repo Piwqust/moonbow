@@ -1,0 +1,198 @@
+---
+import { ClientRouter } from 'astro:transitions';
+import { copy, site, type Locale } from '../data/site';
+import '../styles/tokens.css';
+import '../styles/engine.css';
+import '../styles/site.css';
+
+interface Props {
+  locale?: Locale;
+  title?: string;
+  description?: string;
+  image?: string;
+}
+
+const { locale = 'ru', title, description, image = '/og.png' } = Astro.props;
+const c = copy[locale];
+const fullTitle = title ? `${title} · ${site.name}` : c.meta.title;
+const desc = description ?? c.meta.description;
+const canonical = new URL(Astro.url.pathname, Astro.site ?? site.url).href;
+const ogImage = new URL(image, Astro.site ?? site.url).href;
+const currentPath = Astro.url.pathname;
+
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'SoftwareApplication',
+  name: site.name,
+  applicationCategory: 'MultimediaApplication',
+  operatingSystem: 'Windows 10, Windows 11',
+  license: site.licenseUrl,
+  url: site.url,
+  downloadUrl: site.download.setup,
+  softwareVersion: site.release.current,
+  offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+};
+---
+<!doctype html>
+<html lang={locale} transition:animate="none">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{fullTitle}</title>
+    <meta name="description" content={desc} />
+    <link rel="canonical" href={canonical} />
+    <meta name="theme-color" content="#07080A" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="sitemap" href="/sitemap-index.xml" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={fullTitle} />
+    <meta property="og:description" content={desc} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={ogImage} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
+    {locale === 'ru' ? (
+      <link rel="preload" href="/fonts/onest-cyrillic.woff2" as="font" type="font/woff2" crossorigin />
+    ) : (
+      <link rel="preload" href="/fonts/onest-latin.woff2" as="font" type="font/woff2" crossorigin />
+    )}
+    <script is:inline>
+      document.documentElement.classList.add('js');
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('motion');
+    </script>
+    <ClientRouter fallback="swap" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">
+      {locale === 'en' ? 'Skip to content' : <>К содержанию<span class="sr-only"> #main</span></>}
+    </a>
+    <div id="curtain" transition:persist="curtain" aria-hidden="true"><div class="curtain__panel"></div></div>
+
+    <header class="site-header">
+      <div class="wrap bar">
+        <div class="bar__left">
+          <a class="brand" href={locale === 'en' ? '/en/' : '/'} aria-label="Moonbow">
+            <svg class="brand__mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M2.5 17.2A9.5 9.5 0 0 1 21.5 17.2" stroke="#F2F0EB" stroke-width="1.8" stroke-linecap="round" />
+              <path d="M5.5 17.2A6.5 6.5 0 0 1 18.5 17.2" stroke="#F2F0EB" stroke-width="1.8" stroke-linecap="round" opacity="0.82" />
+              <path d="M8.5 17.2A3.5 3.5 0 0 1 15.5 17.2" stroke="#E6B86A" stroke-width="1.8" stroke-linecap="round" />
+            </svg>
+            <span>{site.wordmark}</span>
+          </a>
+
+          <div class="tc-pill mono" aria-hidden="true">
+            <span class="tc-dot" data-timeline-pulse></span>
+            <span data-timeline-tc>00:00:00:00</span>
+            <span>· REC.709</span>
+          </div>
+        </div>
+
+        <nav class="nav-desktop" aria-label={locale === 'en' ? 'Main navigation' : 'Основная навигация'}>
+          {c.nav.map((item) => (
+            <a class="nav-link" href={item.href} aria-current={currentPath === item.href ? 'page' : undefined}>
+              {item.label}
+            </a>
+          ))}
+        </nav>
+
+        <div class="header-actions">
+          <a class="lang-pill" href={c.langSwitch.href}>{c.langSwitch.label}</a>
+          <a class="pill pill--light header-cta" href={site.download.setup} data-fill>
+            <span class="btn__fill" aria-hidden="true"></span>
+            {c.navCta}
+          </a>
+          <button class="menu-btn" type="button" data-menu-btn aria-expanded="false" aria-controls="mobile-menu">
+            {locale === 'en' ? 'Menu' : 'Меню'}
+          </button>
+        </div>
+      </div>
+
+      <div class="timeline-rail" aria-hidden="true">
+        <div class="timeline-rail__fill" data-timeline-bar></div>
+      </div>
+    </header>
+
+    <div id="mobile-menu" class="menu-drawer" data-menu-drawer hidden role="dialog" aria-modal="true" aria-label={locale === 'en' ? 'Navigation' : 'Навигация'}>
+      <div class="menu-drawer__head">
+        <span class="brand">{site.wordmark}</span>
+        <button class="menu-btn" type="button" data-menu-close style="display:inline-flex;">
+          {locale === 'en' ? 'Close' : 'Закрыть'}
+        </button>
+      </div>
+      <nav class="menu-drawer__links" aria-label={locale === 'en' ? 'Mobile navigation' : 'Мобильное меню'}>
+        <a href={locale === 'en' ? '/en/' : '/'}>{locale === 'en' ? 'Home' : 'Главная'}</a>
+        {c.nav.map((item) => <a href={item.href}>{item.label}</a>)}
+        <a href={c.langSwitch.href}>{c.langSwitch.label === 'EN' ? 'English version' : 'Русская версия'}</a>
+      </nav>
+      <a class="pill pill--light" href={site.download.setup} data-fill>
+        <span class="btn__fill" aria-hidden="true"></span>
+        {c.hero.ctaDownload}
+      </a>
+    </div>
+
+    <main id="main" tabindex="-1">
+      <slot />
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap footer-top">
+        <div class="footer-brand">
+          <a class="brand" href={locale === 'en' ? '/en/' : '/'}>
+            <svg class="brand__mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M2.5 17.2A9.5 9.5 0 0 1 21.5 17.2" stroke="#F2F0EB" stroke-width="1.8" stroke-linecap="round" />
+              <path d="M5.5 17.2A6.5 6.5 0 0 1 18.5 17.2" stroke="#F2F0EB" stroke-width="1.8" stroke-linecap="round" opacity="0.82" />
+              <path d="M8.5 17.2A3.5 3.5 0 0 1 15.5 17.2" stroke="#E6B86A" stroke-width="1.8" stroke-linecap="round" />
+            </svg>
+            <span>{site.wordmark}</span>
+          </a>
+          <p>{c.footer.tagline}</p>
+          <div class="footer-ctas">
+            <a class="pill pill--light" href={site.download.setup} data-fill>
+              <span class="btn__fill" aria-hidden="true"></span>
+              {c.hero.ctaDownload}
+            </a>
+            <a class="pill pill--glass" href={site.source} target="_blank" rel="noopener noreferrer" data-fill>
+              <span class="btn__fill" aria-hidden="true"></span>
+              {c.hero.ctaGithub}
+            </a>
+          </div>
+        </div>
+
+        <nav class="footer-cols" aria-label={locale === 'en' ? 'Footer' : 'Подвал'}>
+          {c.footer.cols.map((col) => (
+            <div class="footer-col">
+              <h3>{col.title}</h3>
+              <ul>
+                {col.links.map((link) => (
+                  <li>
+                    <a
+                      href={link.href}
+                      target={'ext' in link && link.ext ? '_blank' : undefined}
+                      rel={'ext' in link && link.ext ? 'noopener noreferrer' : undefined}
+                    >
+                      {link.label}
+                      {'ext' in link && link.ext ? <span aria-hidden="true">↗</span> : null}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </nav>
+      </div>
+
+      <div class="wrap footer-bottom">
+        <span>© {site.year} {site.name}</span>
+        <span class="mono">Onest · Geist Mono · C++20 · Direct2D · libmpv · v{site.release.current} · {site.license}</span>
+      </div>
+    </footer>
+
+    <script>
+      import { start } from '../engine/astro';
+      import { setupMotion } from '../motion/setup';
+      start(setupMotion);
+    </script>
+  </body>
+</html>

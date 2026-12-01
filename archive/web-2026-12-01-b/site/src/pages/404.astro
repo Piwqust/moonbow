@@ -1,0 +1,28 @@
+---
+import Base from '../layouts/Base.astro';
+---
+<Base
+  locale="ru"
+  title="00:00:00:00 · Страница не найдена"
+  description="Сигнал не найден. Вернитесь на главную страницу Moonbow или откройте справочник настроек и клавиш."
+>
+  <section class="wrap" style="padding-top:140px;padding-bottom:6rem;text-align:center;">
+    <p class="mono" style="font-size:13px;color:var(--c-accent);">00:00:00:00 · NO SIGNAL</p>
+    <h1 style="font-size:clamp(3rem,8vw,6.5rem);font-weight:500;letter-spacing:-0.05em;line-height:0.95;margin-top:0.75rem;">
+      404
+    </h1>
+    <p style="margin:1.25rem auto 0;max-width:44ch;color:var(--c-muted);">
+      Такого кадра в этой ленте нет. Вернитесь к плееру или откройте карту команд.
+    </p>
+    <div style="margin-top:2rem;display:flex;justify-content:center;flex-wrap:wrap;gap:0.75rem;">
+      <a class="pill pill--light" href="/" data-fill>
+        <span class="btn__fill" aria-hidden="true"></span>
+        На главную
+      </a>
+      <a class="pill pill--glass" href="/features/" data-fill>
+        <span class="btn__fill" aria-hidden="true"></span>
+        Все возможности
+      </a>
+    </div>
+  </section>
+</Base>

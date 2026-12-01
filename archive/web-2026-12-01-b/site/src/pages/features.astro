@@ -1,0 +1,128 @@
+---
+import Base from '../layouts/Base.astro';
+import settingsData from '../data/app/settings.json';
+import formatsData from '../data/app/formats.json';
+import { site } from '../data/site';
+
+const totalFormats =
+  formatsData.video.length + formatsData.audio.length + formatsData.subtitles.length + formatsData.playlists.length;
+
+const cleanProse = (s: string) => s.replace(/\s*[\u2013\u2014]\s*/g, ': ');
+---
+<Base
+  locale="ru"
+  title="Все возможности и настройки"
+  description={`Полный каталог возможностей Moonbow прямо из исходного кода: ${settingsData.count} настроек в 14 разделах и ${totalFormats} формата файлов.`}
+>
+  <section class="inner-hero">
+    <div class="wrap">
+      <h1>{settingsData.count} настроек и {totalFormats} формата из кода плеера.</h1>
+      <p>
+        Этот список собран скриптом из C++ схемы настроек Moonbow. В режиме «Основные» видны 40 повседневных пунктов; здесь показаны все {settingsData.pages.length} разделов целиком.
+      </p>
+      <div class="search-bar">
+        <label class="sr-only" for="feat-q">Поиск по настройкам</label>
+        <input id="feat-q" class="search-input" type="search" placeholder="Найти настройку: например LUT, LUFS, торрент, SRT, RTX…" data-feat-search />
+        <button class="chip" type="button" data-feat-basic="all" aria-pressed="true">Все</button>
+        <button class="chip" type="button" data-feat-basic="basic" aria-pressed="false">Только «Основные»</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap" style="padding-top:2.5rem;" data-feat-root>
+    <div class="data-card">
+      <h2>Поддерживаемые форматы ({totalFormats})</h2>
+      <div class="data-rows">
+        <div class="data-row">
+          <span>Видео ({formatsData.video.length})</span>
+          <span class="mono" style="color:var(--c-muted);">{formatsData.video.map((e) => `.${e}`).join(' ')}</span>
+        </div>
+        <div class="data-row">
+          <span>Аудио ({formatsData.audio.length})</span>
+          <span class="mono" style="color:var(--c-muted);">{formatsData.audio.map((e) => `.${e}`).join(' ')}</span>
+        </div>
+        <div class="data-row">
+          <span>Субтитры ({formatsData.subtitles.length})</span>
+          <span class="mono" style="color:var(--c-muted);">{formatsData.subtitles.map((e) => `.${e}`).join(' ')}</span>
+        </div>
+        <div class="data-row">
+          <span>Плейлисты и образы ({formatsData.playlists.length} + .iso, .torrent)</span>
+          <span class="mono" style="color:var(--c-muted);">{formatsData.playlists.map((e) => `.${e}`).join(' ')} .iso .torrent</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="data-grid">
+      {settingsData.pages.map((page) => {
+        const rows = page.sections.flatMap((sec) => sec.settings);
+        return (
+          <article class="data-card" data-feat-page>
+            <h2>{page.ru} <span class="mono" style="font-size:12px;color:var(--c-muted);">({rows.length})</span></h2>
+            <div class="data-rows">
+              {rows.map((row) => {
+                const desc = row.descRu ? cleanProse(row.descRu) : '';
+                return (
+                  <div
+                    class="data-row"
+                    data-feat-row
+                    data-basic={String(row.basic)}
+                    data-text={`${row.ru} ${row.en} ${desc} ${row.key}`.toLowerCase()}
+                  >
+                    <div>
+                      <strong>{cleanProse(row.ru)}</strong>
+                      {desc ? <div style="font-size:12px;color:var(--c-muted);">{desc}</div> : null}
+                    </div>
+                    <span class="mono" style="font-size:12px;color:var(--c-dim);">
+                      {row.basic ? 'Основные' : row.key}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </article>
+        );
+      })}
+    </div>
+
+    <p style="margin-top:2rem;font-size:13px;color:var(--c-muted);">
+      Источник: <a class="inline-link" href={site.source} target="_blank" rel="noopener noreferrer">src/core/SettingsSchema.cpp</a>
+    </p>
+  </section>
+
+  <script>
+    import { onPage } from '../engine';
+    onPage(() => {
+      const root = document.querySelector<HTMLElement>('[data-feat-root]');
+      const input = document.querySelector<HTMLInputElement>('[data-feat-search]');
+      const btns = [...document.querySelectorAll<HTMLButtonElement>('[data-feat-basic]')];
+      if (!root || !input) return;
+      let mode = 'all';
+      const apply = () => {
+        const q = input.value.trim().toLowerCase();
+        root.querySelectorAll<HTMLElement>('[data-feat-page]').forEach((card) => {
+          let visibleCount = 0;
+          card.querySelectorAll<HTMLElement>('[data-feat-row]').forEach((row) => {
+            const matchQ = !q || (row.dataset.text || '').includes(q);
+            const matchB = mode === 'all' || row.dataset.basic === 'true';
+            const show = matchQ && matchB;
+            row.hidden = !show;
+            if (show) visibleCount++;
+          });
+          card.hidden = visibleCount === 0;
+        });
+      };
+      const onBtn = (e: Event) => {
+        const b = e.currentTarget as HTMLButtonElement;
+        mode = b.dataset.featBasic || 'all';
+        btns.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+        apply();
+      };
+      input.addEventListener('input', apply);
+      btns.forEach((b) => b.addEventListener('click', onBtn));
+      return () => {
+        input.removeEventListener('input', apply);
+        btns.forEach((b) => b.removeEventListener('click', onBtn));
+      };
+    });
+  </script>
+</Base>

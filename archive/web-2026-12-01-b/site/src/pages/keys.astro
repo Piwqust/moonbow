@@ -1,0 +1,72 @@
+---
+import Base from '../layouts/Base.astro';
+import actionsData from '../data/app/actions.json';
+---
+<Base
+  locale="ru"
+  title="Горячие клавиши и команды"
+  description={`Все ${actionsData.count} команды Moonbow по группам и сочетания клавиш по умолчанию, доступные через палитру Ctrl+K.`}
+>
+  <section class="inner-hero">
+    <div class="wrap">
+      <h1>{actionsData.count} команды. Всё под рукой в Ctrl+K.</h1>
+      <p>
+        Каждое сочетание переназначается в настройках управления, а в пресетах есть готовая раскладка в стиле YouTube.
+      </p>
+      <div class="search-bar">
+        <label class="sr-only" for="keys-q">Поиск команды</label>
+        <input id="keys-q" class="search-input" type="search" placeholder="Найти команду: например вейвформа, кадр, субтитры, закладка…" data-keys-search />
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap" style="padding-top:2.5rem;" data-keys-root>
+    <div class="data-grid">
+      {actionsData.groups.map((grp) => (
+        <article class="data-card" data-keys-group>
+          <h2>{grp.ru} <span class="mono" style="font-size:12px;color:var(--c-muted);">({grp.actions.length})</span></h2>
+          <div class="data-rows">
+            {grp.actions.map((act) => (
+              <div
+                class="data-row"
+                data-keys-row
+                data-text={`${act.ru} ${act.en} ${act.id} ${(act.keysRu || act.keys || []).join(' ')}`.toLowerCase()}
+              >
+                <span>{act.ru}</span>
+                <span style="display:flex;flex-wrap:wrap;gap:0.35rem;">
+                  {(act.keysRu && act.keysRu.length ? act.keysRu : act.keys).map((k) => (
+                    <kbd>{k}</kbd>
+                  ))}
+                  {(!act.keys || act.keys.length === 0) ? <span class="mono" style="font-size:12px;color:var(--c-dim);">через Ctrl+K</span> : null}
+                </span>
+              </div>
+            ))}
+          </div>
+        </article>
+      ))}
+    </div>
+  </section>
+
+  <script>
+    import { onPage } from '../engine';
+    onPage(() => {
+      const root = document.querySelector<HTMLElement>('[data-keys-root]');
+      const input = document.querySelector<HTMLInputElement>('[data-keys-search]');
+      if (!root || !input) return;
+      const apply = () => {
+        const q = input.value.trim().toLowerCase();
+        root.querySelectorAll<HTMLElement>('[data-keys-group]').forEach((grp) => {
+          let n = 0;
+          grp.querySelectorAll<HTMLElement>('[data-keys-row]').forEach((row) => {
+            const show = !q || (row.dataset.text || '').includes(q);
+            row.hidden = !show;
+            if (show) n++;
+          });
+          grp.hidden = n === 0;
+        });
+      };
+      input.addEventListener('input', apply);
+      return () => input.removeEventListener('input', apply);
+    });
+  </script>
+</Base>
