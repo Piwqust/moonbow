@@ -16,6 +16,21 @@ struct ReleaseNote {
 };
 
 inline constexpr ReleaseNote kReleaseNotes[] = {
+    {L"0.5.0",
+     L"Torrents play as they download: drop a .torrent or a magnet link, nothing is saved to your drive.\n"
+     L"A torrent's page shows the poster, the description and its episodes; a SOCKS5 proxy where BitTorrent is cut.\n"
+     L"Colorist tools: video scopes, false colour, frame guides, a colour picker, grading and before / after.\n"
+     L"Settings have one Basic / All switch; keyboard and mouse share one page.\n"
+     L"The end of a song or video is heard in full before the next one starts.\n"
+     L"Less memory and processor time, also while paused or minimized.\n"
+     L"Safer playlists, setup and uninstall.",
+     L"Торренты играют, пока скачиваются: перетащите .torrent или magnet-ссылку, на диск ничего не сохраняется.\n"
+     L"У торрента своя страница с постером, описанием и сериями; SOCKS5-прокси, если провайдер режет BitTorrent.\n"
+     L"Инструменты колориста: видеоскопы, ложные цвета, рамки кадра, пипетка, цветокоррекция и «до / после».\n"
+     L"В настройках один переключатель «Основные / Все»; клавиатура и мышь на одной странице.\n"
+     L"Конец песни или видео звучит целиком, прежде чем начнётся следующее.\n"
+     L"Меньше памяти и нагрузки на процессор, в том числе на паузе и в свёрнутом окне.\n"
+     L"Безопаснее плейлисты, установка и удаление."},
     {L"0.4.0",
      L"Skip intro works without chapters: Moonbow finds the opening two episodes share by sound, on this computer.\n"
      L"Anime and other series numbered without a season are recognized; Series Settings… fixes a folder by hand.\n"

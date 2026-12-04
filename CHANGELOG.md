@@ -3,7 +3,7 @@
 What changes for the person using Moonbow, newest first. The release notes on GitHub are taken from here.
 The day-by-day development journal (in Russian) is in [`changelog/`](changelog/README.md).
 
-## Unreleased
+## 0.5.0 (2026-12-04)
 
 ### Security
 - A downloaded playlist (`.m3u`) now opens only streams, torrents and files. Before, a line in one could make
