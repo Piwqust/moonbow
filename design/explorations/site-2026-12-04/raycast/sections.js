@@ -15,7 +15,7 @@ const GL = (() => {
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,3,-1,-1,3]), gl.STATIC_DRAW);
     const loc = gl.getAttribLocation(pr, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
     const u = new Proxy({}, { get: (c, k) => c[k] || (c[k] = gl.getUniformLocation(pr, k)) });
-    const size = () => { const d = Math.min(devicePixelRatio || 1, 1.5); cv.width = Math.round(cv.clientWidth * d); cv.height = Math.round(cv.clientHeight * d); gl.viewport(0, 0, cv.width, cv.height); };
+    const size = () => { const d = innerWidth < 760 ? .6 : Math.min(devicePixelRatio || 1, 1.5); cv.width = Math.round(cv.clientWidth * d); cv.height = Math.round(cv.clientHeight * d); gl.viewport(0, 0, cv.width, cv.height); };
     size(); addEventListener('resize', size);
     const tex = img => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img);
@@ -167,4 +167,5 @@ function Morph(cv, srcs, kind) {
   Clock.add(T => { if (vis) draw(T); });
 })();
 
-/* the copy chips at the close copy too */
+/* no-GL and the first frame: every window shows its first picture as a plain image */
+document.querySelectorAll('img.fb[data-fb]').forEach(i => { if (!i.getAttribute('src')) i.src = IMAGES[i.dataset.fb]; });

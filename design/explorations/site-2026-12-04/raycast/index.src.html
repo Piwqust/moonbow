@@ -8,6 +8,14 @@
 <meta name="page-type" content="software">
 <meta name="site-kind" content="software">
 <meta name="theme-color" content="#07080B">
+<link rel="canonical" href="https://moonbow.angleford.co/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://moonbow.angleford.co/">
+<meta property="og:title" content="Moonbow: плеер для Windows, который заменит VLC">
+<meta property="og:description" content="Фильмы, сериалы, музыка, торренты и субтитры в одном окне. Бесплатно, с открытым кодом.">
+<meta property="og:image" content="https://moonbow.angleford.co/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Moonbow","operatingSystem":"Windows 10, Windows 11","applicationCategory":"MultimediaApplication","offers":{"@type":"Offer","price":"0","priceCurrency":"RUB"},"license":"https://www.gnu.org/licenses/gpl-3.0.html","url":"https://moonbow.angleford.co/"}</script>
 <link rel="icon" href="logo.png">
 <style>
   @font-face { font-family: 'Onest'; src: url('Onest-Variable.ttf') format('truetype'); font-weight: 100 900; font-display: swap; }
@@ -33,7 +41,12 @@
   .brand img { width: 26px; height: 26px; border-radius: 7px; }
   .nav .links { display: flex; gap: 4px; }
   .nav .links a { color: var(--muted); font-size: 14.5px; padding: 8px 12px; border-radius: 8px; transition: color .2s, background .2s; }
-  .nav .links a:hover { color: var(--ink); background: rgba(255,255,255,.05); }
+  .nav .links a { position: relative; }
+  .nav .links a::after { content: ''; position: absolute; left: 12px; right: 12px; bottom: 4px; height: 1px; background: currentColor; transform: scaleX(0); transform-origin: left; transition: transform .3s var(--ease); }
+  .nav .links a:hover { color: var(--ink); }
+  .nav .links a:hover::after { transform: scaleX(1); }
+  .brand img { transition: transform .5s var(--ease); }
+  .brand:hover img { transform: rotate(-12deg) scale(1.08); }
   .gh { color: var(--muted); font-size: 14.5px; padding: 8px 12px; transition: color .2s; }
   .gh:hover { color: var(--ink); }
   .btn { display: inline-flex; align-items: center; gap: 9px; background: #F3F3F5; color: #0B0C10; font-weight: 560; font-size: 15px;
@@ -72,12 +85,14 @@
   .fine { font-size: 13.5px; color: var(--faint); display: flex; align-items: center; gap: 12px; }
   .chip { font-family: var(--mono); font-size: 12.5px; color: #C9CAD1; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.1);
     border-radius: 7px; padding: 5px 9px; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; transition: background .2s, border-color .2s, transform .15s; }
-  .chip:hover { background: rgba(255,255,255,.1); border-color: rgba(255,255,255,.22); }
+  .chip:hover { background: rgba(255,255,255,.1); border-color: rgba(255,255,255,.22); transform: translateY(-1px); }
   .chip:active { transform: scale(.97); }
   .chip svg { width: 13px; height: 13px; }
   [data-enter] { opacity: 0; transform: translateY(14px); filter: blur(6px); animation: enter 1.1s var(--ease) forwards; }
   [data-enter="2"] { animation-delay: .15s; } [data-enter="3"] { animation-delay: .35s; }
   @keyframes enter { to { opacity: 1; transform: none; filter: none; } }
+  h1[data-enter] { opacity: 1; filter: none; animation: rise 1s var(--ease) forwards; }
+  @keyframes rise { from { transform: translateY(16px); } to { transform: none; } }
 
   /* section two: the palette, live */
   .try { min-height: 100vh; padding: 112px 24px 48px; display: grid; justify-items: center; align-content: center; gap: 34px; text-align: center; }
@@ -142,7 +157,9 @@
   .stage[data-mode="colorist"] .float { opacity: 1; transform: none; }
   .mtabs { display: flex; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: rgba(255,255,255,.02); }
   .mtabs button { font: inherit; font-size: 14.5px; color: var(--muted); background: none; border: 0; padding: 8px 14px; border-radius: 8px; cursor: pointer; transition: color .2s, background .25s; }
-  .mtabs button:hover { color: var(--ink); background: rgba(255,255,255,.05); }
+  .mtabs button { transition: color .2s, background .25s, transform .2s var(--ease); }
+  .mtabs button:hover { color: var(--ink); background: rgba(255,255,255,.07); transform: translateY(-1px); }
+  .mtabs button:active { transform: translateY(1px); }
   .mtabs button[aria-selected="true"] { color: #0B0C10; background: #F3F3F5; }
   .mdesc { margin: 0; font-size: 16.5px; color: var(--muted); min-height: 1.5em; }
 
@@ -152,7 +169,8 @@
   .themes .shot { cursor: pointer; height: calc(100vh - 330px); }
   .seg { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 12px; }
   .seg button { font: inherit; font-size: 14.5px; color: var(--muted); background: none; border: 0; padding: 8px 16px; border-radius: 8px; cursor: pointer; transition: color .2s, background .25s; }
-  .seg button:hover { color: var(--ink); background: rgba(255,255,255,.05); }
+  .seg button { transition: color .2s, background .25s, transform .2s var(--ease); }
+  .seg button:hover { color: var(--ink); background: rgba(255,255,255,.07); transform: translateY(-1px); }
   .seg button[aria-pressed="true"] { color: #0B0C10; background: #F3F3F5; }
 
   /* close: moonlight on water */
@@ -163,7 +181,32 @@
   .close h2 { font-size: clamp(44px, 4.6vw, 70px); letter-spacing: -0.035em; }
   .close p { margin: 0; font-size: 19px; color: #D9D9DE; }
   footer { display: flex; justify-content: space-between; padding: 22px 32px; font-size: 13.5px; color: var(--faint); border-top: 1px solid var(--line); }
-  footer a { color: var(--muted); transition: color .2s; } footer a:hover { color: var(--ink); }
+  footer a { color: var(--muted); transition: color .2s; padding: 12px 0; margin: -12px 0; } footer a:hover { color: var(--ink); }
+  @media (max-width: 760px) {
+    .nav { padding: 12px 16px; grid-template-columns: 1fr auto; }
+    .nav .links, .gh { display: none; }
+    .hero-copy { padding: 0 16px; }
+    .sub { font-size: 17px; }
+    .fine { flex-direction: column; gap: 8px; }
+    .modes { height: 520vh; }
+    .modes .stage { padding: 64px 16px 16px; gap: 14px; }
+    .shot, .themes .shot { height: auto; width: calc(100vw - 32px); max-height: none; }
+    .float { display: none; }
+    .mtabs { flex-wrap: wrap; justify-content: center; }
+    .mtabs button, .seg button { padding: 10px 12px; font-size: 14px; }
+    .mdesc { font-size: 15px; max-width: 34ch; }
+    .try { padding: 72px 16px 32px; gap: 22px; }
+    .screen { aspect-ratio: 3 / 4; }
+    .pal { left: 4%; right: 4%; width: auto; top: 5%; }
+    .rows { max-height: 300px; }
+    .pal .foot { display: none; }
+    .bar-top .title, .bar-top .wc, .icons, .vol, .bar-bottom > svg:first-child { display: none; }
+    .bar-bottom { gap: 12px; padding: 0 14px; }
+    .themes { padding: 72px 16px 32px; }
+    .close .inner { padding: 0 16px; }
+    .close p { font-size: 17px; }
+    footer { flex-direction: column; gap: 6px; padding: 20px 16px; }
+  }
   @media (prefers-reduced-motion: reduce) { .modes { height: auto; } .modes .stage { position: relative; height: auto; min-height: 100vh; } }
   @media (prefers-reduced-motion: reduce) { [data-enter] { animation: none; opacity: 1; transform: none; filter: none; } }
 </style>
@@ -171,7 +214,7 @@
 <body>
   <a class="skip" href="#main">К содержимому</a>
   <header class="nav">
-    <a class="brand" href="#"><img src="logo.png" alt="">Moonbow</a>
+    <a class="brand" href="#"><img src="logo.png" alt="" width="26" height="26">Moonbow</a>
     <nav class="links" aria-label="Разделы">
       <a href="#modes">Интерфейс</a><a href="#try">Поиск команд</a><a href="#themes">Темы</a><a href="#get">Скачать</a>
     </nav>
@@ -189,7 +232,7 @@
       <div class="get" data-enter="3">
         <a class="btn lg" href="https://github.com/Piwqust/moonbow/releases/latest"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M0 2.2 6.5 1.3v6.2H0zm7.3-1L16 0v7.5H7.3zM0 8.3h6.5v6.3L0 13.7zm7.3 0H16V16l-8.7-1.2z"/></svg>Скачать для Windows</a>
         <div class="fine"><span>Windows 10 и 11 · бесплатно, GPL-3.0</span>
-          <button class="chip" type="button" data-copy="scoop install moonbow" aria-label="Скопировать команду установки через Scoop">scoop install moonbow<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button></div>
+          <button class="chip" type="button" data-copy="scoop install moonbow" title="Скопировать команду установки через Scoop">scoop install moonbow<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button></div>
       </div>
       </div>
     </section>
@@ -199,10 +242,10 @@
       <div class="stage" data-mode="library">
         <h2 id="h-modes">Одно окно, которое перестраивается под файл</h2>
         <div class="shot">
-          <img class="fb" alt="Окно Moonbow: медиатека, фильм, сериал, музыка, колорист и торренты" src="">
+          <img class="fb" alt="Окно Moonbow: медиатека, фильм, сериал, музыка, колорист и торренты" src="" data-fb="library" width="1600" height="1027">
           <canvas aria-hidden="true"></canvas>
-          <img class="float l" alt="" src="modes/scopes.jpg" data-inline="scopes">
-          <img class="float r" alt="" src="modes/grade.jpg" data-inline="grade">
+          <img class="float l" alt="" src="modes/scopes.jpg" data-inline="scopes" width="900" height="627">
+          <img class="float r" alt="" src="modes/grade.jpg" data-inline="grade" width="900" height="422">
         </div>
         <div class="mtabs" role="tablist" aria-label="Режимы окна"><button type="button" role="tab" data-k="library" data-d="Продолжить просмотр, частые папки и всё, что вы добавили недавно." aria-selected="false">Медиатека</button><button type="button" role="tab" data-k="film" data-d="Только кадр, субтитры и полоса управления, которая прячется сама." aria-selected="false">Фильм</button><button type="button" role="tab" data-k="series" data-d="Сезоны по порядку и место, где вы остановились в каждой серии." aria-selected="false">Сериал</button><button type="button" role="tab" data-k="music" data-d="Обложка и текст песни, который идёт строка за строкой вместе с музыкой." aria-selected="false">Музыка</button><button type="button" role="tab" data-k="colorist" data-d="Ложный цвет поверх кадра, видеоскопы и цветокоррекция в своих окнах." aria-selected="false">Колорист</button><button type="button" role="tab" data-k="torrent" data-d="Magnet-ссылка играет сразу, без торрент-клиента и без записи на диск." aria-selected="false">Торренты</button></div>
         <p class="mdesc" aria-live="polite"></p>
@@ -229,7 +272,7 @@
             <label><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
               <input id="q" type="text" placeholder="Найти команду или настройку" autocomplete="off" aria-label="Найти команду" aria-controls="rows">
               <span class="count" id="count"></span></label>
-            <div class="rows" id="rows" role="listbox" aria-label="Команды"></div>
+            <div class="rows" id="rows" role="listbox" aria-label="Команды" tabindex="0"></div>
             <div class="foot" aria-hidden="true"><span><kbd>↑↓</kbd>выбрать</span><span><kbd>Enter</kbd>выполнить</span><span><kbd>Esc</kbd>очистить</span></div>
           </div>
         </div>
@@ -252,7 +295,7 @@
         <p>Щёлкните по окну, чтобы сменить тему. В настройках есть ещё три оформления: чёрный OLED, контрастное и сепия.</p>
       </div>
       <div class="shot">
-        <img class="fb" alt="Медиатека Moonbow в тёмной и светлой теме" src="">
+        <img class="fb" alt="Медиатека Moonbow в тёмной и светлой теме" src="" data-fb="library" width="1600" height="1027">
         <canvas aria-hidden="true"></canvas>
       </div>
       <div class="seg" role="group" aria-label="Тема окна"><button type="button" aria-pressed="true">Тёмная</button><button type="button" aria-pressed="false">Светлая</button></div>
@@ -299,7 +342,7 @@ const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   void main(){
     vec2 uv=gl_FragCoord.xy/R; float asp=R.x/R.y; vec2 p=vec2((uv.x-.5)*asp,uv.y);
     float t=T*.04;
-    vec2 c=vec2(0.,-.5); float r=1.06+.004*sin(T*.3);
+    float k=clamp(asp,.42,1.); float r=(.38+.68*k)+.004*sin(T*.3); vec2 c=vec2(0.,.56-r);
     float x1,a1; float b1=arc(p,c,r,.055,x1,a1);
     float x2,a2; float b2=arc(p,c,r*1.24,.06,x2,a2);
     float along=smoothstep(.05,.55,sin(a1)) ;                 /* fades toward the feet of the arc */
@@ -323,7 +366,7 @@ const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,3,-1,-1,3]), gl.STATIC_DRAW);
   const loc = gl.getAttribLocation(pr, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
   const uR = gl.getUniformLocation(pr, 'R'), uT = gl.getUniformLocation(pr, 'T'), uA = gl.getUniformLocation(pr, 'A');
-  const size = () => { const d = Math.min(devicePixelRatio || 1, 1.5); cv.width = cv.clientWidth * d; cv.height = cv.clientHeight * d; gl.viewport(0, 0, cv.width, cv.height); };
+  const size = () => { const d = innerWidth < 760 ? .6 : Math.min(devicePixelRatio || 1, 1.5); cv.width = cv.clientWidth * d; cv.height = cv.clientHeight * d; gl.viewport(0, 0, cv.width, cv.height); };
   size(); addEventListener('resize', size);
   document.querySelector('.sky-fallback').style.display = 'none';
   let visible = true; new IntersectionObserver(e => { visible = e[0].isIntersecting; }).observe(cv);
