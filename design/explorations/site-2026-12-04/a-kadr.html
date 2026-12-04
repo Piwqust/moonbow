@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Moonbow · A · Кадр</title>
+<link rel="stylesheet" href="fonts.css">
+<style>
+  body { background: #000; color: #fff; }
+  .stage { position: relative; height: 100vh; min-height: 640px; overflow: hidden; }
+  .frame { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transform: scale(1.06); transition: opacity 900ms ease, transform 3400ms cubic-bezier(.2,.7,.2,1); }
+  .frame.on { opacity: 1; transform: scale(1); }
+  .scrim { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.5) 0%, rgba(0,0,0,.28) 22%, rgba(0,0,0,.3) 50%, rgba(0,0,0,.82) 70%, #000 92%); }
+  nav { position: absolute; top: 0; left: 0; right: 0; display: flex; justify-content: space-between; align-items: center; padding: 22px 32px; font-size: 14px; z-index: 3; }
+  nav b { font-weight: 650; letter-spacing: -0.01em; font-size: 16px; }
+  nav .links { display: flex; gap: 26px; opacity: .85; }
+  nav .dl { border: 1px solid rgba(255,255,255,.5); border-radius: 999px; padding: 8px 16px; }
+  .word { position: absolute; left: 0; right: 0; top: 38%; transform: translateY(-50%); text-align: center; z-index: 2; height: 1em; font-size: clamp(120px, 17vw, 300px); line-height: 1; overflow: hidden; }
+  .word span { display: block; font-weight: 750; letter-spacing: -0.065em; transform: translateY(105%); transition: transform 700ms cubic-bezier(.7,0,.2,1); }
+  .word span.on { transform: translateY(0); }
+  .word span.out { transform: translateY(-105%); }
+  .word span { position: absolute; left: 0; right: 0; }
+  .foot { position: absolute; left: 0; right: 0; bottom: 92px; text-align: center; z-index: 2; display: grid; justify-items: center; gap: 18px; }
+  .foot h1 { margin: 0; font-size: clamp(26px, 2.6vw, 40px); font-weight: 600; letter-spacing: -0.025em; }
+  .foot p { margin: 0; font-size: 15px; color: rgba(255,255,255,.72); }
+  .btn { background: #fff; color: #000; font-weight: 600; font-size: 15px; padding: 14px 26px; border-radius: 999px; transition: transform .25s; display: inline-block; }
+  .btn:hover { transform: scale(1.04); }
+  .bar { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; z-index: 2; display: block; opacity: .96; }
+  .count { position: absolute; z-index: 3; right: 32px; top: 50%; font-size: 12px; letter-spacing: .08em; color: rgba(255,255,255,.6); writing-mode: vertical-rl; }
+  .list { padding: 120px 32px 160px; text-align: center; }
+  .list small { display: block; color: #8b8b92; font-size: 14px; margin-bottom: 40px; }
+  .row { display: block; font-size: clamp(56px, 7.5vw, 128px); font-weight: 700; letter-spacing: -0.055em; line-height: 1.02; color: #2a2a2e; transition: color .35s; }
+  .row:hover { color: #fff; }
+  .row em { font-style: normal; font-size: 15px; letter-spacing: 0; font-weight: 450; color: #8b8b92; vertical-align: super; margin-left: 10px; }
+</style>
+</head>
+<body>
+  <section class="stage">
+    <img class="frame on" src="assets/f-hero.jpg" alt="Moonbow играет фильм с субтитрами">
+    <img class="frame" src="assets/f-series.jpg" alt="Сезон сериала в медиатеке Moonbow">
+    <img class="frame" src="assets/f-music-lyrics.jpg" alt="Музыка с синхронным текстом песни">
+    <img class="frame" src="assets/f-subtitles.jpg" alt="Панель субтитров поверх фильма">
+    <img class="frame" src="assets/f-palette.jpg" alt="Палитра команд Ctrl+K поверх видео">
+    <div class="scrim"></div>
+    <nav><b>Moonbow</b><div class="links"><a href="#">Возможности</a><a href="#">Скорость</a><a href="#">Сравнение</a></div><a class="dl" href="#">Скачать</a></nav>
+    <div class="word" aria-hidden="true"><span class="on">Кино.</span><span>Сериалы.</span><span>Музыка.</span><span>Субтитры.</span><span>Ctrl+K.</span><span>Всё.</span></div>
+    <div class="count" id="count">01 / 06</div>
+    <div class="foot">
+      <h1>Один плеер вместо VLC, MPC-HC и всех остальных.</h1>
+      <a class="btn" href="#">Скачать для Windows</a>
+      <p>Первый кадр за 0,4 секунды · бесплатно · Windows 10 и 11</p>
+    </div>
+    <img class="bar" src="assets/bar.jpg" alt="">
+  </section>
+  <section class="list">
+    <small>Что ещё есть в Moonbow, без плагинов</small>
+    <a class="row" href="#">Торренты<em>magnet-ссылка играет сразу</em></a>
+    <a class="row" href="#">Тексты песен<em>по словам, как караоке</em></a>
+    <a class="row" href="#">Пульт с телефона<em>QR-код и PIN</em></a>
+    <a class="row" href="#">Приборы колориста<em>вейвформа, вектороскоп, LUT</em></a>
+    <a class="row" href="#">Громкость EBU R128<em>и выравнивание</em></a>
+    <a class="row" href="#">Вырезать фрагмент<em>без перекодирования</em></a>
+  </section>
+<script>
+  const frames = [...document.querySelectorAll('.frame')];
+  const words = [...document.querySelectorAll('.word span')];
+  const count = document.getElementById('count');
+  let i = 0;
+  const step = () => {
+    const prev = i; i = (i + 1) % words.length;
+    words[prev].classList.replace('on', 'out');
+    setTimeout(() => words[prev].classList.remove('out'), 720);
+    words[i].classList.add('on');
+    frames.forEach((f, k) => f.classList.toggle('on', k === i % frames.length));
+    count.textContent = String(i + 1).padStart(2, '0') + ' / 0' + words.length;
+  };
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) setInterval(step, 2600);
+</script>
+</body>
+</html>

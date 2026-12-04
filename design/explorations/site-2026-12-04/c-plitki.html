@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Moonbow · C · Плитки</title>
+<link rel="stylesheet" href="fonts.css">
+<style>
+  :root { --bg: #E8E8EA; --ink: #17171A; --muted: #6B6B72; --cell: 150px; --gap: 14px; }
+  body { background: var(--bg); color: var(--ink); }
+  nav { position: fixed; top: 0; left: 0; right: 0; display: flex; justify-content: space-between; align-items: center; padding: 20px 32px; font-size: 14px; z-index: 5; }
+  nav b { font-size: 16px; font-weight: 650; }
+  nav .links { display: flex; gap: 26px; color: var(--muted); }
+  nav .dl { background: var(--ink); color: #fff; padding: 9px 16px; border-radius: 999px; }
+  .stage { height: 100vh; min-height: 700px; display: grid; place-items: center; padding-top: 40px; }
+  .board { position: relative; width: calc(var(--cell) * 6 + var(--gap) * 5); height: calc(var(--cell) * 4 + var(--gap) * 3); }
+  .tile { position: absolute; left: 0; top: 0; width: var(--cell); height: var(--cell); border-radius: 22px; background: var(--bg); overflow: visible;
+    box-shadow: 0 1px 0 rgba(255,255,255,.9) inset, 0 10px 24px rgba(0,0,0,.06), 0 0 0 1px rgba(0,0,0,.04);
+    transition: transform 620ms cubic-bezier(.65,0,.25,1); cursor: pointer; }
+  .tile img { width: 100%; height: 100%; border-radius: 22px; display: block; transition: transform .35s cubic-bezier(.2,.7,.2,1); }
+  .tile:hover img { transform: translateY(-8px) scale(1.06); }
+  .tile .lab { position: absolute; left: 50%; bottom: -12px; transform: translate(-50%, 6px); white-space: nowrap; background: var(--ink); color: #fff; font-size: 13px; padding: 6px 11px; border-radius: 999px; opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; z-index: 2; }
+  .tile:hover .lab { opacity: 1; transform: translate(-50%, 0); }
+  .tile:hover { z-index: 3; }
+  .center { position: absolute; left: calc(var(--cell) + var(--gap)); top: calc(var(--cell) + var(--gap)); width: calc(var(--cell) * 4 + var(--gap) * 3); height: calc(var(--cell) * 2 + var(--gap)); display: grid; place-content: center; justify-items: center; text-align: center; gap: 16px; }
+  h1 { margin: 0; font-size: 64px; line-height: .98; letter-spacing: -0.045em; font-weight: 680; }
+  .center p { margin: 0; font-size: 17px; line-height: 1.45; color: var(--muted); max-width: 40ch; }
+  .btn { background: var(--ink); color: #fff; font-weight: 600; font-size: 15px; padding: 14px 26px; border-radius: 999px; transition: transform .25s; }
+  .btn:hover { transform: scale(1.04); }
+  .hint { position: fixed; bottom: 20px; left: 0; right: 0; text-align: center; font-size: 13px; color: var(--muted); }
+</style>
+</head>
+<body>
+  <nav><b>Moonbow</b><div class="links"><a href="#">Возможности</a><a href="#">Скорость</a><a href="#">Сравнение</a></div><a class="dl" href="#">Скачать</a></nav>
+  <section class="stage">
+    <div class="board" id="board">
+      <div class="center">
+        <h1>Играет всё.<br>Умеет остальное.</h1>
+        <p>Плеер для Windows вместо VLC. Открывает быстрее, не падает на битых файлах и делает то, для чего раньше нужны были пять программ.</p>
+        <a class="btn" href="#">Скачать бесплатно</a>
+        <small style="font-size:13px;color:var(--muted)">Наведите на предмет: каждый означает одну возможность</small>
+      </div>
+    </div>
+  </section>
+<script>
+  const items = [
+    ['play','Любой формат'], ['magnet','Торренты без клиента'], ['cc','Субтитры из OpenSubtitles'], ['vinyl','Музыка и тексты песен'],
+    ['vu','Громкость EBU R128'], ['scissors','Вырезать без перекодирования'], ['reel','Сериалы по сезонам'], ['phone','Пульт с телефона'],
+    ['wheel','Приборы колориста'], ['headphones','Усиление диалогов'], ['stopwatch','Первый кадр за 0,4 с'], ['tv','Картинка в картинке'],
+  ];
+  // the outer ring of a 6x4 grid: 16 cells, walked clockwise
+  const ring = [];
+  for (let c = 0; c < 6; c++) ring.push([c, 0]);
+  for (let r = 1; r < 4; r++) ring.push([5, r]);
+  for (let c = 4; c >= 0; c--) ring.push([c, 3]);
+  for (let r = 2; r >= 1; r--) ring.push([0, r]);
+  const board = document.getElementById('board');
+  const root = document.documentElement;
+  const fit = () => {
+    const gap = 14, cell = Math.floor(Math.min((innerWidth - 120 - gap * 5) / 6, (innerHeight - 120 - gap * 3) / 4));
+    root.style.setProperty('--cell', cell + 'px'); return { cell, gap };
+  };
+  let dims = fit();
+  // 16 ring cells, 12 tiles: empty cells at positions 2, 7, 10, 15
+  const empty = new Set([2, 7, 10, 15]);
+  const slots = []; let n = 0;
+  const tiles = ring.map((_, idx) => empty.has(idx) ? null : items[n++]);
+  const els = [];
+  tiles.forEach((it, idx) => {
+    if (!it) { slots[idx] = null; return; }
+    const t = document.createElement('div'); t.className = 'tile';
+    t.innerHTML = `<img src="assets/obj-${it[0]}.jpg" alt=""><span class="lab">${it[1]}</span>`;
+    t.setAttribute('aria-label', it[1]);
+    board.appendChild(t); slots[idx] = t; els.push(t);
+  });
+  const place = () => slots.forEach((t, idx) => { if (!t) return; const [c, r] = ring[idx];
+    t.style.transform = `translate(${c * (dims.cell + dims.gap)}px, ${r * (dims.cell + dims.gap)}px)`; });
+  place();
+  addEventListener('resize', () => { dims = fit(); place(); });
+  let hovering = false;
+  board.addEventListener('mouseover', e => { hovering = !!e.target.closest('.tile'); });
+  board.addEventListener('mouseleave', () => { hovering = false; });
+  let last = -1;
+  const step = () => {
+    if (hovering) return;
+    const moves = [];
+    slots.forEach((t, idx) => { if (t) return;
+      for (const d of [-1, 1]) { const j = (idx + d + 16) % 16; if (slots[j] && j !== last) moves.push([j, idx]); } });
+    if (!moves.length) return;
+    const [from, to] = moves[Math.floor(Math.random() * moves.length)];
+    slots[to] = slots[from]; slots[from] = null; last = to; place();
+  };
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) setInterval(step, 1100);
+</script>
+</body>
+</html>
