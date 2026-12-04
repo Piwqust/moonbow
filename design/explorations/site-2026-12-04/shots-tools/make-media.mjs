@@ -46,7 +46,7 @@ for (const f of films) still(photo(f.photo), f.sec, path.join(filmDir, `${f.titl
 // ---- Series. "Дом у моря" S01E04 is the hero file: 24 fps, five scenes, chapters, two audio tracks,
 // Russian and English subtitles. The other episodes are stills like the films.
 const series = [
-  { name: 'Дом у моря', season: 1, eps: [870, 1019, 896, 0, 385, 266], sec: [2771, 2650, 2904, 2770, 2588, 3012] },
+  { name: 'Дом у моря', season: 1, eps: [870, 1100, 896, 0, 385, 266], sec: [2771, 2650, 2904, 2770, 2588, 3012] },
   { name: 'Северный ветер', season: 2, eps: [901, 412, 961], sec: [2340, 2512, 2398] },
 ];
 for (const s of series) {
