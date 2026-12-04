@@ -49,3 +49,21 @@ archive shots), frame.jpg (orvey), logo.png (res/moonbow.ico).
 - frame.jpg is drawn in orvey; a still from an open film (Tears of Steel, Sintel) with its own subtitle is better.
 - 0.4 s is from qa/perf/compare on Moonbow 0.2.0: measure again on the release build.
 - Canonical domain moonbow.angleford.co is assumed (it was the old site's).
+
+## Rounds 5-8 (2026-12-04, owner: "do what the critics recommend, re-shoot anything")
+
+- Window shots are re-taken from the current app in hidden --automation instances: `../shots-tools/`
+  (`make-media.mjs` builds a demo library from 27 cohesive stills drawn in orvey, kept in
+  %TEMP%\moonbow-site\photos-orvey; `capture.ps1`, `themes.ps1` (five skins, same history),
+  `capture-instruments.ps1`). Raw PNGs in `shots-raw/`, page sizes in `modes/` (desktop) and `modes-m/`
+  (4:5 phone crops).
+- Rhythm: hero centred (music window peeking inside the bow; the bow lowers onto it with scroll and spills
+  its spectrum on the window edge), modes split (big index left, window right, scale varies per mode),
+  palette centred, VS split (giant 0,42 and a ledger), looks mirrored (five real skins, wipe rises as a bow),
+  close centred, footer in columns.
+- Font: Onest woff2, preloaded, swap with a metric-matched fallback (Segoe UI at 93.5 %).
+- `python build.py --dist` writes `dist/`: 79 KB HTML with WebP pictures beside it, for a real server.
+  `index.html` (no flag) keeps everything inline so it opens from disk.
+- QA on dist: audit 0 FAIL 0 WARN, axe 0, CLS 0.039 / 0.005, phone LCP 0.7 s at 60 fps.
+  Outside critics: 6.55, 6.75, 7.15, 7.1, 7.2 (each a fresh agent). They keep naming the Raycast hero
+  skeleton and the headline defined by a competitor; both are the owner's choices.
