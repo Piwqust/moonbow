@@ -1,3 +1,6 @@
+/* a phone gets sharp 4:5 crops made for it; everything else the whole window */
+const IMG = k => (innerWidth < 760 && IMAGES[k + '_m']) || IMAGES[k];
+
 /* ---------- shared GL helpers: one program per canvas, drawn from the one clock ---------- */
 const GL = (() => {
   const VS = 'attribute vec2 p;varying vec2 v;void main(){v=p*.5+.5;gl_Position=vec4(p,0.,1.);}';
@@ -15,7 +18,7 @@ const GL = (() => {
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,3,-1,-1,3]), gl.STATIC_DRAW);
     const loc = gl.getAttribLocation(pr, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
     const u = new Proxy({}, { get: (c, k) => c[k] || (c[k] = gl.getUniformLocation(pr, k)) });
-    const size = () => { const d = innerWidth < 760 ? .6 : Math.min(devicePixelRatio || 1, 1.5); cv.width = Math.round(cv.clientWidth * d); cv.height = Math.round(cv.clientHeight * d); gl.viewport(0, 0, cv.width, cv.height); };
+    const size = () => { const d = innerWidth < 760 ? 1 : Math.min(devicePixelRatio || 1, 1.5); cv.width = Math.round(cv.clientWidth * d); cv.height = Math.round(cv.clientHeight * d); gl.viewport(0, 0, cv.width, cv.height); };
     size(); addEventListener('resize', size);
     const tex = img => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img);
@@ -39,7 +42,7 @@ const MORPH_FS = `
     float w=.024;
     float glow=exp(-pow(edge/w,2.));
     float mixB=smoothstep(w*.4,-w*.4,edge);
-    vec2 off=vec2(glow*.012,0.);
+    vec2 off=vec2(glow*.004,0.);
     vec3 a=texture2D(A,uv+off).rgb, b=texture2D(B,uv-off).rgb;
     vec3 col=mix(a,b,mixB);
     float sx=clamp(edge/(w*2.2)*.5+.5,0.,1.);
@@ -71,13 +74,13 @@ function Morph(cv, srcs, kind) {
   const stage = sec.querySelector('.stage'), cv = sec.querySelector('canvas'), fb = sec.querySelector('img.fb');
   const tabs = [...sec.querySelectorAll('.mtabs button')], desc = sec.querySelector('.mdesc');
   const keys = tabs.map(b => b.dataset.k);
-  const m = Morph(cv, keys.map(k => IMAGES[k]), 0);
+  const m = Morph(cv, keys.map(k => IMG(k)), 0);
   let cur = -1;
   const setMode = (i, from, t) => {
     if (i !== cur) {
       cur = i; tabs.forEach((b, j) => b.setAttribute('aria-selected', j === i));
       desc.textContent = tabs[i].dataset.d; stage.dataset.mode = keys[i];
-      if (!m.ready) fb.src = IMAGES[keys[i]];
+      if (!m.ready) fb.src = IMG(keys[i]);
     }
     m.from = from; m.to = from === i ? i : i; m.t = t;
   };
@@ -105,13 +108,13 @@ function Morph(cv, srcs, kind) {
   const sec = document.getElementById('themes'); if (!sec) return;
   const cv = sec.querySelector('canvas'), btns = [...sec.querySelectorAll('.looks button')], fb = sec.querySelector('img.fb');
   const keys = btns.map(b => b.dataset.k);
-  const m = Morph(cv, keys.map(k => IMAGES[k]), 1);
+  const m = Morph(cv, keys.map(k => IMG(k)), 1);
   let cur = 0, anim = null;
   const go = (to, c) => {
     if (to === cur && !anim) return;
     btns.forEach((b, j) => b.setAttribute('aria-pressed', j === to));
-    if (!m.ready || reduce) { cur = to; m.from = m.to = to; m.t = 0; fb.src = IMAGES[keys[to]]; return; }
-    m.from = cur; m.to = to; m.c = c || [.5, .5]; anim = { start: performance.now() }; cur = to;
+    if (!m.ready || reduce) { cur = to; m.from = m.to = to; m.t = 0; fb.src = IMG(keys[to]); return; }
+    m.from = cur; m.to = to; m.c = [.5, -.55]; anim = { start: performance.now() }; cur = to;
   };
   btns.forEach((b, j) => b.addEventListener('click', () => go(j)));
   cv.parentElement.addEventListener('click', e => {
@@ -177,4 +180,4 @@ function Morph(cv, srcs, kind) {
 })();
 
 /* no-GL and the first frame: every window shows its first picture as a plain image */
-document.querySelectorAll('img[data-fb]').forEach(i => { if (!i.getAttribute('src')) i.src = IMAGES[i.dataset.fb]; });
+document.querySelectorAll('img[data-fb]').forEach(i => { if (!i.getAttribute('src')) i.src = i.classList.contains('peek') ? IMAGES[i.dataset.fb] : IMG(i.dataset.fb); });

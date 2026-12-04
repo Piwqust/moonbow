@@ -12,6 +12,9 @@ images = {}
 for f in sorted(os.listdir(os.path.join(here, 'modes'))):
     if f.endswith('.jpg'):
         images[f[:-4]] = 'data:image/jpeg;base64,' + base64.b64encode(open(os.path.join(here, 'modes', f), 'rb').read()).decode()
+for f in sorted(os.listdir(os.path.join(here, 'modes-m'))):
+    if f.endswith('.jpg'):
+        images[f[:-4] + '_m'] = 'data:image/jpeg;base64,' + base64.b64encode(open(os.path.join(here, 'modes-m', f), 'rb').read()).decode()
 out = src
 for ph, val in [('/*ACTIONS*/[]', json.dumps(actions, ensure_ascii=False)), ('/*IMAGES*/{}', json.dumps(images)),
                 ('/*SECTIONS_JS*/', open(os.path.join(here, 'sections.js'), encoding='utf-8').read())]:
