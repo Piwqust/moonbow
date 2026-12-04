@@ -100,28 +100,29 @@ function Morph(cv, srcs, kind) {
   Clock.add(T => { if (!vis) return; update(); m.draw && m.draw(T); });
 })();
 
-/* ---------- section: themes, a round wipe of moonlight from where you click ---------- */
+/* ---------- section: looks, a round wipe of moonlight from where you click ---------- */
 (() => {
   const sec = document.getElementById('themes'); if (!sec) return;
-  const cv = sec.querySelector('canvas'), btns = [...sec.querySelectorAll('.seg button')], fb = sec.querySelector('img.fb');
-  const m = Morph(cv, [IMAGES.library, IMAGES.light], 1);
-  let theme = 0, anim = null;
+  const cv = sec.querySelector('canvas'), btns = [...sec.querySelectorAll('.looks button')], fb = sec.querySelector('img.fb');
+  const keys = btns.map(b => b.dataset.k);
+  const m = Morph(cv, keys.map(k => IMAGES[k]), 1);
+  let cur = 0, anim = null;
   const go = (to, c) => {
-    if (to === theme && !anim) return;
+    if (to === cur && !anim) return;
     btns.forEach((b, j) => b.setAttribute('aria-pressed', j === to));
-    if (!m.ready || reduce) { theme = to; m.from = m.to = to; m.t = 0; fb.src = to ? IMAGES.light : IMAGES.library; return; }
-    m.from = theme; m.to = to; m.c = c || [.5, .5]; anim = { start: performance.now() }; theme = to;
+    if (!m.ready || reduce) { cur = to; m.from = m.to = to; m.t = 0; fb.src = IMAGES[keys[to]]; return; }
+    m.from = cur; m.to = to; m.c = c || [.5, .5]; anim = { start: performance.now() }; cur = to;
   };
   btns.forEach((b, j) => b.addEventListener('click', () => go(j)));
   cv.parentElement.addEventListener('click', e => {
     const r = cv.getBoundingClientRect();
-    go(1 - theme, [(e.clientX - r.left) / r.width, 1 - (e.clientY - r.top) / r.height]);
+    go((cur + 1) % keys.length, [(e.clientX - r.left) / r.width, 1 - (e.clientY - r.top) / r.height]);
   });
   let vis = false, shown = false;
-  new IntersectionObserver(e => { vis = e[0].isIntersecting; if (vis && !shown && !reduce) { shown = true; setTimeout(() => go(1, [.18, .82]), 900); } }, { threshold: .5 }).observe(cv);
+  new IntersectionObserver(e => { vis = e[0].isIntersecting; if (vis && !shown && !reduce) { shown = true; setTimeout(() => go(1, [.2, .8]), 900); } }, { threshold: .5 }).observe(cv);
   Clock.add((T, now) => {
     if (!vis) return;
-    if (anim) { const k = Math.min(1, (now - anim.start) / 1300); m.t = 1 - Math.pow(1 - k, 3); if (k >= 1) { anim = null; m.from = m.to = theme; m.t = 0; } }
+    if (anim) { const k = Math.min(1, (now - anim.start) / 1300); m.t = 1 - Math.pow(1 - k, 3); if (k >= 1) { anim = null; m.from = m.to = cur; m.t = 0; } }
     m.draw && m.draw(T);
   });
 })();
@@ -176,4 +177,4 @@ function Morph(cv, srcs, kind) {
 })();
 
 /* no-GL and the first frame: every window shows its first picture as a plain image */
-document.querySelectorAll('img.fb[data-fb]').forEach(i => { if (!i.getAttribute('src')) i.src = IMAGES[i.dataset.fb]; });
+document.querySelectorAll('img[data-fb]').forEach(i => { if (!i.getAttribute('src')) i.src = IMAGES[i.dataset.fb]; });
