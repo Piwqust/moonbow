@@ -75,19 +75,19 @@
   "id": "playback.speed_up",
   "name": "Быстрее",
   "group": "Воспроизведение",
-  "key": "VK_OEM_6"
+  "key": "]"
  },
  {
   "id": "playback.speed_down",
   "name": "Медленнее",
   "group": "Воспроизведение",
-  "key": "VK_OEM_4"
+  "key": "["
  },
  {
   "id": "playback.speed_reset",
   "name": "Обычная скорость",
   "group": "Воспроизведение",
-  "key": "VK_BACK"
+  "key": "Backspace"
  },
  {
   "id": "playback.next_chapter",

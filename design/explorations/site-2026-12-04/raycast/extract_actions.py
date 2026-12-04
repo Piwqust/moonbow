@@ -6,7 +6,7 @@ src = open('src/app/Actions.cpp', encoding='utf-8').read()
 ru = json.load(open('i18n/ru.json', encoding='utf-8'))
 keys = {'VK_RIGHT': '→', 'VK_LEFT': '←', 'VK_UP': '↑', 'VK_DOWN': '↓', 'VK_SPACE': 'Пробел', 'VK_RETURN': 'Enter',
         'VK_ESCAPE': 'Esc', 'VK_HOME': 'Home', 'VK_PRIOR': 'PgUp', 'VK_NEXT': 'PgDn', 'VK_F1': 'F1', 'VK_F11': 'F11',
-        'VK_OEM_PLUS': '+', 'VK_OEM_MINUS': '−', 'VK_OEM_COMMA': ',', 'VK_OEM_2': '/', 'VK_OEM_5': '\\', 'VK_OEM_PERIOD': '.'}
+        'VK_OEM_PLUS': '+', 'VK_OEM_MINUS': '−', 'VK_OEM_COMMA': ',', 'VK_OEM_2': '/', 'VK_OEM_5': '\\', 'VK_OEM_PERIOD': '.', 'VK_OEM_4': '[', 'VK_OEM_6': ']', 'VK_BACK': 'Backspace'}
 mods = {'kNone': [], 'kCtrl': ['Ctrl'], 'kShift': ['Shift'], 'kAlt': ['Alt'], 'kCtrlShift': ['Ctrl', 'Shift']}
 out = []
 for m in re.finditer(r'\{Action::\w+, "([\w.]+)", L"([^"]+)", L"([^"]+)", \{(.*?)\}\},\n', src):
