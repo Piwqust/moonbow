@@ -202,6 +202,17 @@ std::optional<std::string> BuildSpdif(const Config& c) {
     return codecs;
 }
 
+// "yes" keeps mpv's audio output from file to file; "weak" opens it again when the next file's
+// sound has another format (sample rate, channels). Opening it again drops the last ~40 ms the
+// device still held of the previous file (mpv's WASAPI output closes without playing them out).
+// Through the Windows mixer the output has the mixer's format whatever the file has, so keeping it
+// changes nothing else. Exclusive mode and passthrough give the device the file's own format: there
+// it must follow the file.
+std::optional<std::string> BuildGapless(const Config& c) {
+    if (!c.GetBool("audio.gapless")) return "no";
+    return c.GetBool("audio.exclusive") || c.GetBool("audio.passthrough") ? "weak" : "yes";
+}
+
 // Player reads this pseudo option itself (audio/Crossfader.h): seconds of crossfade, 0 = off.
 std::optional<std::string> BuildCrossfade(const Config& c) {
     return c.GetBool("audio.crossfade") ? Num(c.GetDouble("audio.crossfadeSeconds")) : std::string("0");
@@ -2109,11 +2120,12 @@ void BuildMedia(Builder& b) {
               L"rate. Other apps are silent while Moonbow plays.",
               L"Занимать устройство вывода только для Moonbow (монопольный WASAPI): без микшера Windows, с частотой "
               L"самого файла. Другие приложения в это время не слышны.")
-        .MpvBool("audio-exclusive");
+        .MpvBool("audio-exclusive")
+        .MpvBuild("gapless-audio", BuildGapless, "weak");
     b.Toggle("audio.gapless", L"Gapless playback", L"Воспроизведение без пауз", true)
         .Desc(L"Keep the sound device open between files, so the next song starts without a pause or a click.",
               L"Не закрывать звуковое устройство между файлами, чтобы следующая песня начиналась без паузы и щелчка.")
-        .MpvBool("gapless-audio", "weak", "no")
+        .MpvBuild("gapless-audio", BuildGapless, "weak")
         .MpvBool("prefetch-playlist");  // opens the next queued file before this one ends
     b.Toggle("audio.crossfade", L"Crossfade between songs", L"Плавный переход между песнями", false)
         .Desc(L"Fade each song into the next one, so they overlap for a few seconds. Videos never fade; exclusive "
@@ -2141,7 +2153,8 @@ void BuildMedia(Builder& b) {
               L"equalizer and effects do not apply to these tracks.",
               L"Передавать дорожки Dolby и DTS по HDMI или S/PDIF без декодирования, их декодирует ресивер. "
               L"Громкость, эквалайзер и эффекты к таким дорожкам не применяются.")
-        .MpvBuild("audio-spdif", BuildSpdif, "");
+        .MpvBuild("audio-spdif", BuildSpdif, "")
+        .MpvBuild("gapless-audio", BuildGapless, "weak");
     for (auto [key, en, def] : {std::tuple{"audio.spdifAc3", L"Dolby Digital (AC3)", true},
                                 std::tuple{"audio.spdifEac3", L"Dolby Digital Plus (E-AC3)", false},
                                 std::tuple{"audio.spdifDts", L"DTS", true},

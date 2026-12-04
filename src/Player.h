@@ -92,7 +92,7 @@ enum PlayerChange : unsigned {
     kChangeVolume    = 1u << 6,
     kChangeChapters  = 1u << 7,
     kChangeMeta      = 1u << 8,
-    kChangeEnd       = 1u << 9,  // file reached its end (not stopped by the user)
+    kChangeEnd       = 1u << 9,  // file reached its end and its last sound has played (not stopped by the user)
     kChangeAdvance   = 1u << 10, // mpv moved on to the file given to QueueNext (gapless)
     kChangeSettled   = 1u << 11, // InfoSettled: State() has the new file's own title, tags and times
 };
@@ -260,6 +260,7 @@ private:
     void SetDouble(const char* name, double value);
     void SetString(const char* name, const std::string& value);
     unsigned OnProperty(const mpv_event_property* prop, uint64_t id);
+    unsigned CheckEnded();  // kChangeEnd once the end has been heard (see Player.cpp)
     void ReadFileInfo();  // InfoSettled
     static void Wakeup(void* ctx);
 
@@ -292,6 +293,7 @@ private:
     std::wstring startedPath_;  // the file of the latest MPV_EVENT_START_FILE (Open or an appended entry)
     double advancedDuration_ = 0;
     double endedDuration_ = 0;  // duration of the file at its MPV_EVENT_END_FILE
+    bool endReported_ = false;  // kChangeEnd sent for the current eof-reached
     uint64_t nextObserver_ = 1000;
     // Per-file settings (see fileOptions).
     std::string LoadfileOptions(const std::wstring& path) const;

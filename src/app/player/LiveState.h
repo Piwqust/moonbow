@@ -160,7 +160,6 @@ private:
     bool started_ = false;
     bool notifyPosted_ = false;
     uint64_t deviceObserver_ = 0;
-    uint64_t remainingObserver_ = 0;
     uintptr_t sleepTimer_ = 0;
     ScopedConnection playerConn_;
     uint64_t configToken_ = 0;

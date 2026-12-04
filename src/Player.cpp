@@ -311,6 +311,9 @@ bool Player::InitOnWorker(int64_t wid) {
     }
     // client.h allows mpv_create_client only from here on; ours takes it earlier today. A no-op then.
     SetLogFile(logFile);
+    // The end of a file is known by keep-open's pause (CheckEnded): an mpv.conf in the data folder
+    // must not turn it off.
+    opt("keep-open-pause", "yes");
     // Warnings and errors go to Moonbow's log. Not verbose: that makes every mpv module format its
     // verbose lines (+2% of a core at 1080p).
     api_.mpv_request_log_messages(mpv_, "warn");
@@ -482,6 +485,7 @@ unsigned Player::ProcessEvents() {
                 if (confirmTracks && getAsync_)
                     getAsync_(mpv_, kTracksReply + state_.loadSerial, "track-list", MPV_FORMAT_NODE);
                 state_.eof = false;
+                endReported_ = false;
                 state_.lastError.clear();
                 state_.failedPath.clear();
                 changes |= kChangeFile | kChangeState;
@@ -565,7 +569,7 @@ unsigned Player::OnProperty(const mpv_event_property* prop, uint64_t id) {
             state_.paused = flag();
             if (!state_.paused) holdResume_ = false;
             SyncCrossfade();
-            return kChangeState;
+            return kChangeState | CheckEnded();
         case kPropVolume:
             state_.volume = has ? dbl() : 100.0;
             // Volume 0 from anywhere (the startup volume, a setting) becomes the tap's stand-in.
@@ -590,11 +594,9 @@ unsigned Player::OnProperty(const mpv_event_property* prop, uint64_t id) {
         case kPropHeight: state_.videoH = i64(); return kChangeVideoSize;
         case kPropContainerFps: state_.videoFps = dbl(); return kChangeVideoSize;
         case kPropSpeed: state_.speed = has ? dbl() : 1.0; SyncCrossfade(); return kChangeState;
-        case kPropEof: {
-            const bool was = state_.eof;
+        case kPropEof:
             state_.eof = flag();
-            return kChangeState | (state_.eof && !was ? kChangeEnd : 0u);
-        }
+            return kChangeState | CheckEnded();
         case kPropSeekable: state_.seekable = !has || flag(); return kChangeState;
         case kPropPausedForCache: state_.buffering = flag(); return kChangeState;
         case kPropBuffering: state_.bufferPercent = dbl(); return kChangeState;
@@ -1000,6 +1002,23 @@ void Player::Screenshot(const std::wstring& file, bool withSubtitles, std::funct
 
 void Player::SetRecording(const std::wstring& file) {
     SetString("stream-record", WideToUtf8(file));
+}
+
+// eof-reached is not yet the end that was heard. With gapless-audio mpv reports it as soon as the
+// last audio is handed to the sound device and lets the device play it out (player/audio.c): some
+// 50-250 ms of sound are still to come, more with a long audio buffer. A seek or another file
+// then (Repeat One, the next file in the folder, the next episode) drops that audio: the song's
+// last note, the video's last word. keep-open pauses once the device has played everything
+// (ao_drain), so the end is eof-reached plus that pause. A next file in mpv's playlist is played
+// by mpv itself without a cut: App's end handling then does nothing, so that end is not waited for.
+unsigned Player::CheckEnded() {
+    if (!state_.eof) {
+        endReported_ = false;
+        return 0;
+    }
+    if (endReported_ || !(state_.paused || HasQueuedNext())) return 0;
+    endReported_ = true;
+    return kChangeEnd;
 }
 
 // A file that was (nearly) finished starts from the beginning next time, the

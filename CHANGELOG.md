@@ -15,6 +15,12 @@ The day-by-day development journal (in Russian) is in [`changelog/`](changelog/R
   other files, a drive root too, now gets a Moonbow folder inside.
 
 ### Fixes
+- **The end of a song or video is heard in full.** When Moonbow went on by itself (the next file in the folder, the
+  next episode), the last fifth of a second of a song and the last tens of milliseconds of a video were cut off: it
+  moved on while the sound device was still playing them. It now waits until they have played. A move to a song or
+  video whose sound has another sample rate no longer cuts the last ~40 ms either. **Stop after this item** stops
+  after the very last sound instead of a quarter second before it, also with **Repeat** set to the current file
+  (before, the file kept repeating); Play then goes on with the next item.
 - **Album covers.** `cover.jpg` or `folder.jpg` next to your songs shows again, and covers inside MP3, FLAC, M4A and
   other songs show in Explorer and in Moonbow without other codec packs. Explorer draws WMA covers itself again.
 - A song with unusual digits in its year or genre tag no longer closes Moonbow while it scans your library.

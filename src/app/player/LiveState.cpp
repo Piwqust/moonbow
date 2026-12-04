@@ -769,26 +769,14 @@ void LiveState::SetSleepTimer(int minutes) {
 
 void LiveState::SetStopAfter(bool on, bool queueNext) {
     stopAfter = on;
+    // Nothing is queued in mpv while this is on, so keep-open stops at the end of the file, after
+    // its last sound (App::OnPlaybackEnded). A pause a little before the end cut that sound off.
+    // Repeat One is mpv's loop-file, which never reaches the end: off for this file meanwhile. Not
+    // put back once the item has ended (queueNext off): at its end it would start the file over.
     Player& p = Mpv();
-    if (remainingObserver_) p.Unobserve(remainingObserver_);
-    remainingObserver_ = 0;
-    if (on && p.Ready()) {
-        remainingObserver_ = p.Observe("time-remaining", MPV_FORMAT_DOUBLE, [this](const mpv_event_property& e) {
-            if (!stopAfter || e.format != MPV_FORMAT_DOUBLE || !e.data) return;
-            const double left = *static_cast<double*>(e.data);
-            const PlayerState& s = Mpv().State();
-            if (s.fileLoaded && !s.paused && s.duration > 1 && left < 0.25) {
-                Mpv().SetPause(true);
-                MainWindow* w = TheApp().main();
-                if (w)
-                    w->Post([this, w] {
-                        if (!stopAfter) return;  // the file ended meanwhile (App::OnPlaybackEnded)
-                        SetStopAfter(false);
-                        ui::ShowToast(w, Tr(L"Stopped after this item"), "stop", 2000);
-                    });
-            }
-        });
-    }
+    if (p.Ready() && (on || queueNext))
+        for (const auto& [name, value] : MpvOptionFor(Cfg(), "playback.repeat"))
+            if (name == "loop-file") p.ApplySetting("file-local-options/loop-file", on ? "no" : value);
     if (queueNext) TheApp().SyncNextInPlayer();  // no gapless move to the next item while this is on
     Notify();
 }
@@ -1020,6 +1008,8 @@ void LiveState::BeginFile(bool loaded) {
             ApplyVideoFilters();
         }
         if (trackFixPending_) FixTracks();
+        // "Stop after this item" outlives a file the user picks: that one must end too (SetStopAfter).
+        if (stopAfter) p.ApplySetting("file-local-options/loop-file", "no");
     }
     Repaint();
 }

@@ -828,10 +828,11 @@ void App::OnPlayerEvents() {
 }
 
 void App::OnPlaybackEnded() {
-    // "Stop after this item" for a file that ends before its stated length runs out (a VBR MP3
-    // without its header): the time-remaining watch never saw it. Nothing is queued now: mpv would
-    // start it at once.
+    // "Stop after this item": nothing is queued in mpv while it is on, so keep-open stopped at the
+    // end, after the last sound. Nothing is queued now either: mpv would start it at once. Play
+    // goes on with the next item (ContinueAfterStop).
     if (Live().stopAfter) {
+        stoppedAfter_ = player_.State().loadSerial;
         Live().SetStopAfter(false, false);
         ShowToast(main_.get(), Tr(L"Stopped after this item"), "stop", 2000);
         return;
@@ -1291,6 +1292,13 @@ bool App::Next(bool userAction) {
     return true;
 }
 
+bool App::ContinueAfterStop() {
+    const PlayerState& s = player_.State();
+    const bool stopped = stoppedAfter_ != 0 && stoppedAfter_ == s.loadSerial && s.fileLoaded && s.eof && s.paused;
+    stoppedAfter_ = 0;
+    return stopped && Next(false);
+}
+
 void App::Previous() {
     const double now = ui::AnimFloat::Now();
     const PlayerState& ps = player_.State();
@@ -1669,11 +1677,11 @@ std::string App::HandleIpcRequest(const net::IpcRequest& req) {
         return net::FormatIpcReply(true, d);
     }
     if (req.cmd == "toggle") {
-        player_.TogglePause();
+        if (!ContinueAfterStop()) player_.TogglePause();
         return net::FormatIpcReply(true);
     }
     if (req.cmd == "play") {
-        player_.SetPause(false);
+        if (!ContinueAfterStop()) player_.SetPause(false);
         return net::FormatIpcReply(true);
     }
     if (req.cmd == "pause") {

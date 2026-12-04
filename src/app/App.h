@@ -103,6 +103,9 @@ public:
     // keeps playing in the mini player while the user browses the library).
     void PlayIndex(int index, bool showPlayer = true);
     bool Next(bool userAction = true);  // false at the end of the queue
+    // Play after "Stop after this item" stopped at the end goes on with the next item; false when
+    // that is not the case (Play then does what it always does).
+    bool ContinueAfterStop();
     void Previous();
     void StopPlayback();
     // The Stop command: back to 0:00, paused; History and the resume point keep where it stopped.
@@ -289,6 +292,7 @@ private:
     bool powerSaving_ = false;
     std::atomic<bool> quitting_{false};
     int queuedIndex_ = -1;      // queue index of the file handed to Player::QueueNext
+    uint64_t stoppedAfter_ = 0;  // loadSerial of the file "Stop after this item" stopped at its end
     uint64_t infoSerial_ = 0;   // PlayerState::loadSerial whose title/duration the queue item has
     uint64_t torrentSerial_ = 0;  // PlayerState::loadSerial whose torrent subtitles and audio were added
     bool settingCurrent_ = false;  // PlayIndex/OnAdvanced move the queue; they sync mpv themselves

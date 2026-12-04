@@ -1173,8 +1173,19 @@ void TestAudioSubtitleOptions() {
     bool found = false;
     FindOption(opts, "audio-spdif", &found);
     CHECK(!found);  // passthrough is off by default
-    CHECK(FindOption(opts, "gapless-audio") == "weak");
+    // Strong gapless through the Windows mixer (no ~40 ms cut where the format changes); weak where
+    // the device takes the file's own format.
+    CHECK(FindOption(opts, "gapless-audio") == "yes");
     CHECK(FindOption(opts, "prefetch-playlist") == "yes");
+    c.SetBool("audio.exclusive", true);
+    CHECK(FindOption(MpvOptions(c), "gapless-audio") == "weak");
+    c.SetBool("audio.exclusive", false);
+    c.SetBool("audio.passthrough", true);
+    CHECK(FindOption(MpvOptions(c), "gapless-audio") == "weak");
+    c.SetBool("audio.passthrough", false);
+    c.SetBool("audio.gapless", false);
+    CHECK(FindOption(MpvOptions(c), "gapless-audio") == "no");
+    c.SetBool("audio.gapless", true);
     CHECK(FindOption(opts, "audio-exclusive") == "no");
     CHECK(FindOption(opts, "audio-file-auto") == "fuzzy");
     CHECK(FindOption(opts, "sub-border-style") == "outline-and-shadow");

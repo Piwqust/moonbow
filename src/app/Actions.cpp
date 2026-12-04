@@ -803,6 +803,7 @@ void Run(Action a) {
         case Action::Count: break;
         case Action::PlayPause:
             if (s.fileLoaded) {
+                if (app.ContinueAfterStop()) break;
                 const double back = s.paused ? p.StopPosition() : 0;
                 p.TogglePause();
                 if (back >= 1) Toast(Fmt(Tr(L"Resuming from {0}"), {FormatTime(back, s.duration >= 3600)}), "play");
