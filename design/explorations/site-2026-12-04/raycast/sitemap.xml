@@ -1,2 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://moonbow.angleford.co/</loc><lastmod>2026-12-04</lastmod></url></urlset>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url><loc>https://moonbow.angleford.co/</loc><lastmod>2026-12-04</lastmod><xhtml:link rel="alternate" hreflang="ru" href="https://moonbow.angleford.co/ru/"/><xhtml:link rel="alternate" hreflang="en" href="https://moonbow.angleford.co/"/></url>
+  <url><loc>https://moonbow.angleford.co/ru/</loc><lastmod>2026-12-04</lastmod><xhtml:link rel="alternate" hreflang="en" href="https://moonbow.angleford.co/"/><xhtml:link rel="alternate" hreflang="ru" href="https://moonbow.angleford.co/ru/"/></url>
+</urlset>

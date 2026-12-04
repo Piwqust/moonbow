@@ -18,7 +18,7 @@ for m in re.finditer(r'\{Action::\w+, "([\w.]+)", L"([^"]+)", L"([^"]+)", \{(.*?
     if first:
         k, mod = first.groups()
         shortcut = '+'.join(mods.get(mod, []) + [keys.get(k, k)])
-    out.append({'id': aid, 'name': ru.get(name, name), 'group': ru.get(group, group), 'key': shortcut})
+    out.append({'id': aid, 'name': ru.get(name, name), 'group': ru.get(group, group), 'name_en': name, 'group_en': group, 'key': shortcut})
 here = os.path.dirname(os.path.abspath(__file__))
 json.dump(out, open(os.path.join(here, 'actions.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 print(len(out), 'actions;', sum(1 for a in out if a['name'] == ru.get(a['name'], None) or True), 'written')
