@@ -127,6 +127,44 @@
   .icons { display: flex; gap: 16px; color: #B3B4BA; }
   .pal .foot { display: flex; gap: 14px; padding: 9px 14px; border-top: 1px solid rgba(255,255,255,.07); font-size: 12px; color: var(--faint); }
   .pal .foot kbd { font-family: var(--mono); font-size: 11px; color: #C2C3C9; border: 1px solid rgba(255,255,255,.1); border-radius: 4px; padding: 0 5px; margin-right: 4px; }
+
+  /* one window, many modes: a pinned stage the scroll moves through */
+  .modes { position: relative; height: 620vh; }
+  .modes .stage { position: sticky; top: 0; height: 100vh; display: grid; justify-items: center; align-content: center; gap: 20px; padding: 76px 24px 24px; text-align: center; }
+  .shot { position: relative; height: calc(100vh - 290px); max-height: 640px; aspect-ratio: 1600 / 1027; }
+  .shot canvas, .shot img.fb { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 12px; display: block;
+    box-shadow: 0 0 0 1px rgba(255,255,255,.08), 0 40px 120px rgba(0,0,0,.65), 0 0 140px rgba(170,200,255,.06); }
+  .shot canvas { opacity: 0; transition: opacity .5s; } .shot canvas.live { opacity: 1; }
+  .float { position: absolute; width: 40%; border-radius: 10px; box-shadow: 0 0 0 1px rgba(255,255,255,.1), 0 30px 80px rgba(0,0,0,.7);
+    opacity: 0; transition: transform .9s var(--ease), opacity .6s var(--ease); pointer-events: none; z-index: 2; }
+  .float.l { left: -14%; bottom: 6%; transform: translate(30%, 6%) scale(.92); }
+  .float.r { right: -14%; top: 8%; transform: translate(-30%, -6%) scale(.92); }
+  .stage[data-mode="colorist"] .float { opacity: 1; transform: none; }
+  .mtabs { display: flex; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: rgba(255,255,255,.02); }
+  .mtabs button { font: inherit; font-size: 14.5px; color: var(--muted); background: none; border: 0; padding: 8px 14px; border-radius: 8px; cursor: pointer; transition: color .2s, background .25s; }
+  .mtabs button:hover { color: var(--ink); background: rgba(255,255,255,.05); }
+  .mtabs button[aria-selected="true"] { color: #0B0C10; background: #F3F3F5; }
+  .mdesc { margin: 0; font-size: 16.5px; color: var(--muted); min-height: 1.5em; }
+
+  /* themes */
+  .themes { min-height: 100vh; padding: 96px 24px 40px; display: grid; justify-items: center; align-content: center; gap: 22px; text-align: center; }
+  .themes p { margin: 12px auto 0; font-size: 18px; line-height: 1.5; color: var(--muted); max-width: 48ch; }
+  .themes .shot { cursor: pointer; height: calc(100vh - 330px); }
+  .seg { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 12px; }
+  .seg button { font: inherit; font-size: 14.5px; color: var(--muted); background: none; border: 0; padding: 8px 16px; border-radius: 8px; cursor: pointer; transition: color .2s, background .25s; }
+  .seg button:hover { color: var(--ink); background: rgba(255,255,255,.05); }
+  .seg button[aria-pressed="true"] { color: #0B0C10; background: #F3F3F5; }
+
+  /* close: moonlight on water */
+  .close { position: relative; height: 100vh; min-height: 680px; overflow: hidden; isolation: isolate; display: grid; place-items: center; text-align: center; }
+  #water { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; }
+  .close .inner { position: relative; display: grid; justify-items: center; gap: 20px; margin-top: -14vh; }
+  .close .inner::before { content: ''; position: absolute; inset: -60px -140px; z-index: -1; background: radial-gradient(closest-side, rgba(7,8,11,.8), rgba(7,8,11,0)); }
+  .close h2 { font-size: clamp(44px, 4.6vw, 70px); letter-spacing: -0.035em; }
+  .close p { margin: 0; font-size: 19px; color: #D9D9DE; }
+  footer { display: flex; justify-content: space-between; padding: 22px 32px; font-size: 13.5px; color: var(--faint); border-top: 1px solid var(--line); }
+  footer a { color: var(--muted); transition: color .2s; } footer a:hover { color: var(--ink); }
+  @media (prefers-reduced-motion: reduce) { .modes { height: auto; } .modes .stage { position: relative; height: auto; min-height: 100vh; } }
   @media (prefers-reduced-motion: reduce) { [data-enter] { animation: none; opacity: 1; transform: none; filter: none; } }
 </style>
 </head>
@@ -135,7 +173,7 @@
   <header class="nav">
     <a class="brand" href="#"><img src="logo.png" alt="">Moonbow</a>
     <nav class="links" aria-label="Разделы">
-      <a href="#try">Возможности</a><a href="#try">Скорость</a><a href="#try">Сравнение с VLC</a><a href="#try">Вопросы</a>
+      <a href="#modes">Интерфейс</a><a href="#try">Поиск команд</a><a href="#themes">Темы</a><a href="#get">Скачать</a>
     </nav>
     <div class="end"><a class="gh" href="https://github.com/Piwqust/moonbow">GitHub</a>
     <a class="btn ghost" href="https://github.com/Piwqust/moonbow/releases/latest">Скачать</a></div>
@@ -153,6 +191,21 @@
         <div class="fine"><span>Windows 10 и 11 · бесплатно, GPL-3.0</span>
           <button class="chip" type="button" data-copy="scoop install moonbow" aria-label="Скопировать команду установки через Scoop">scoop install moonbow<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button></div>
       </div>
+      </div>
+    </section>
+
+
+    <section class="modes" id="modes" aria-labelledby="h-modes">
+      <div class="stage" data-mode="library">
+        <h2 id="h-modes">Одно окно, которое перестраивается под файл</h2>
+        <div class="shot">
+          <img class="fb" alt="Окно Moonbow: медиатека, фильм, сериал, музыка, колорист и торренты" src="">
+          <canvas aria-hidden="true"></canvas>
+          <img class="float l" alt="" src="modes/scopes.jpg" data-inline="scopes">
+          <img class="float r" alt="" src="modes/grade.jpg" data-inline="grade">
+        </div>
+        <div class="mtabs" role="tablist" aria-label="Режимы окна"><button type="button" role="tab" data-k="library" data-d="Продолжить просмотр, частые папки и всё, что вы добавили недавно." aria-selected="false">Медиатека</button><button type="button" role="tab" data-k="film" data-d="Только кадр, субтитры и полоса управления, которая прячется сама." aria-selected="false">Фильм</button><button type="button" role="tab" data-k="series" data-d="Сезоны по порядку и место, где вы остановились в каждой серии." aria-selected="false">Сериал</button><button type="button" role="tab" data-k="music" data-d="Обложка и текст песни, который идёт строка за строкой вместе с музыкой." aria-selected="false">Музыка</button><button type="button" role="tab" data-k="colorist" data-d="Ложный цвет поверх кадра, видеоскопы и цветокоррекция в своих окнах." aria-selected="false">Колорист</button><button type="button" role="tab" data-k="torrent" data-d="Magnet-ссылка играет сразу, без торрент-клиента и без записи на диск." aria-selected="false">Торренты</button></div>
+        <p class="mdesc" aria-live="polite"></p>
       </div>
     </section>
 
@@ -192,10 +245,36 @@
         </div>
       </div>
     </section>
+
+    <section class="themes" id="themes" aria-labelledby="h-themes">
+      <div>
+        <h2 id="h-themes">Тёмная и светлая тема</h2>
+        <p>Щёлкните по окну, чтобы сменить тему. В настройках есть ещё три оформления: чёрный OLED, контрастное и сепия.</p>
+      </div>
+      <div class="shot">
+        <img class="fb" alt="Медиатека Moonbow в тёмной и светлой теме" src="">
+        <canvas aria-hidden="true"></canvas>
+      </div>
+      <div class="seg" role="group" aria-label="Тема окна"><button type="button" aria-pressed="true">Тёмная</button><button type="button" aria-pressed="false">Светлая</button></div>
+    </section>
+
+    <section class="close" id="get" aria-labelledby="h-get">
+      <canvas id="water" aria-hidden="true"></canvas>
+      <div class="inner">
+        <h2 id="h-get">Скачайте Moonbow</h2>
+        <p>Бесплатно и с открытым кодом. Без рекламы, телеметрии и учётной записи.</p>
+        <a class="btn lg" href="https://github.com/Piwqust/moonbow/releases/latest"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M0 2.2 6.5 1.3v6.2H0zm7.3-1L16 0v7.5H7.3zM0 8.3h6.5v6.3L0 13.7zm7.3 0H16V16l-8.7-1.2z"/></svg>Скачать для Windows</a>
+      </div>
+    </section>
   </main>
+  <footer><span>Moonbow · GPL-3.0</span><a href="https://github.com/Piwqust/moonbow">Исходный код на GitHub</a></footer>
 
 <script>
 const ACTIONS = /*ACTIONS*/[];
+const IMAGES = /*IMAGES*/{};
+const Clock = (() => { const fns = new Set(), t0 = performance.now();
+  const tick = now => { const T = (now - t0) / 1000; fns.forEach(f => f(T, now)); requestAnimationFrame(tick); };
+  requestAnimationFrame(tick); return { add: f => fns.add(f) }; })();
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /* ---------- the moonbow: one shader, one clock ---------- */
@@ -255,8 +334,7 @@ const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
   if (reduce) { draw(t0 + 2000); return; }
-  const loop = now => { if (visible && !document.hidden) draw(now); requestAnimationFrame(loop); };
-  requestAnimationFrame(loop);
+  Clock.add((T, now) => { if (visible && !document.hidden) draw(now); });
 })();
 
 /* ---------- the palette: real commands, word-prefix search, and the window answers ---------- */
@@ -361,6 +439,7 @@ const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   }));
 })();
 
+/*SECTIONS_JS*/
 </script>
 </body>
 </html>
