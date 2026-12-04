@@ -1,0 +1,7 @@
+dist/
+index.html
+index.ru.html
+shots-raw/
+shots-raw-en/
+.shots*/
+__pycache__/

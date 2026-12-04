@@ -21,7 +21,7 @@ PAIRS = [
      'Films, series, music, torrents and subtitles in one window. The first frame of a film shows 0.4 seconds after you double-click it.'),
     ('Скачать для Windows', 'Download for Windows'),
     ('Windows 10 и 11 · бесплатно, GPL-3.0', 'Windows 10 and 11 · free, GPL-3.0'),
-    ('title="Скопировать команду установки через Scoop"', 'title="Copy the Scoop install command"'),
+    ('title="Скопировать две команды установки через Scoop"', 'title="Copy the two Scoop install commands"'),
     ('>Скачать</a>', '>Download</a>'),
     # modes
     ('Одно окно, которое перестраивается под файл', 'One window that rebuilds itself for every file'),

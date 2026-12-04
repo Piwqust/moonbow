@@ -84,10 +84,11 @@ Moonbow, and Moonbow is not affiliated with VLC or VideoLAN.
 
 | Work | License |
 | --- | --- |
-| [Astro](https://astro.build) (build only) | MIT |
-| [GSAP](https://gsap.com) with ScrollTrigger, SplitText and CustomEase, bundled into `site.js` | [GSAP Standard License](https://gsap.com/standard-license) |
-| [Onest](https://github.com/googlefonts/onest), [Geist Mono](https://github.com/vercel/geist-font) | SIL Open Font License 1.1 |
-| Photographs on the screenshots (frames and covers of the made-up demo media), from [Unsplash](https://unsplash.com) via Lorem Picsum | [Unsplash License](https://unsplash.com/license); authors in [site/src/data/credits.json](site/src/data/credits.json) |
+| [Onest](https://github.com/googlefonts/onest) | SIL Open Font License 1.1 |
+| [Pillow](https://python-pillow.org) (build only, image conversion) | MIT-CMU |
+| Film stills and album covers of the made-up demo media on the screenshots | drawn for Moonbow with an image model; no third-party photographs |
+
+The website has no third-party scripts: its WebGL shaders and its code are Moonbow's own (GPL-3.0).
 
 ## Optional, not shipped
 

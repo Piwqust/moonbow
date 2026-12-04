@@ -2,7 +2,7 @@
 # Hidden --automation instances only (session.ps1). Writes home-<look>.png to raycast\shots-raw.
 . "$PSScriptRoot\session.ps1"
 $Media = Join-Path $env:TEMP "moonbow-site2\media-en"
-$ShotsOut = Join-Path $PSScriptRoot "..\raycast\shots-raw-en"
+$ShotsOut = Join-Path $PSScriptRoot "..\shots-raw-en"
 $script:Lang = "en"
 $looks = [ordered]@{
   "dark"     = @{ "general.theme" = "dark";  "interface.skin" = "moonbow" }

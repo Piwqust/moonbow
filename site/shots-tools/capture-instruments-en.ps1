@@ -6,7 +6,7 @@
 param([string]$Only = "", [string]$Language = "en", [string]$OutDir = "")
 $OnlyList = @($Only -split "," | Where-Object { $_ })
 . "$PSScriptRoot\session.ps1"
-$ShotsOut = Join-Path $PSScriptRoot "..\raycast\shots-raw-en"
+$ShotsOut = Join-Path $PSScriptRoot "..\shots-raw-en"
 $script:Lang = $Language
 if ($OutDir) { $ShotsOut = $OutDir }
 $want = { param($n) $OnlyList.Count -eq 0 -or $OnlyList -contains $n }

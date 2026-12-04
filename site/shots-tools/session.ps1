@@ -1,11 +1,11 @@
 ﻿# Shared helpers for the site's screenshot scripts. Dot-source it: . "$PSScriptRoot\session.ps1"
 # Every Moonbow here is a hidden --automation test instance (no window on screen, no focus taken),
 # driven by the repo's own tools in tools\dev. Only processes started here are stopped.
-$Repo = (Resolve-Path "$PSScriptRoot\..\..\..\..").Path
+$Repo = (Resolve-Path "$PSScriptRoot\..\..").Path
 $Dev = Join-Path $Repo "tools\dev"
 $Exe = Join-Path $Repo "build\Moonbow.exe"
 $Media = Join-Path $env:TEMP "moonbow-site2\media"
-$ShotsOut = Join-Path $PSScriptRoot "..\raycast\shots-raw"
+$ShotsOut = Join-Path $PSScriptRoot "..\shots-raw"
 $Enc = New-Object System.Text.UTF8Encoding $false
 
 # A fresh data folder with the window placed at an exact size (client 1280x800 DIP at 2x = 2560x1600 px

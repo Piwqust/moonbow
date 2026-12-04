@@ -55,7 +55,7 @@ def ps(src, dst, extra):
     t = t.replace('. "$PSScriptRoot\\session.ps1"', '. "$PSScriptRoot\\session.ps1"\n' + extra, 1)
     open(os.path.join(here, dst), 'w', encoding='utf-8-sig').write(t)
 
-EN = '$Media = Join-Path $env:TEMP "moonbow-site2\\media-en"\n$ShotsOut = Join-Path $PSScriptRoot "..\\raycast\\shots-raw-en"\n$script:Lang = "en"'
+EN = '$Media = Join-Path $env:TEMP "moonbow-site2\\media-en"\n$ShotsOut = Join-Path $PSScriptRoot "..\\shots-raw-en"\n$script:Lang = "en"'
 ps('capture.ps1', 'capture-en.ps1', EN)
 t = open(os.path.join(here, 'capture-en.ps1'), encoding='utf-8-sig').read()
 t = t.replace('param([string]$Only = "", [string]$Language = "ru", [string]$OutDir = "")', 'param([string]$Only = "", [string]$Language = "en", [string]$OutDir = "")')
@@ -64,7 +64,7 @@ ps('themes.ps1', 'themes-en.ps1', EN)
 t = open(os.path.join(here, 'capture-instruments.ps1'), encoding='utf-8-sig').read()
 t = t.replace('$Inst = Join-Path $env:TEMP "moonbow-site2\\Фильмы"', '$Inst = Join-Path $env:TEMP "moonbow-site2\\Movies"')
 t = t.replace('param([string]$Only = "", [string]$Language = "ru", [string]$OutDir = "")', 'param([string]$Only = "", [string]$Language = "en", [string]$OutDir = "")')
-t = t.replace('. "$PSScriptRoot\\session.ps1"', '. "$PSScriptRoot\\session.ps1"\n$ShotsOut = Join-Path $PSScriptRoot "..\\raycast\\shots-raw-en"', 1)
+t = t.replace('. "$PSScriptRoot\\session.ps1"', '. "$PSScriptRoot\\session.ps1"\n$ShotsOut = Join-Path $PSScriptRoot "..\\shots-raw-en"', 1)
 open(os.path.join(here, 'capture-instruments-en.ps1'), 'w', encoding='utf-8-sig').write(t)
 for f in ('capture-en.ps1', 'themes-en.ps1', 'capture-instruments-en.ps1'):
     print(f, sorted(set(re.findall(r'[А-Яа-яЁё][А-Яа-яЁё ]+', open(os.path.join(here, f), encoding='utf-8-sig').read())))[:12])
