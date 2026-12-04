@@ -148,7 +148,7 @@ function Morph(cv, srcs, kind) {
         vec2 q=vec2(p.x*persp*1.4, (hz-uv.y)*persp*4.);
         float rip=fbm(q*vec2(1.,3.)+vec2(0.,-T*.35))+.5*fbm(q*vec2(3.,9.)-vec2(T*.1,T*.6));
         float path=exp(-pow(p.x/(.03+depth*.3),2.));
-        float sp=n(q*vec2(9.,46.)+vec2(T*.4,-T*1.6)); float glit=smoothstep(.78,.97,sp*.6+rip*.55)*path;
+        float sp=n(q*vec2(26.,120.)+vec2(T*.4,-T*1.6)); float glit=smoothstep(.8,.97,sp*.62+rip*.5)*path*smoothstep(1.,.55,depth);
         col+=vec3(.82,.88,1.)*glit*.95+vec3(.6,.7,.9)*path*.035;
         float c2=hz+(hz-uv.y); vec2 pr=vec2(p.x,c2); vec2 c=vec2(0.,hz-.62); float L=length(pr-c), d=(L-.95)/.07;
         float ang=atan(pr.y-c.y,pr.x-c.x);
@@ -165,6 +165,14 @@ function Morph(cv, srcs, kind) {
   const draw = T => { ctx.gl.uniform1f(ctx.u.T, T); ctx.gl.uniform2f(ctx.u.R, cv.width, cv.height); ctx.draw(); };
   if (reduce) { draw(8); return; }
   Clock.add(T => { if (vis) draw(T); });
+})();
+
+/* the nav takes a backdrop once the page moves; the race runs once when it comes into view */
+(() => {
+  const nav = document.querySelector('.nav');
+  Clock.add(() => nav.classList.toggle('solid', scrollY > 40));
+  const race = document.getElementById('race');
+  if (race) new IntersectionObserver((e, o) => { if (e[0].isIntersecting) { race.classList.add('go'); o.disconnect(); } }, { threshold: .5 }).observe(race);
 })();
 
 /* no-GL and the first frame: every window shows its first picture as a plain image */
