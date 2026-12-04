@@ -17,8 +17,9 @@
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Moonbow","operatingSystem":"Windows 10, Windows 11","applicationCategory":"MultimediaApplication","offers":{"@type":"Offer","price":"0","priceCurrency":"RUB"},"license":"https://www.gnu.org/licenses/gpl-3.0.html","url":"https://moonbow.angleford.co/"}</script>
 <link rel="icon" href="logo.png">
+<link rel="preload" href="Onest-Variable.woff2" as="font" type="font/woff2" crossorigin>
 <style>
-  @font-face { font-family: 'Onest'; src: url('Onest-Variable.ttf') format('truetype'); font-weight: 100 900; font-display: swap; }
+  @font-face { font-family: 'Onest'; src: url('Onest-Variable.woff2') format('woff2'); font-weight: 100 900; font-display: optional; }
   :root {
     --bg: #07080B; --surface: #0E0F14; --ink: #F3F3F5; --muted: #9B9CA4; --faint: #8E8F99;
     --line: rgba(255,255,255,.08); --chrome: #17181D; --chrome-2: #1F2026; --row: #26272E;
@@ -80,7 +81,7 @@
 
   /* hero */
   .hero { position: relative; height: 100vh; min-height: 760px; overflow: hidden; isolation: isolate; display: grid; justify-items: center; align-content: start; padding-top: max(15vh, 104px); text-align: center; }
-  .peek { position: absolute; left: 50%; bottom: 0; width: min(1080px, 74vw); height: auto; transform: translate(-50%, 58%); border-radius: 12px; z-index: 0;
+  .peek { position: absolute; left: 50%; bottom: 0; width: min(1080px, 74vw); height: auto; aspect-ratio: 1600 / 1027; transform: translate(-50%, 58%); border-radius: 12px; z-index: 0;
     box-shadow: 0 0 0 1px rgba(255,255,255,.1), 0 -20px 120px rgba(170,210,255,.08), 0 40px 120px rgba(0,0,0,.6);
     -webkit-mask: linear-gradient(#000 55%, transparent 92%); mask: linear-gradient(#000 55%, transparent 92%);
     animation: peek 1.4s .5s var(--ease) both; }
@@ -173,10 +174,10 @@
   .stage[data-mode="colorist"] .float { opacity: 1; transform: none; }
   .mtabs { display: grid; gap: 2px; }
   .mtabs button { position: relative; font: inherit; text-align: left; font-size: clamp(34px, 3.6vw, 58px); font-weight: 620; letter-spacing: -0.04em; line-height: 1.08;
-    color: #34353C; background: none; border: 0; padding: 0 0 0 26px; cursor: pointer; transition: color .4s var(--ease), transform .4s var(--ease); }
+    color: #62636B; background: none; border: 0; padding: 0 0 0 26px; cursor: pointer; transition: color .4s var(--ease), transform .4s var(--ease); }
   .mtabs button::before { content: ''; position: absolute; left: 0; top: 18%; bottom: 18%; width: 3px; border-radius: 2px;
     background: linear-gradient(#BED6FF, #CDF0E2, #FFE3A8, #FFD6BE); transform: scaleY(0); transition: transform .45s var(--ease); }
-  .mtabs button:hover { color: #6A6B73; transform: translateX(4px); }
+  .mtabs button:hover { color: #9A9BA3; transform: translateX(4px); }
   .mtabs button[aria-selected="true"] { color: var(--ink); }
   .mtabs button[aria-selected="true"]::before { transform: scaleY(1); }
   .mdesc { margin: 0; font-size: 17px; line-height: 1.5; color: var(--muted); min-height: 3em; max-width: 34ch; padding-left: 26px; }
@@ -287,6 +288,7 @@
   }
   @media (prefers-reduced-motion: reduce) { .modes { height: auto; } .modes .stage { position: relative; height: auto; min-height: 100vh; } }
   @media (prefers-reduced-motion: reduce) { [data-enter] { animation: none; opacity: 1; transform: none; filter: none; } }
+  @media (prefers-reduced-motion: reduce) { .peek { animation: none; } .btn.lg:hover::before, .btn.lg:hover::after { animation: none; } }
 </style>
 </head>
 <body>
