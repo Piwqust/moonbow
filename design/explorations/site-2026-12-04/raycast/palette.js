@@ -34,17 +34,18 @@
       html += row(a, i);
     });
     rows.innerHTML = html;
-    const on = rows.querySelector('.row.on'); if (on && !typing) on.scrollIntoView({ block: 'nearest' });
+    const on = rows.querySelector('.row.on'); if (on && !typing) { const t = on.offsetTop, bt = t + on.offsetHeight; if (t < rows.scrollTop) rows.scrollTop = t - 6; else if (bt > rows.scrollTop + rows.clientHeight) rows.scrollTop = bt - rows.clientHeight + 6; } /* only the list scrolls, never the page */
   };
 
   // what the window shows when a command runs: the player's own on-screen message
   let v = 70, subSize = 24, speed = 1, paused = false, osdT;
-  const say = t => { osd.textContent = t; osd.classList.add('on'); clearTimeout(osdT); osdT = setTimeout(() => osd.classList.remove('on'), 1600); };
+  const say = t => { osd.textContent = t; osd.classList.add('on'); clearTimeout(osdT); osdT = setTimeout(() => osd.classList.remove('on'), 1200); };
+  const flashVol = () => { const b = vol.parentElement; b.classList.add('flash'); setTimeout(() => b.classList.remove('flash'), 600); };
   const fmt = x => String(x).replace('.', ',');
   const act = a => {
     switch (a.id) {
-      case 'audio.volume_up': v = Math.min(100, v + 5); vol.style.width = v + '%'; return say('Громкость ' + v + ' %');
-      case 'audio.volume_down': v = Math.max(0, v - 5); vol.style.width = v + '%'; return say('Громкость ' + v + ' %');
+      case 'audio.volume_up': v = Math.min(100, v + 5); vol.style.width = v + '%'; flashVol(); return say('Громкость ' + v + ' %');
+      case 'audio.volume_down': v = Math.max(0, v - 5); vol.style.width = v + '%'; flashVol(); return say('Громкость ' + v + ' %');
       case 'audio.mute': vol.style.width = vol.style.width === '0%' ? v + '%' : '0%'; return say(vol.style.width === '0%' ? 'Без звука' : 'Громкость ' + v + ' %');
       case 'subtitles.toggle': subline.hidden = !subline.hidden; return say(subline.hidden ? 'Субтитры скрыты' : 'Субтитры: русские');
       case 'subtitles.cycle': subline.hidden = false; return say('Субтитры: русские (2 из 3)');
@@ -62,7 +63,7 @@
   };
   const run = i => { const a = list[i]; if (!a) return; const el = rows.querySelector(`[data-i="${i}"]`); if (el) { el.classList.add('done'); setTimeout(() => el.classList.remove('done'), 360); } act(a); };
 
-  q.addEventListener('input', () => { sel = 0; render(); });
+  q.addEventListener('input', () => { sel = 0; osd.classList.remove('on'); render(); });
   q.addEventListener('keydown', e => {
     if (e.key === 'ArrowDown') { sel = Math.min(sel + 1, list.length - 1); render(); e.preventDefault(); }
     if (e.key === 'ArrowUp') { sel = Math.max(sel - 1, 0); render(); e.preventDefault(); }
