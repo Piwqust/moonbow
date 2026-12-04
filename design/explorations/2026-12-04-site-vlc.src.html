@@ -1,0 +1,217 @@
+<!-- title: Сайт Moonbow: замена VLC, три направления; accent: blue; theme: dark; feedback: on -->
+<style>
+  .mk { background:#0B0C10; color:#ECECEF; min-height:440px; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:28px 18px; gap:14px; font-family:inherit; }
+  .mk-nav { align-self:stretch; display:flex; justify-content:space-between; font-size:11px; color:#8A8B93; margin-bottom:auto; }
+  .mk-nav b { color:#ECECEF; font-weight:600; }
+  .mk h3 { font-size:34px; line-height:1.02; letter-spacing:-0.03em; font-weight:650; margin:0; color:#fff; }
+  .mk p { font-size:12.5px; line-height:1.5; color:#A6A7AE; max-width:44ch; margin:0; }
+  .mk-btn { display:inline-flex; gap:8px; align-items:center; background:#fff; color:#0B0C10; font-size:12px; font-weight:600; padding:8px 14px; border-radius:999px; }
+  .mk-fine { font-size:10.5px; color:#6F7078; }
+  .mk-dlg { width:270px; background:#17181D; border:1px solid #2A2B31; border-radius:10px; text-align:left; font-size:11.5px; overflow:hidden; box-shadow:0 20px 50px rgba(0,0,0,.5); }
+  .mk-dlg .t { padding:10px 12px 6px; color:#ECECEF; font-weight:600; }
+  .mk-dlg .s { padding:0 12px 8px; color:#8A8B93; font-size:10.5px; }
+  .mk-dlg .r { display:flex; justify-content:space-between; padding:7px 12px; color:#A6A7AE; }
+  .mk-dlg .r.on { background:#2B4C8C; color:#fff; }
+  .mk-dlg .f { display:flex; justify-content:flex-end; gap:6px; padding:9px 12px; border-top:1px solid #2A2B31; }
+  .mk-dlg .f span { padding:4px 10px; border-radius:5px; background:#24252B; color:#ECECEF; }
+  .mk-dlg .f span.p { background:#fff; color:#0B0C10; font-weight:600; }
+  .mk-pal { width:280px; background:#17181D; border:1px solid #2A2B31; border-radius:12px; text-align:left; font-size:11.5px; overflow:hidden; }
+  .mk-pal .q { padding:11px 13px; border-bottom:1px solid #2A2B31; color:#fff; }
+  .mk-pal .q i { color:#6F7078; font-style:normal; }
+  .mk-pal .r { display:flex; justify-content:space-between; padding:7px 13px; color:#A6A7AE; }
+  .mk-pal .r.on { background:#24252B; color:#fff; }
+  .mk-pal kbd { font:inherit; font-size:10px; color:#8A8B93; border:1px solid #2A2B31; border-radius:4px; padding:0 5px; }
+  .mk-big { font-size:96px; line-height:.9; letter-spacing:-0.06em; font-weight:650; color:#fff; font-variant-numeric:tabular-nums; }
+  .mk-big small { font-size:30px; letter-spacing:0; color:#8A8B93; font-weight:500; }
+  .mk-race { width:270px; display:grid; gap:7px; font-size:11px; color:#A6A7AE; text-align:left; }
+  .mk-race div { display:grid; grid-template-columns:62px 1fr 40px; gap:8px; align-items:center; }
+  .mk-race i { height:3px; background:#3A3B42; border-radius:2px; display:block; }
+  .mk-race .me i { background:#fff; } .mk-race .me { color:#fff; }
+  .cat { columns:3; column-gap:28px; }
+  .cat > div { break-inside:avoid; margin-bottom:18px; }
+  .cat ul { margin:6px 0 0; padding-left:18px; }
+  .cat li { margin:3px 0; }
+</style>
+<div class="doc">
+  <header class="topbar">
+    <div class="brand" style="margin:0;padding:0;height:auto"><span class="brand-mark"><i data-i="play"></i></span><span>Moonbow</span></div>
+    <div class="crumbs" style="margin-left:8px"><span class="sep">/</span><span>Сайт и позиционирование</span><span class="sep">/</span><span>4 декабря 2026</span></div>
+    <div class="row ml-auto"><button class="btn ghost icon sm" data-action="theme"><i data-i="moon"></i></button></div>
+  </header>
+
+  <div class="page">
+    <section class="hero glow">
+      <span class="eyebrow">Предложение · выберите A, B или C</span>
+      <h1 class="display">Moonbow: плеер вместо VLC</h1>
+      <p class="lead" style="max-width:68ch">Одно позиционирование и три первых экрана к нему, все собраны по центру. Сайт начну строить только после вашего выбора: в прошлый раз готовая сборка оказалась «не то», и править её было уже поздно.</p>
+    </section>
+
+    <div class="callout primary"><i data-i="target"></i><div>
+      <div class="medium">Позиционирование одной фразой</div>
+      <div style="font-size:20px;margin:6px 0 4px;letter-spacing:-0.01em">Moonbow заменяет VLC, MPC-HC и «Медиаплеер» на Windows: открывает быстрее, не падает на битых файлах и умеет больше, чем все они вместе.</div>
+      <div class="muted small">Бесплатно, открытый код (GPL-3.0), Windows 10 и 11. Честная цена: занимает больше памяти и есть только на Windows.</div>
+    </div></div>
+
+    <section class="section">
+      <div class="section-head"><h2>Три опоры и чем каждую доказать</h2></div>
+      <div class="grid cols-3">
+        <article class="card metric">
+          <div class="metric-head"><span class="icon-box"><i data-i="zap"></i></span>Быстрый</div>
+          <div><div class="metric-value">0,42<span class="unit">с</span></div>
+          <div class="metric-foot">до первого кадра фильма 1080p. VLC 3.0.24: 1,58 с, MPC-HC 2.8.5: 2,40 с</div></div>
+          <p class="xs muted" style="margin-top:10px">Вы сказали «в 2 раза быстрее». Замер 21.11 даёт больше: в 3,8 раза быстрее VLC и в 5,7 раза быстрее MPC-HC. Но это Moonbow 0.2.0, и при воспроизведении 1080p процессора он берёт больше (8 % против 3,4 %). Поэтому на сайте «быстрее» значит «открывает и перематывает», и перед публикацией я перемерю на текущей сборке.</p>
+        </article>
+        <article class="card metric">
+          <div class="metric-head"><span class="icon-box"><i data-i="shield-check"></i></span>Стабильный</div>
+          <div><div class="metric-value">4<span class="unit">проверки</span></div>
+          <div class="metric-foot">фаззинг разборщиков, набор битых файлов, многочасовой прогон, отчёты о падениях</div></div>
+          <p class="xs muted" style="margin-top:10px">Процента «без падений» как у Raycast у нас нет: телеметрии нет и не будет. Доказываем тем, что сделано: файлы из qa/bad-media не роняют плеер, при долгой работе память ровная, а если что-то упало, плеер сам предлагает показать отчёт.</p>
+        </article>
+        <article class="card metric">
+          <div class="metric-head"><span class="icon-box"><i data-i="layers"></i></span>Умеет всё</div>
+          <div><div class="metric-value">238<span class="unit">настроек</span></div>
+          <div class="metric-foot">79 команд, 84 типа файлов, всё ищется по Ctrl+K (счёт на 1 декабря)</div></div>
+          <p class="xs muted" style="margin-top:10px">Числа выросли с тех пор (палитра, пульт, экспорт клипов). Пересчитаю по коду перед публикацией. Полный список возможностей ниже: он и станет главным разделом сайта.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-head"><h2>Что я взял из референсов</h2><p class="muted small">Поиск 4 декабря: Awwwards (сайты дня октябрь и ноябрь 2026), разборы Studio Huncho, Ploy, Gleam за ноябрь, сайты плееров.</p></div>
+      <table class="table">
+        <thead><tr><th>Сайт</th><th>Что там сделано</th><th>Что берём</th></tr></thead>
+        <tbody>
+          <tr><td>Raycast</td><td>Заголовок по центру, одна кнопка «Download», под ней мелко системные требования. У ценности «надёжный» стоит число: 99,8 % без падений</td><td>Центр, одна кнопка с «Windows 10 и 11, 64 бит», у каждой опоры одно число</td></tr>
+          <tr><td>Linear</td><td>Почти чёрный фон, продукт ярче всего на экране, датированный changelog как доказательство</td><td>Ночная палитра Moonbow #0B0C10, настоящие окна плеера, блок «что вышло за месяц»</td></tr>
+          <tr><td>Cursor</td><td>Продукт в первом экране показан за работой, а не на скриншоте</td><td>Плеер на сайте что-то делает: открывает файл, отвечает на поиск, считает время</td></tr>
+          <tr><td>Granola</td><td>Категория в заголовке, отличие в подзаголовке: «Without a meeting bot»</td><td>«Замена VLC» в заголовке, «быстрее, стабильнее, умеет больше» строкой ниже</td></tr>
+          <tr><td>Infuse</td><td>«A player that plays it all», в конце длинная таблица форматов</td><td>Таблица форматов в конце страницы, но с нашими числами и без пустых слов</td></tr>
+          <tr><td>Butter, Heron AI (Awwwards SOTD, сентябрь и октябрь 2026)</td><td>Две краски на весь сайт, сильная типографика, одна живая сцена</td><td>Чёрный и белый плюс один цвет, одна главная сцена на весь сайт</td></tr>
+          <tr><td>Loopsii (Codrops, 28.11)</td><td>Вместо картинки панели настоящая кликабельная демо-версия на лендинге</td><td>Вариант B: настоящая палитра Ctrl+K на странице</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="section">
+      <div class="section-head"><h2>Три первых экрана</h2><p class="muted small">Везде одно позиционирование. Разное: что встречает человека и вокруг чего строится страница.</p></div>
+      <div class="board">
+
+        <div class="frame pick" data-pick="A">
+          <div class="frame-label"><b>A</b>«Замените VLC» <span class="badge primary" style="margin-left:auto">Рекомендую</span></div>
+          <div class="frame-canvas">
+            <div class="device browser" data-url="moonbow.angleford.co" style="--w:340px"><div class="screen" style="padding:0">
+              <div class="mk">
+                <div class="mk-nav"><b>Moonbow</b><span>Возможности · Скачать</span></div>
+                <h3>Замените VLC.</h3>
+                <p>Открывает фильм за 0,4 секунды, играет всё, что играл VLC, и умеет то, чего у него нет.</p>
+                <div class="mk-dlg">
+                  <div class="t">Каким приложением открыть film.mkv?</div>
+                  <div class="s">Выберите приложение по умолчанию</div>
+                  <div class="r on"><span>Moonbow</span><span>0,42 с</span></div>
+                  <div class="r"><span>VLC media player</span><span>1,58 с</span></div>
+                  <div class="r"><span>MPC-HC</span><span>2,40 с</span></div>
+                  <div class="r"><span>Медиаплеер</span><span></span></div>
+                  <div class="f"><span>Только сейчас</span><span class="p">Всегда</span></div>
+                </div>
+                <div class="mk-fine">Бесплатно · Windows 10 и 11 · открытый код</div>
+              </div>
+            </div></div>
+          </div>
+          <div class="stack gap-2 small" style="padding:14px 4px 0">
+            <div><span class="medium">Идея:</span> момент, когда в Windows меняют плеер по умолчанию. Его знает каждый, кто хоть раз ставил VLC.</div>
+            <div><span class="medium">Главная сцена:</span> посетитель жмёт «Всегда» (или прокручивает), диалог закрывается, и в центре открывается фильм в окне Moonbow; рядом три секундомера идут до 0,42, 1,58 и 2,40.</div>
+            <div><span class="medium">Страница:</span> диалог → гонка первого кадра → «всё, что играл VLC» (форматы, диски, потоки) → «чего у VLC нет» (каталог по разделам) → стабильность → где Moonbow уступает → скачать.</div>
+            <div class="muted"><span class="medium">Риск:</span> имя VLC в заголовке. Так можно (сравнение по факту, без их логотипа-конуса), но без даты и версий в сравнении нельзя.</div>
+          </div>
+        </div>
+
+        <div class="frame" data-pick="B">
+          <div class="frame-label"><b>B</b>«Спросите, умеет ли он»</div>
+          <div class="frame-canvas">
+            <div class="device browser" data-url="moonbow.angleford.co" style="--w:340px"><div class="screen" style="padding:0">
+              <div class="mk">
+                <div class="mk-nav"><b>Moonbow</b><span>Возможности · Скачать</span></div>
+                <h3 style="font-size:27px">Всё, что умел VLC.<br>И всё, чего не умел.</h3>
+                <p>Наберите, что вам нужно от плеера. Moonbow покажет, где это у него.</p>
+                <div class="mk-pal">
+                  <div class="q">торрент<i>|</i></div>
+                  <div class="r on"><span>Добавить торрент или magnet-ссылку</span><kbd>Ctrl+V</kbd></div>
+                  <div class="r"><span>Прокси для торрентов (SOCKS5)</span><kbd>Настройки</kbd></div>
+                  <div class="r"><span>Раздел «Торренты» в медиатеке</span><kbd>Ctrl+K</kbd></div>
+                </div>
+                <div class="mk-fine">Попробуйте: субтитры · громкость LUFS · пульт с телефона · вырезать фрагмент</div>
+                <span class="mk-btn">Скачать для Windows</span>
+              </div>
+            </div></div>
+          </div>
+          <div class="stack gap-2 small" style="padding:14px 4px 0">
+            <div><span class="medium">Идея:</span> «умеет всё» нельзя показать картинкой, зато можно дать проверить. На странице работает настоящая палитра Ctrl+K со всеми командами и настройками плеера, взятыми из кода.</div>
+            <div><span class="medium">Главная сцена:</span> поле само печатает запросы, пока человек не начнёт печатать сам; ответ раскрывает снимок нужного окна плеера.</div>
+            <div><span class="medium">Страница:</span> палитра → числа (настройки, команды, форматы) → разделы возможностей → скорость → стабильность → скачать.</div>
+            <div class="muted"><span class="medium">Риск:</span> поле поиска по центру уже есть у Raycast. Отличие в том, что это настоящая функция Moonbow, но с первого взгляда может читаться как «ещё один лаунчер».</div>
+          </div>
+        </div>
+
+        <div class="frame" data-pick="C">
+          <div class="frame-label"><b>C</b>«0,42»</div>
+          <div class="frame-canvas">
+            <div class="device browser" data-url="moonbow.angleford.co" style="--w:340px"><div class="screen" style="padding:0">
+              <div class="mk">
+                <div class="mk-nav"><b>Moonbow</b><span>Возможности · Скачать</span></div>
+                <p style="color:#ECECEF;font-size:13px">Фильм на экране через</p>
+                <div class="mk-big">0,42<small> с</small></div>
+                <div class="mk-race">
+                  <div class="me"><span>Moonbow</span><i style="width:18%"></i><span>0,42</span></div>
+                  <div><span>VLC</span><i style="width:66%"></i><span>1,58</span></div>
+                  <div><span>MPC-HC</span><i style="width:100%"></i><span>2,40</span></div>
+                </div>
+                <p>Плеер для Windows вместо VLC. Быстрее открывает, не падает на битых файлах, умеет больше.</p>
+                <span class="mk-btn">Скачать для Windows</span>
+              </div>
+            </div></div>
+          </div>
+          <div class="stack gap-2 small" style="padding:14px 4px 0">
+            <div><span class="medium">Идея:</span> одно число вместо картинки. Скорость почувствовать проще всего.</div>
+            <div><span class="medium">Главная сцена:</span> страница открывается чёрной, как окно плеера; число бежит от нуля, и ровно на 0,42 с в центре проступает первый кадр фильма. Счётчики VLC и MPC-HC продолжают идти.</div>
+            <div><span class="medium">Страница:</span> гонка → «и всё остальное» (длинный каталог по центру) → стабильность → честные минусы → скачать.</div>
+            <div class="muted"><span class="medium">Риск:</span> всё держится на одном замере версии 0.2.0. Если новый замер выйдет хуже, первый экран придётся переделывать.</div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <div class="grid cols-2">
+      <div class="callout primary"><i data-i="info"></i><div><div class="medium">Почему A</div><div class="muted">Он говорит вашими словами: «это замена VLC». Человек узнаёт ситуацию за секунду, а скорость (из C) и «умеет всё» (из B) становятся следующими разделами. Можно взять A и добавить палитру из B как раздел возможностей.</div></div></div>
+      <div class="callout warning"><i data-i="alert-triangle"></i><div><div class="medium">Чем отличается от двух попыток 1 декабря</div><div class="muted">Обе строились вокруг приборов колориста («Весь спектр» и «Signal Timeline»). Здесь колорист только один раздел из двенадцати, а в центре замена VLC. Архив не использую.</div></div></div>
+    </div>
+
+    <section class="section">
+      <div class="section-head"><h2>Что умеет Moonbow: черновик каталога для сайта</h2><p class="muted small">Из CHANGELOG и коммитов до 345c325. Отметьте, если что-то не стоит выносить на сайт.</p></div>
+      <div class="cat small">
+        <div><div class="medium">Смотреть</div><ul><li>Все форматы движка mpv, 4K, HDR, аппаратное декодирование</li><li>Картинка в картинке, отдельные окна и рабочие места</li><li>Панель без рамки, появляется по наведению</li><li>Удвоение кадров на AMD</li></ul></div>
+        <div><div class="medium">Сериалы</div><ul><li>Сезоны и «Продолжить просмотр»</li><li>Пропуск заставки даже без глав</li><li>Прогресс сезона, умные подборки</li></ul></div>
+        <div><div class="medium">Торренты</div><ul><li>Файл или magnet-ссылка играет сразу, на диск ничего не пишется</li><li>Страница с постером, рейтингом и эпизодами (TVmaze, TMDB)</li><li>SOCKS5-прокси, если провайдер режет BitTorrent</li></ul></div>
+        <div><div class="medium">Субтитры</div><ul><li>Поиск и загрузка из OpenSubtitles</li><li>Стандартные стили: Netflix, BBC, YouTube</li><li>Субтитры из торрента подхватываются сами</li></ul></div>
+        <div><div class="medium">Музыка</div><ul><li>Медиатека, обложки, без пауз между треками, кроссфейд</li><li>Синхронные тексты песен, караоке по словам</li><li>Волна песни на полосе перемотки, визуализатор</li><li>Last.fm, Discord</li></ul></div>
+        <div><div class="medium">Звук</div><ul><li>Громкость по EBU R128, выравнивание без перекодирования</li><li>Усиление диалогов одной кнопкой</li><li>VU-стрелки, спектр, гониометр</li></ul></div>
+        <div><div class="medium">Колорист</div><ul><li>Вейвформа, парад, вектороскоп, гистограмма, CIE</li><li>Ложный цвет, зебры, рамки кадра, пипетка</li><li>Колёса, кривые, LUT .cube, до и после, таймкод SMPTE</li></ul></div>
+        <div><div class="medium">Управление</div><ul><li>Ctrl+K: любое действие по названию</li><li>Пульт с телефона по QR-коду и PIN</li><li>Глобальные клавиши медиа, жесты мыши</li><li>JSON-управление для скриптов (Named Pipe)</li></ul></div>
+        <div><div class="medium">Инструменты</div><ul><li>Вырезать фрагмент A-B без перекодирования</li><li>Лист раскадровки 4×4 в PNG</li><li>Снимки кадра</li></ul></div>
+        <div><div class="medium">Windows</div><ul><li>Обложки аудио в Проводнике</li><li>Свой установщик, подписанные обновления</li><li>Экранные дикторы, клавиатура везде</li></ul></div>
+        <div><div class="medium">Приватность</div><ul><li>Без телеметрии и учётной записи</li><li>Всё сетевое выключено, пока вы не включите</li></ul></div>
+        <div><div class="medium">Честно уступает</div><ul><li>Память: 105 МБ без файла против 15 МБ у VLC (замер 0.2.0)</li><li>Только Windows</li><li>Молодой: первый релиз в ноябре 2026</li></ul></div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-head"><h2>Что нужно до публикации, в любом варианте</h2></div>
+      <ul class="stack gap-2 small">
+        <li class="row"><i data-i="timer" class="i-sm"></i>Перемерить скорость и память на текущей сборке (qa/perf/compare). Скрипт открывает окна VLC и MPC-HC на экране, поэтому запущу его только с вашего разрешения.</li>
+        <li class="row"><i data-i="package" class="i-sm"></i>Торренты, колорист, пульт и экспорт клипов есть в main, но не в релизе 0.4.0: сайт с ними выходит вместе с релизом, где они есть.</li>
+        <li class="row"><i data-i="server" class="i-sm"></i>Перенести блок /update/* из старого Caddyfile: через него плеер берёт обновления, когда GitHub недоступен.</li>
+        <li class="row"><i data-i="file-text" class="i-sm"></i>README и страница GitHub в том же позиционировании: делаю после сайта.</li>
+      </ul>
+    </section>
+  </div>
+</div>
