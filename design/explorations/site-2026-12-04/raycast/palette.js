@@ -74,6 +74,7 @@
   const stop = () => { if (!typing) return; typing = false; clearTimeout(timer); q.value = ''; sel = 0; render(); };
   ['pointerdown', 'focus', 'keydown'].forEach(ev => q.addEventListener(ev, stop, { once: true }));
   rows.addEventListener('pointerdown', () => { typing = false; clearTimeout(timer); }, { once: true });
+  if (innerWidth < 760) q.placeholder = 'Найти команду';
   render();
 
   // until the visitor types, the box types for them and runs what it found

@@ -85,7 +85,7 @@ function Morph(cv, srcs, kind) {
   const update = () => {
     if (reduce) return;
     const s = progress() * (keys.length - 1), i = Math.min(keys.length - 1, Math.floor(s)), f = s - i;
-    const t = Math.min(1, Math.max(0, (f - .45) / .45));
+    const t = Math.min(1, Math.max(0, (f - .72) / .25));
     const tt = t * t * (3 - 2 * t);
     if (i < keys.length - 1 && tt > 0) { m.from = i; m.to = i + 1; m.t = tt; setMode(tt > .5 ? i + 1 : i, i, tt); m.from = i; m.to = i + 1; }
     else { m.from = i; m.to = i; m.t = 0; setMode(i, i, 0); }

@@ -217,6 +217,7 @@
   .close h2 { font-size: clamp(44px, 4.6vw, 70px); letter-spacing: -0.035em; }
   .close p { margin: 0; font-size: 19px; color: #D9D9DE; }
   footer { display: flex; justify-content: space-between; padding: 22px 32px; font-size: 13.5px; color: var(--faint); border-top: 1px solid var(--line); }
+  .flinks { display: flex; gap: 22px; flex-wrap: wrap; }
   footer a { color: var(--muted); transition: color .2s; padding: 12px 0; margin: -12px 0; } footer a:hover { color: var(--ink); }
   @media (max-width: 760px) {
     .nav { padding: 12px 16px; grid-template-columns: 1fr auto; }
@@ -228,14 +229,20 @@
     .modes .stage { padding: 64px 16px 16px; gap: 14px; }
     .shot, .themes .shot { height: auto; width: calc(100vw - 32px); max-height: none; aspect-ratio: 4 / 5; overflow: hidden; border-radius: 12px;
       box-shadow: 0 0 0 1px rgba(255,255,255,.08), 0 30px 80px rgba(0,0,0,.6); }
-    .shot canvas, .shot img.fb { inset: auto; width: 255%; height: auto; aspect-ratio: 1600 / 1027; left: -48%; top: 0; border-radius: 0; box-shadow: none; object-fit: cover; }
+    .shot canvas, .shot img.fb { inset: auto; width: 255%; height: auto; aspect-ratio: 1600 / 1027; left: var(--crop, -48%); top: 0; transition: left .6s var(--ease); border-radius: 0; box-shadow: none; object-fit: cover; }
     .themes { min-height: 0; }
     .vs { min-height: 0; padding: 72px 16px 40px; gap: 28px; }
     .lane { grid-template-columns: 84px 1fr 56px; gap: 10px; font-size: 14px; }
     .cmp { font-size: 14px; } .cmp th, .cmp td { padding: 10px 6px; } .cmp thead th:first-child { font-size: 12px; }
     .float { display: none; }
     .mtabs { flex-wrap: nowrap; justify-content: flex-start; max-width: calc(100vw - 32px); overflow-x: auto; scrollbar-width: none; }
-    .mtabs button { flex: none; }
+    .mtabs button { flex: none; scroll-snap-align: center; }
+    .mtabs { scroll-snap-type: x mandatory; -webkit-mask: linear-gradient(90deg, #000 85%, transparent); mask: linear-gradient(90deg, #000 85%, transparent); }
+    .stage[data-mode="library"] .shot, .stage[data-mode="series"] .shot { --crop: -40%; }
+    .stage[data-mode="film"] .shot, .stage[data-mode="colorist"] .shot { --crop: -78%; }
+    .stage[data-mode="music"] .shot { --crop: -20%; }
+    .stage[data-mode="subtitles"] .shot { --crop: -150%; }
+    .themes .shot { --crop: -40%; }
     .mtabs button, .seg button { padding: 10px 12px; font-size: 14px; }
     .mdesc { font-size: 15px; max-width: 34ch; }
     .try { padding: 72px 16px 32px; gap: 22px; }
@@ -379,7 +386,8 @@
       </div>
     </section>
   </main>
-  <footer><span>Moonbow · GPL-3.0</span><a href="https://github.com/Piwqust/moonbow">Исходный код на GitHub</a></footer>
+  <footer><span>Moonbow · бесплатно, GPL-3.0 · Windows 10 и 11</span>
+    <nav class="flinks" aria-label="Ссылки"><a href="https://github.com/Piwqust/moonbow/releases">Все версии</a><a href="https://github.com/Piwqust/moonbow/issues">Сообщить об ошибке</a><a href="https://github.com/Piwqust/moonbow">Исходный код на GitHub</a></nav></footer>
 
 <script>
 const ACTIONS = /*ACTIONS*/[];
@@ -525,6 +533,7 @@ const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const stop = () => { if (!typing) return; typing = false; clearTimeout(timer); q.value = ''; sel = 0; render(); };
   ['pointerdown', 'focus', 'keydown'].forEach(ev => q.addEventListener(ev, stop, { once: true }));
   rows.addEventListener('pointerdown', () => { typing = false; clearTimeout(timer); }, { once: true });
+  if (innerWidth < 760) q.placeholder = 'Найти команду';
   render();
 
   // until the visitor types, the box types for them and runs what it found
