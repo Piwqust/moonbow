@@ -143,7 +143,7 @@ function Morph(cv, srcs, kind) {
         float y=uv.y-hz;
         vec2 c=vec2(0.,hz-.62); float L=length(p-c), r=.95; float d=(L-r)/.05;
         float ang=atan(p.y-c.y,p.x-c.x);
-        float bow=exp(-d*d*2.2)*smoothstep(.1,.6,sin(ang))*(.3+.9*pow(fbm(vec2(ang*90.,d*2.-T*.12)),1.6)*1.6)*.55;
+        float bow=exp(-d*d*2.2)*smoothstep(.1,.6,sin(ang))*smoothstep(hz,hz+.07,uv.y)*(.3+.9*pow(fbm(vec2(ang*90.,d*2.-T*.12)),1.6)*1.6)*.55;
         col+=spec(clamp(d*.5+.5,0.,1.))*bow;
         col+=vec3(.7,.78,1.)*exp(-length(vec2(p.x,(uv.y-.8)*1.6))*7.)*.18;
       } else {
@@ -152,13 +152,14 @@ function Morph(cv, srcs, kind) {
         vec2 q=vec2(p.x*persp*1.4, (hz-uv.y)*persp*4.);
         float rip=fbm(q*vec2(1.,3.)+vec2(0.,-T*.35))+.5*fbm(q*vec2(3.,9.)-vec2(T*.1,T*.6));
         float path=exp(-pow(p.x/(.03+depth*.3),2.));
-        float sp=n(q*vec2(26.,120.)+vec2(T*.4,-T*1.6)); float glit=smoothstep(.8,.97,sp*.62+rip*.5)*path*smoothstep(1.,.55,depth);
-        col+=vec3(.82,.88,1.)*glit*.95+vec3(.6,.7,.9)*path*.035;
+        float sp=n(q*vec2(46.,210.)+vec2(T*.4,-T*1.6)); float glit=smoothstep(.82,.98,sp*.62+rip*.5)*path*smoothstep(1.,.5,depth)*smoothstep(0.,.05,hz-uv.y);
+        col+=vec3(.82,.88,1.)*glit*.8+vec3(.6,.7,.9)*path*.035;
         float c2=hz+(hz-uv.y); vec2 pr=vec2(p.x,c2); vec2 c=vec2(0.,hz-.62); float L=length(pr-c), d=(L-.95)/.07;
         float ang=atan(pr.y-c.y,pr.x-c.x);
         col+=spec(clamp(d*.5+.5,0.,1.))*exp(-d*d*2.)*smoothstep(.1,.6,sin(ang))*.22*(.4+rip*.8)*(1.-depth*.6);
         col+=vec3(.5,.6,.8)*.03*(1.-depth);
       }
+      col+=vec3(.55,.65,.85)*exp(-pow((uv.y-hz)/.022,2.))*.07;
       float l=dot(col-vec3(.027,.031,.043),vec3(.333));
       float g=h(gl_FragCoord.xy+floor(T*14.));
       col=mix(col,vec3(.027,.031,.043)+(col-vec3(.027,.031,.043))*step(g,l*2.4)*1.3,.45);
