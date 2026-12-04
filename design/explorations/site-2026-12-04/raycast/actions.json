@@ -1,0 +1,494 @@
+[
+ {
+  "id": "playback.play_pause",
+  "name": "Пауза / продолжить",
+  "group": "Воспроизведение",
+  "key": "Пробел"
+ },
+ {
+  "id": "playback.stop",
+  "name": "Остановить",
+  "group": "Воспроизведение",
+  "key": "S"
+ },
+ {
+  "id": "playback.previous",
+  "name": "Предыдущий файл",
+  "group": "Воспроизведение",
+  "key": "P"
+ },
+ {
+  "id": "playback.next",
+  "name": "Следующий файл",
+  "group": "Воспроизведение",
+  "key": "N"
+ },
+ {
+  "id": "playback.seek_forward",
+  "name": "Вперёд на 10 с",
+  "group": "Воспроизведение",
+  "key": "→"
+ },
+ {
+  "id": "playback.seek_backward",
+  "name": "Назад на 10 с",
+  "group": "Воспроизведение",
+  "key": "←"
+ },
+ {
+  "id": "playback.seek_forward_long",
+  "name": "Вперёд на 1 мин",
+  "group": "Воспроизведение",
+  "key": "Ctrl+→"
+ },
+ {
+  "id": "playback.seek_backward_long",
+  "name": "Назад на 1 мин",
+  "group": "Воспроизведение",
+  "key": "Ctrl+←"
+ },
+ {
+  "id": "playback.seek_forward_short",
+  "name": "Вперёд на 3 с",
+  "group": "Воспроизведение",
+  "key": "Shift+→"
+ },
+ {
+  "id": "playback.seek_backward_short",
+  "name": "Назад на 3 с",
+  "group": "Воспроизведение",
+  "key": "Shift+←"
+ },
+ {
+  "id": "playback.frame_step",
+  "name": "Следующий кадр",
+  "group": "Воспроизведение",
+  "key": "."
+ },
+ {
+  "id": "playback.frame_back",
+  "name": "Предыдущий кадр",
+  "group": "Воспроизведение",
+  "key": ","
+ },
+ {
+  "id": "playback.speed_up",
+  "name": "Быстрее",
+  "group": "Воспроизведение",
+  "key": "VK_OEM_6"
+ },
+ {
+  "id": "playback.speed_down",
+  "name": "Медленнее",
+  "group": "Воспроизведение",
+  "key": "VK_OEM_4"
+ },
+ {
+  "id": "playback.speed_reset",
+  "name": "Обычная скорость",
+  "group": "Воспроизведение",
+  "key": "VK_BACK"
+ },
+ {
+  "id": "playback.next_chapter",
+  "name": "Следующая глава",
+  "group": "Воспроизведение",
+  "key": "Shift+PgDn"
+ },
+ {
+  "id": "playback.prev_chapter",
+  "name": "Предыдущая глава",
+  "group": "Воспроизведение",
+  "key": "Shift+PgUp"
+ },
+ {
+  "id": "playback.replay",
+  "name": "Сначала",
+  "group": "Воспроизведение",
+  "key": "Home"
+ },
+ {
+  "id": "playback.repeat",
+  "name": "Повтор",
+  "group": "Воспроизведение",
+  "key": "L"
+ },
+ {
+  "id": "playback.shuffle",
+  "name": "Перемешать",
+  "group": "Воспроизведение",
+  "key": "H"
+ },
+ {
+  "id": "playback.ab_loop",
+  "name": "Повтор A-B",
+  "group": "Воспроизведение",
+  "key": "Shift+L"
+ },
+ {
+  "id": "audio.volume_up",
+  "name": "Громче",
+  "group": "Аудио",
+  "key": "↑"
+ },
+ {
+  "id": "audio.volume_down",
+  "name": "Тише",
+  "group": "Аудио",
+  "key": "↓"
+ },
+ {
+  "id": "audio.mute",
+  "name": "Без звука",
+  "group": "Аудио",
+  "key": "M"
+ },
+ {
+  "id": "audio.cycle",
+  "name": "Следующая аудиодорожка",
+  "group": "Аудио",
+  "key": "A"
+ },
+ {
+  "id": "audio.delay_up",
+  "name": "Задержка звука +50 мс",
+  "group": "Аудио",
+  "key": "K"
+ },
+ {
+  "id": "audio.delay_down",
+  "name": "Задержка звука −50 мс",
+  "group": "Аудио",
+  "key": "J"
+ },
+ {
+  "id": "subtitles.cycle",
+  "name": "Следующие субтитры",
+  "group": "Субтитры",
+  "key": "V"
+ },
+ {
+  "id": "subtitles.toggle",
+  "name": "Показать / скрыть субтитры",
+  "group": "Субтитры",
+  "key": "Shift+V"
+ },
+ {
+  "id": "subtitles.delay_up",
+  "name": "Задержка субтитров +50 мс",
+  "group": "Субтитры",
+  "key": "Shift+H"
+ },
+ {
+  "id": "subtitles.delay_down",
+  "name": "Задержка субтитров −50 мс",
+  "group": "Субтитры",
+  "key": "Shift+G"
+ },
+ {
+  "id": "subtitles.bigger",
+  "name": "Крупнее субтитры",
+  "group": "Субтитры",
+  "key": "Alt++"
+ },
+ {
+  "id": "subtitles.smaller",
+  "name": "Мельче субтитры",
+  "group": "Субтитры",
+  "key": "Alt+−"
+ },
+ {
+  "id": "video.fullscreen",
+  "name": "Полный экран",
+  "group": "Видео",
+  "key": "F"
+ },
+ {
+  "id": "video.exit_fullscreen",
+  "name": "Выйти из полноэкранного режима",
+  "group": "Видео",
+  "key": "Esc"
+ },
+ {
+  "id": "video.hide_ui",
+  "name": "Скрыть интерфейс",
+  "group": "Видео",
+  "key": "Ctrl+\\"
+ },
+ {
+  "id": "video.pip",
+  "name": "Картинка в картинке",
+  "group": "Видео",
+  "key": "Ctrl+Shift+P"
+ },
+ {
+  "id": "video.snapshot",
+  "name": "Снимок кадра",
+  "group": "Видео",
+  "key": "Ctrl+Shift+S"
+ },
+ {
+  "id": "video.record",
+  "name": "Запись",
+  "group": "Видео",
+  "key": "Ctrl+Shift+R"
+ },
+ {
+  "id": "video.zoom_in",
+  "name": "Увеличить",
+  "group": "Видео",
+  "key": "Z"
+ },
+ {
+  "id": "video.zoom_out",
+  "name": "Уменьшить",
+  "group": "Видео",
+  "key": "Shift+Z"
+ },
+ {
+  "id": "video.zoom_reset",
+  "name": "Сбросить масштаб",
+  "group": "Видео",
+  "key": "Alt+Z"
+ },
+ {
+  "id": "video.aspect",
+  "name": "Следующее соотношение сторон",
+  "group": "Видео",
+  "key": "X"
+ },
+ {
+  "id": "video.rotate",
+  "name": "Повернуть на 90°",
+  "group": "Видео",
+  "key": "Ctrl+R"
+ },
+ {
+  "id": "video.deinterlace",
+  "name": "Устранение гребёнки",
+  "group": "Видео",
+  "key": "D"
+ },
+ {
+  "id": "video.statistics",
+  "name": "Статистика",
+  "group": "Видео",
+  "key": "Ctrl+Shift+I"
+ },
+ {
+  "id": "media.open_file",
+  "name": "Открыть файл",
+  "group": "Медиа",
+  "key": "Ctrl+O"
+ },
+ {
+  "id": "media.open_folder",
+  "name": "Открыть папку",
+  "group": "Медиа",
+  "key": "Ctrl+Shift+O"
+ },
+ {
+  "id": "media.open_network",
+  "name": "Открыть сетевой поток",
+  "group": "Медиа",
+  "key": "Ctrl+N"
+ },
+ {
+  "id": "media.paste_link",
+  "name": "Открыть ссылку из буфера обмена",
+  "group": "Медиа",
+  "key": "Ctrl+V"
+ },
+ {
+  "id": "media.open_subtitles",
+  "name": "Добавить файл субтитров",
+  "group": "Медиа",
+  "key": "Ctrl+Shift+L"
+ },
+ {
+  "id": "media.close",
+  "name": "Закрыть файл",
+  "group": "Медиа",
+  "key": "Ctrl+W"
+ },
+ {
+  "id": "media.home",
+  "name": "Медиатека",
+  "group": "Медиа",
+  "key": "Alt+Home"
+ },
+ {
+  "id": "media.sidebar",
+  "name": "Боковая панель",
+  "group": "Медиа",
+  "key": "Ctrl+B"
+ },
+ {
+  "id": "media.playlist",
+  "name": "Очередь",
+  "group": "Медиа",
+  "key": "Ctrl+L"
+ },
+ {
+  "id": "media.search",
+  "name": "Поиск",
+  "group": "Медиа",
+  "key": "Ctrl+F"
+ },
+ {
+  "id": "media.back",
+  "name": "Назад",
+  "group": "Медиа",
+  "key": "Alt+←"
+ },
+ {
+  "id": "media.forward",
+  "name": "Вперёд",
+  "group": "Медиа",
+  "key": "Alt+→"
+ },
+ {
+  "id": "media.bookmark",
+  "name": "Добавить закладку",
+  "group": "Медиа",
+  "key": "Ctrl+D"
+ },
+ {
+  "id": "media.favorite",
+  "name": "Избранное",
+  "group": "Медиа",
+  "key": "Ctrl+Shift+F"
+ },
+ {
+  "id": "media.info",
+  "name": "Сведения о файле",
+  "group": "Медиа",
+  "key": "Ctrl+I"
+ },
+ {
+  "id": "media.show_in_explorer",
+  "name": "Показать в Проводнике",
+  "group": "Медиа",
+  "key": ""
+ },
+ {
+  "id": "app.settings",
+  "name": "Настройки",
+  "group": "Приложение",
+  "key": "Ctrl+P"
+ },
+ {
+  "id": "app.shortcuts",
+  "name": "Сочетания клавиш",
+  "group": "Приложение",
+  "key": "F1"
+ },
+ {
+  "id": "app.commands",
+  "name": "Все команды",
+  "group": "Приложение",
+  "key": "Ctrl+K"
+ },
+ {
+  "id": "app.customize",
+  "name": "Настроить плеер",
+  "group": "Приложение",
+  "key": ""
+ },
+ {
+  "id": "app.audio_meters",
+  "name": "Индикаторы звука",
+  "group": "Приложение",
+  "key": "Ctrl+Shift+M"
+ },
+ {
+  "id": "colorist.scopes",
+  "name": "Видеоскопы",
+  "group": "Колорист",
+  "key": "Ctrl+Shift+W"
+ },
+ {
+  "id": "colorist.view_off",
+  "name": "Обычная картинка",
+  "group": "Колорист",
+  "key": "Ctrl+Shift+X"
+ },
+ {
+  "id": "colorist.false_color",
+  "name": "Ложный цвет",
+  "group": "Колорист",
+  "key": "Ctrl+Shift+E"
+ },
+ {
+  "id": "colorist.zebras",
+  "name": "Зебра",
+  "group": "Колорист",
+  "key": "Ctrl+Shift+Z"
+ },
+ {
+  "id": "colorist.clipping",
+  "name": "Клиппинг",
+  "group": "Колорист",
+  "key": "Ctrl+Shift+C"
+ },
+ {
+  "id": "colorist.guides",
+  "name": "Разметка кадра",
+  "group": "Колорист",
+  "key": "Ctrl+Shift+G"
+ },
+ {
+  "id": "colorist.picker",
+  "name": "Пипетка",
+  "group": "Колорист",
+  "key": "Ctrl+Shift+K"
+ },
+ {
+  "id": "colorist.grade",
+  "name": "Цветокоррекция",
+  "group": "Колорист",
+  "key": "Ctrl+Shift+A"
+ },
+ {
+  "id": "colorist.grade_bypass",
+  "name": "Применять цветокоррекцию",
+  "group": "Колорист",
+  "key": "Shift+D"
+ },
+ {
+  "id": "colorist.compare",
+  "name": "До / после",
+  "group": "Колорист",
+  "key": "Ctrl+Shift+D"
+ },
+ {
+  "id": "colorist.grade_undo",
+  "name": "Отменить в цветокоррекции",
+  "group": "Колорист",
+  "key": "Ctrl+Z"
+ },
+ {
+  "id": "colorist.grade_redo",
+  "name": "Повторить в цветокоррекции",
+  "group": "Колорист",
+  "key": "Ctrl+Y"
+ },
+ {
+  "id": "app.quit",
+  "name": "Выход",
+  "group": "Приложение",
+  "key": "Ctrl+Q"
+ },
+ {
+  "id": "playback.seek_forward_xl",
+  "name": "Вперёд на 5 мин",
+  "group": "Воспроизведение",
+  "key": "Ctrl+Shift+→"
+ },
+ {
+  "id": "playback.seek_backward_xl",
+  "name": "Назад на 5 мин",
+  "group": "Воспроизведение",
+  "key": "Ctrl+Shift+←"
+ }
+]

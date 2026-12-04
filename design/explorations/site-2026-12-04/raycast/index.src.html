@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="ru" data-type="software">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Moonbow: плеер для Windows, который заменит VLC</title>
+<meta name="description" content="Moonbow играет фильмы, сериалы, музыку и торренты в одном окне. Первый кадр через 0,4 секунды. Бесплатно, для Windows 10 и 11.">
+<meta name="page-type" content="software">
+<meta name="site-kind" content="software">
+<meta name="theme-color" content="#07080B">
+<link rel="icon" href="logo.png">
+<style>
+  @font-face { font-family: 'Onest'; src: url('Onest-Variable.ttf') format('truetype'); font-weight: 100 900; font-display: swap; }
+  :root {
+    --bg: #07080B; --surface: #0E0F14; --ink: #F3F3F5; --muted: #9B9CA4; --faint: #63646C;
+    --line: rgba(255,255,255,.08); --chrome: #17181D; --chrome-2: #1F2026; --row: #26272E;
+    --mono: 'Cascadia Mono', 'Consolas', ui-monospace, monospace;
+    --ease: cubic-bezier(.2,.7,.2,1);
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); }
+  body { font-family: 'Onest', 'Segoe UI', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  a { color: inherit; text-decoration: none; }
+  .skip { position: absolute; left: 16px; top: -60px; background: #fff; color: #000; padding: 10px 14px; border-radius: 8px; z-index: 50; }
+  .skip:focus { top: 16px; }
+  :focus-visible { outline: 2px solid #fff; outline-offset: 3px; border-radius: 6px; }
+
+  /* nav: one floating bar, as wide as the content */
+  .nav { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); width: min(1200px, calc(100% - 48px)); z-index: 20;
+    display: flex; align-items: center; gap: 8px; padding: 10px 10px 10px 18px; border: 1px solid var(--line); border-radius: 16px;
+    background: rgba(12,13,17,.72); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 620; font-size: 16px; margin-right: auto; }
+  .brand img { width: 26px; height: 26px; border-radius: 7px; }
+  .nav .links { display: flex; gap: 4px; margin-right: auto; }
+  .nav .links a { color: var(--muted); font-size: 14.5px; padding: 8px 12px; border-radius: 8px; transition: color .2s, background .2s; }
+  .nav .links a:hover { color: var(--ink); background: rgba(255,255,255,.05); }
+  .gh { color: var(--muted); font-size: 14.5px; padding: 8px 12px; transition: color .2s; }
+  .gh:hover { color: var(--ink); }
+  .btn { display: inline-flex; align-items: center; gap: 9px; background: #F3F3F5; color: #0B0C10; font-weight: 560; font-size: 15px;
+    padding: 10px 16px; border-radius: 9px; box-shadow: 0 1px 0 rgba(255,255,255,.6) inset, 0 6px 20px rgba(0,0,0,.35);
+    transition: transform .18s var(--ease), background .18s; }
+  .btn:hover { transform: translateY(-1px); background: #fff; }
+  .btn:active { transform: translateY(1px) scale(.98); }
+  .btn svg { width: 15px; height: 15px; }
+  .btn.lg { font-size: 16px; padding: 13px 20px; }
+
+  /* hero */
+  .hero { position: relative; height: 100vh; min-height: 720px; overflow: hidden; isolation: isolate; display: grid; grid-template-rows: 1fr auto; justify-items: center; text-align: center; }
+  #sky { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; display: block; }
+  .sky-fallback { position: absolute; inset: 0; z-index: -2;
+    background: radial-gradient(circle at 50% 118%, transparent 50%, rgba(255,214,190,.22) 53%, rgba(214,240,220,.18) 55%, rgba(190,215,255,.2) 57%, transparent 60%), var(--bg); }
+  .hero-copy { align-self: center; margin-top: 4vh; display: grid; justify-items: center; gap: 22px; padding: 0 24px; }
+  h1 { margin: 0; font-size: clamp(44px, 4.6vw, 70px); line-height: 1.04; letter-spacing: -0.035em; font-weight: 640; max-width: 19ch; text-wrap: balance;
+    text-shadow: 0 2px 30px rgba(7,8,11,.6); }
+  .sub { margin: 0; font-size: 19px; line-height: 1.45; color: #D9D9DE; max-width: 40ch; text-wrap: balance; text-shadow: 0 1px 18px rgba(7,8,11,.8); }
+  .get { padding-bottom: 7vh; display: grid; justify-items: center; gap: 14px; }
+  .fine { font-family: var(--mono); font-size: 12.5px; color: var(--faint); line-height: 1.7; }
+  .fine b { color: var(--muted); font-weight: 400; }
+  [data-enter] { opacity: 0; transform: translateY(14px); filter: blur(6px); animation: enter 1.1s var(--ease) forwards; }
+  [data-enter="2"] { animation-delay: .15s; } [data-enter="3"] { animation-delay: .35s; }
+  @keyframes enter { to { opacity: 1; transform: none; filter: none; } }
+
+  /* section two: the palette, live */
+  .try { min-height: 100vh; padding: 112px 24px 48px; display: grid; justify-items: center; align-content: center; gap: 34px; text-align: center; }
+  h2 { margin: 0; font-size: clamp(34px, 3.3vw, 50px); line-height: 1.08; letter-spacing: -0.03em; font-weight: 620; }
+  .try p { margin: 14px auto 0; font-size: 18px; line-height: 1.5; color: var(--muted); max-width: 46ch; }
+  .try kbd { font-family: var(--mono); font-size: .86em; color: var(--ink); border: 1px solid var(--line); background: rgba(255,255,255,.04); border-radius: 6px; padding: 1px 6px; }
+
+  .app { width: min(1000px, 100%); border-radius: 12px; overflow: hidden; background: var(--chrome); text-align: left;
+    box-shadow: 0 0 0 1px rgba(255,255,255,.07), 0 40px 120px rgba(0,0,0,.6), 0 0 160px rgba(170,200,255,.05); }
+  .bar-top { height: 40px; display: flex; align-items: center; gap: 14px; padding: 0 0 0 14px; color: #B9BAC1; font-size: 13px; }
+  .bar-top .title { position: absolute; left: 50%; transform: translateX(-50%); color: #A3A4AB; }
+  .bar-top .wc { margin-left: auto; display: flex; }
+  .bar-top .wc span { width: 46px; height: 40px; display: grid; place-items: center; }
+  .ico { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  .screen { position: relative; aspect-ratio: 16 / 7.6; background: #000 url('frame.jpg') center / cover no-repeat; margin: 0 8px; border-radius: 4px; overflow: hidden; }
+  .screen::after { content: ''; position: absolute; inset: 0; background: rgba(0,0,0,.28); }
+  .pal { position: absolute; z-index: 2; left: 50%; top: 8%; transform: translateX(-50%); width: min(560px, 86%); background: rgba(23,24,29,.94);
+    border: 1px solid rgba(255,255,255,.09); border-radius: 12px; box-shadow: 0 24px 60px rgba(0,0,0,.55); overflow: hidden; backdrop-filter: blur(10px); }
+  .pal label { display: flex; align-items: center; gap: 10px; padding: 13px 14px; border-bottom: 1px solid rgba(255,255,255,.07); color: var(--muted); }
+  .pal input { flex: 1; background: none; border: 0; outline: none; color: var(--ink); font: inherit; font-size: 15px; }
+  .pal input::placeholder { color: #6E6F77; }
+  .pal .count { font-family: var(--mono); font-size: 11.5px; color: var(--faint); }
+  .rows { max-height: 300px; overflow: auto; padding: 6px; scrollbar-width: thin; scrollbar-color: #3a3b42 transparent; }
+  .grp { font-size: 11.5px; color: var(--faint); padding: 9px 10px 5px; }
+  .row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 7px; color: #D7D8DD; font-size: 14px; cursor: pointer; transition: background .12s; }
+  .row .k { margin-left: auto; font-family: var(--mono); font-size: 11.5px; color: #8D8E96; border: 1px solid rgba(255,255,255,.08); border-radius: 5px; padding: 1px 6px; }
+  .row.on, .row:hover { background: var(--row); color: #fff; }
+  .row.done { background: #F3F3F5; color: #0B0C10; }
+  .empty { padding: 18px 12px; color: var(--faint); font-size: 14px; }
+  .bar-bottom { height: 58px; display: flex; align-items: center; gap: 18px; padding: 0 20px; color: #C9CAD0; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+  .play { width: 52px; height: 30px; border-radius: 7px; background: #EDEDF0; color: #0B0C10; display: grid; place-items: center; }
+  .seek { flex: 1; height: 26px; border-radius: 6px; background: #0C0D10; position: relative; overflow: hidden; }
+  .seek i { position: absolute; left: 0; top: 0; bottom: 0; width: 31%; background: #55565C; }
+  .seek i::after { content: ''; position: absolute; right: -1px; top: 0; bottom: 0; width: 3px; background: #fff; border-radius: 2px; }
+  .seek b { position: absolute; top: 6px; bottom: 6px; width: 1px; background: rgba(255,255,255,.18); }
+  .vol { width: 80px; height: 14px; background: linear-gradient(to top left, #3A3B41 50%, transparent 50%); opacity: .9; }
+  .icons { display: flex; gap: 16px; color: #B3B4BA; }
+  .hint { font-family: var(--mono); font-size: 12.5px; color: var(--faint); }
+  @media (prefers-reduced-motion: reduce) { [data-enter] { animation: none; opacity: 1; transform: none; filter: none; } }
+</style>
+</head>
+<body>
+  <a class="skip" href="#main">К содержимому</a>
+  <header class="nav">
+    <a class="brand" href="#"><img src="logo.png" alt="">Moonbow</a>
+    <nav class="links" aria-label="Разделы">
+      <a href="#try">Возможности</a><a href="#try">Скорость</a><a href="#try">Сравнение с VLC</a><a href="#try">Вопросы</a>
+    </nav>
+    <a class="gh" href="https://github.com/Piwqust/moonbow">GitHub</a>
+    <a class="btn" href="https://github.com/Piwqust/moonbow/releases/latest"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M0 2.2 6.5 1.3v6.2H0zm7.3-1L16 0v7.5H7.3zM0 8.3h6.5v6.3L0 13.7zm7.3 0H16V16l-8.7-1.2z"/></svg>Скачать</a>
+  </header>
+
+  <main id="main">
+    <section class="hero" aria-labelledby="h1">
+      <div class="sky-fallback" aria-hidden="true"></div>
+      <canvas id="sky" aria-hidden="true"></canvas>
+      <div class="hero-copy">
+        <h1 id="h1" data-enter>Плеер для Windows, который заменит VLC</h1>
+        <p class="sub" data-enter="2">Фильмы, сериалы, музыка, торренты и субтитры в одном окне. Первый кадр фильма через 0,4 секунды после двойного щелчка.</p>
+      </div>
+      <div class="get" data-enter="3">
+        <a class="btn lg" href="https://github.com/Piwqust/moonbow/releases/latest"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M0 2.2 6.5 1.3v6.2H0zm7.3-1L16 0v7.5H7.3zM0 8.3h6.5v6.3L0 13.7zm7.3 0H16V16l-8.7-1.2z"/></svg>Скачать для Windows</a>
+        <div class="fine"><b>Windows 10 и 11, x64</b> · бесплатно, GPL-3.0<br>scoop install moonbow</div>
+      </div>
+    </section>
+
+    <section class="try" id="try" aria-labelledby="h2">
+      <div>
+        <h2 id="h2">82 команды плеера в одном поиске</h2>
+        <p>Нажмите <kbd>Ctrl+K</kbd> и начните печатать: субтитры, громкость, скорость. Поиск ниже работает так же, как в плеере.</p>
+      </div>
+      <div class="app" role="group" aria-label="Окно Moonbow с поиском команд">
+        <div class="bar-top">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17a9 9 0 0 1 18 0M6.5 17a5.5 5.5 0 0 1 11 0M10 17a2 2 0 0 1 4 0"/></svg>
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M9 4.5v15"/></svg>
+          <span style="display:flex;align-items:center;gap:7px"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>Ночной паром</span>
+          <span class="title">Ночной паром · S01E03</span>
+          <span class="wc" aria-hidden="true"><span><svg class="ico" viewBox="0 0 24 24"><path d="M6 12h12"/></svg></span><span><svg class="ico" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1"/></svg></span><span><svg class="ico" viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"/></svg></span></span>
+        </div>
+        <div class="screen">
+          <div class="pal">
+            <label><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
+              <input id="q" type="text" placeholder="Найти команду или настройку" autocomplete="off" aria-label="Найти команду" aria-controls="rows">
+              <span class="count" id="count"></span></label>
+            <div class="rows" id="rows" role="listbox" aria-label="Команды"></div>
+          </div>
+        </div>
+        <div class="bar-bottom" aria-hidden="true">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M6 6v12M18 6l-9 6 9 6z"/></svg>
+          <span class="play"><svg class="ico" viewBox="0 0 24 24" style="fill:currentColor"><path d="M8 5.5v13l10-6.5z"/></svg></span>
+          <svg class="ico" viewBox="0 0 24 24"><path d="M18 6v12M6 6l9 6-9 6z"/></svg>
+          <span>14:07</span>
+          <span class="seek"><i></i><b style="left:22%"></b><b style="left:48%"></b><b style="left:71%"></b></span>
+          <span>44:52</span>
+          <span class="vol"></span>
+          <span class="icons"><svg class="ico" viewBox="0 0 24 24"><path d="M4 14v-2a8 8 0 0 1 16 0v2M4 14h3v5H5a1 1 0 0 1-1-1zM20 14h-3v5h2a1 1 0 0 0 1-1z"/></svg><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="M7 14.5h4M13 14.5h4M7 11h10"/></svg><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/></svg><svg class="ico" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></span>
+        </div>
+      </div>
+      <div class="hint">↑ ↓ выбрать · Enter выполнить · Esc очистить</div>
+    </section>
+  </main>
+
+<script>
+const ACTIONS = /*ACTIONS*/[];
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- the moonbow: one shader, one clock ---------- */
+(() => {
+  const cv = document.getElementById('sky');
+  const gl = cv.getContext('webgl', { antialias: false, premultipliedAlpha: false });
+  if (!gl) { cv.remove(); return; }
+  const vs = 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
+  const fs = `precision highp float;
+  uniform vec2 R; uniform float T; uniform float A;
+  float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+  float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+  float fbm(vec2 p){float v=0.,a=.5;for(int i=0;i<4;i++){v+=a*n(p);p*=2.03;a*=.5;}return v;}
+  vec3 spec(float x){ /* x: 0 inner .. 1 outer; cool inside, warm outside, kept pale like moonlight */
+    vec3 c=mix(vec3(.55,.72,1.),vec3(.62,.95,.82),smoothstep(.0,.45,x));
+    c=mix(c,vec3(1.,.9,.62),smoothstep(.4,.75,x));
+    c=mix(c,vec3(1.,.66,.62),smoothstep(.72,1.,x));
+    return mix(vec3(dot(c,vec3(.33))),c,.62); }
+  float arc(vec2 p, vec2 c, float r, float w, out float x, out float ang){
+    vec2 d=p-c; float L=length(d); ang=atan(d.y,d.x); x=clamp((L-r)/w*.5+.5,0.,1.);
+    return exp(-pow((L-r)/w,2.)*2.2); }
+  void main(){
+    vec2 uv=gl_FragCoord.xy/R; float asp=R.x/R.y; vec2 p=vec2((uv.x-.5)*asp,uv.y);
+    float t=T*.04;
+    vec2 c=vec2(0.,-.5); float r=1.06+.004*sin(T*.3);
+    float x1,a1; float b1=arc(p,c,r,.055,x1,a1);
+    float x2,a2; float b2=arc(p,c,r*1.24,.06,x2,a2);
+    float along=smoothstep(.05,.55,sin(a1)) ;                 /* fades toward the feet of the arc */
+    float streak=pow(fbm(vec2(a1*90.,(length(p-c)-r)*18.-t*3.)),1.6)*1.6;    /* light running along the bow */
+    float drift=.55+.45*sin(a1*5.-T*.25);
+    float I1=b1*along*(.25+.95*streak)*(.7+.3*drift)*.78;
+    float I2=b2*smoothstep(.2,.7,sin(a2))*(.3+.5*fbm(vec2(a2*30.,T*.05)))*.32;
+    vec3 col=spec(x1)*I1+spec(1.-x2)*I2;                       /* the second bow has its colours reversed */
+    float haze=exp(-pow((length(p-c)-r)/.32,2.))*along*.06; col+=vec3(.75,.82,1.)*haze;
+    float s=h(floor(gl_FragCoord.xy/1.5)+3.1); float st=step(.9993,s)*(.4+.6*sin(T*1.3+s*80.))*smoothstep(.35,1.,uv.y);
+    col+=vec3(.85,.9,1.)*max(st,0.)*.7;                        /* a few stars, as on the icon */
+    float g=h(gl_FragCoord.xy+floor(T*14.));                   /* stipple: bright areas break into grain */
+    float l=dot(col,vec3(.333));
+    col=mix(col,col*step(g,l*2.2)*1.25,.5);
+    col+= (h(gl_FragCoord.xy*.7+T)-.5)*.018;
+    col*=A;
+    gl_FragColor=vec4(vec3(.027,.031,.043)+col,1.);
+  }`;
+  const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw gl.getShaderInfoLog(o); return o; };
+  const pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(pr); gl.useProgram(pr);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,3,-1,-1,3]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(pr, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  const uR = gl.getUniformLocation(pr, 'R'), uT = gl.getUniformLocation(pr, 'T'), uA = gl.getUniformLocation(pr, 'A');
+  const size = () => { const d = Math.min(devicePixelRatio || 1, 1.5); cv.width = cv.clientWidth * d; cv.height = cv.clientHeight * d; gl.viewport(0, 0, cv.width, cv.height); };
+  size(); addEventListener('resize', size);
+  document.querySelector('.sky-fallback').style.display = 'none';
+  let visible = true; new IntersectionObserver(e => { visible = e[0].isIntersecting; }).observe(cv);
+  const t0 = performance.now();
+  const draw = now => {
+    const t = (now - t0) / 1000, a = reduce ? 1 : Math.min(1, t / 1.6);
+    gl.uniform2f(uR, cv.width, cv.height); gl.uniform1f(uT, reduce ? 8 : t + 8); gl.uniform1f(uA, a * a * (3 - 2 * a));
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  };
+  if (reduce) { draw(t0 + 2000); return; }
+  const loop = now => { if (visible && !document.hidden) draw(now); requestAnimationFrame(loop); };
+  requestAnimationFrame(loop);
+})();
+
+/* ---------- the palette, filtering the real command list ---------- */
+(() => {
+  const q = document.getElementById('q'), rows = document.getElementById('rows'), count = document.getElementById('count');
+  const norm = s => s.toLowerCase().replace(/ё/g, 'е');
+  let list = [], sel = 0, typing = !reduce, timer;
+  const render = () => {
+    const v = norm(q.value.trim());
+    list = ACTIONS.filter(a => !v || norm(a.name).includes(v) || norm(a.group).includes(v));
+    sel = Math.min(sel, Math.max(0, list.length - 1));
+    count.textContent = list.length + ' из ' + ACTIONS.length;
+    if (!list.length) { rows.innerHTML = '<div class="empty">Такой команды нет. В плеере поиск ищет ещё по настройкам, дорожкам и главам.</div>'; return; }
+    let html = '', g = '';
+    list.forEach((a, i) => {
+      if (a.group !== g) { g = a.group; html += `<div class="grp">${g}</div>`; }
+      html += `<div class="row${i === sel ? ' on' : ''}" role="option" aria-selected="${i === sel}" data-i="${i}"><span>${a.name}</span>${a.key ? `<span class="k">${a.key}</span>` : ''}</div>`;
+    });
+    rows.innerHTML = html;
+    const on = rows.querySelector('.row.on'); if (on && !typing) on.scrollIntoView({ block: 'nearest' });
+  };
+  const run = i => { const el = rows.querySelector(`[data-i="${i}"]`); if (!el) return; el.classList.add('done'); setTimeout(() => el.classList.remove('done'), 380); };
+  q.addEventListener('input', () => { sel = 0; render(); });
+  q.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown') { sel = Math.min(sel + 1, list.length - 1); render(); e.preventDefault(); }
+    if (e.key === 'ArrowUp') { sel = Math.max(sel - 1, 0); render(); e.preventDefault(); }
+    if (e.key === 'Enter') run(sel);
+    if (e.key === 'Escape') { q.value = ''; sel = 0; render(); }
+  });
+  rows.addEventListener('click', e => { const r = e.target.closest('.row'); if (!r) return; sel = +r.dataset.i; render(); run(sel); });
+  const stop = () => { if (!typing) return; typing = false; clearTimeout(timer); q.value = ''; sel = 0; render(); };
+  ['pointerdown', 'focus', 'keydown'].forEach(ev => q.addEventListener(ev, stop, { once: true }));
+  rows.addEventListener('pointerdown', () => { typing = false; clearTimeout(timer); }, { once: true });
+  render();
+  // until the visitor types, the box types for them, the way someone looks for a command
+  const words = ['субтитры', 'громк', 'скорость', 'колорист', 'ссылк'];
+  let w = 0, c = 0, back = false;
+  const tick = () => {
+    if (!typing) return;
+    const word = words[w];
+    if (!back) { c++; if (c >= word.length) { back = true; timer = setTimeout(tick, 1500); q.value = word; render(); return; } }
+    else { c--; if (c <= 0) { back = false; w = (w + 1) % words.length; } }
+    q.value = word.slice(0, c); render();
+    timer = setTimeout(tick, back ? 45 : 110);
+  };
+  if (typing) {
+    new IntersectionObserver((e, o) => { if (e[0].isIntersecting) { timer = setTimeout(tick, 500); o.disconnect(); } }, { threshold: .4 }).observe(rows);
+  }
+})();
+</script>
+</body>
+</html>
