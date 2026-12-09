@@ -3,6 +3,23 @@
 What changes for the person using Moonbow, newest first. The release notes on GitHub are taken from here.
 The day-by-day development journal (in Russian) is in [`changelog/`](changelog/README.md).
 
+## Unreleased
+
+### Color that follows your screen
+- **The picture's colors now fit the screen it is on.** Moonbow reads what Windows knows about the monitor (the colors it
+  can show, whether Windows manages its color, whether HDR is on, the bit depth of the link) when it starts, when you
+  move the window to another monitor, and when Windows changes the display. On a wide-gamut monitor that Windows leaves
+  alone, sRGB video no longer looks over-saturated: it is converted with a profile built from the screen's own data.
+  Where Windows already corrects color itself (automatic color management) or HDR is on, Moonbow adds nothing, so the
+  color is never fixed twice.
+- **One setting, in plain words:** Settings → Video → **Color on this screen**: Auto, Standard sRGB, or By the screen
+  profile. The screen's gamma, your own profile file and the profile intent are under All settings.
+- **Color report** (`Ctrl+Shift+H`, or right-click → Quick toggles). It says in plain words what the file is (codec,
+  color standard, range, depth, HDR data, and whether the video states its standard or Moonbow assumes it), what the
+  screen is, and what Moonbow does about it.
+- Standard-definition video (NTSC, PAL) is brought to the BT.709 colors a screen expects instead of being left as it
+  is, and in BT.709, NTSC and PAL pictures the colors that fit stay exactly where they are.
+
 ## 0.5.0 (2026-12-04)
 
 ### Security
