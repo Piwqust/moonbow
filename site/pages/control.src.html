@@ -1,7 +1,6 @@
 <title>{{Moonbow: плеер для Windows с поиском команд и пультом с телефона||Moonbow: a Windows player with a command search and a phone remote}}</title>
 <meta name="description" content="{{82 команды Moonbow по Ctrl+K, свои сочетания клавиш, жесты мыши, пульт с телефона по Wi-Fi и JSON-канал для скриптов. Бесплатно для Windows 10 и 11.||Moonbow's 82 commands by Ctrl+K, your own shortcuts, mouse gestures, a phone remote over Wi-Fi and a JSON pipe for scripts. Free for Windows 10 and 11.}}">
 <style>
-  #commands { --h: 2; }
   #commands .wrap { height: 100%; display: flex; flex-direction: column; }
   .cmd-head > div { max-width: 640px; }
   .cmd-head label { margin-top: 24px; max-width: 640px; display: flex; align-items: center; gap: 12px; height: 56px; border-bottom: 1px solid rgba(255,255,255,.18); color: var(--muted); transition: border-color .2s; }
@@ -23,7 +22,7 @@
   .phone { justify-self: start; width: min(100%, 360px); padding: 12px; border-radius: 40px; background: #050507; box-shadow: 0 0 0 1px rgba(255,255,255,.12), 0 40px 120px rgba(0,0,0,.6); }
   .phone img { display: block; width: 100%; height: auto; border-radius: 28px; }
   @media (max-width: 1023px) { .cmds { grid-template-columns: repeat(2, 1fr); } }
-  @media (max-width: 760px) { #commands { --h: 1; } .cmds { grid-template-columns: 1fr; } #commands .wrap { height: auto; } }
+  @media (max-width: 760px) { .cmds { grid-template-columns: 1fr; } #commands .wrap { height: auto; } }
 </style>
 <main id="main">
   <section class="hero" data-enter>
