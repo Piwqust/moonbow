@@ -282,14 +282,26 @@ void TestDecideWideScreen() {
     const Plan p = Decide(LgScreen(), Sdr709(), {});
     CHECK(p.route == Route::ScreenProfile && p.UsesProfile());
     CHECK(NearTo(p.built.r.x, LgEdid().gamut.r.x, 1e-12) && p.builtCurve == Curve::Gamma24);
-    CHECK(p.gamutMapping == "relative" && p.iccIntent == "1");
+    CHECK(p.gamutMapping == "clip" && p.iccIntent == "1");  // narrow SDR: what fits stays, the rest is clipped
     CHECK(!p.targetPrim && !p.targetTrc);       // the profile takes precedence over those
     CHECK(p.ditherDepth == "8");                // the link is eight bits
     CHECK(!p.toneMapped);
 
-    // HDR on this screen is tone-mapped to SDR first, then converted the same way.
+    // HDR on this screen is tone-mapped to SDR first, then converted the same way; its wide gamut is fitted, not clipped.
     const Plan h = Decide(LgScreen(), Hdr10(), {});
-    CHECK(h.route == Route::ScreenProfile && h.toneMapped);
+    CHECK(h.route == Route::ScreenProfile && h.toneMapped && h.gamutMapping == "relative");
+
+    // Which sources count as narrow: BT.709 and both SD standards clip, BT.2020 SDR is fitted.
+    Clip pal = Sdr709();
+    pal.matrix = "bt.601";
+    pal.primaries = "bt.601-625";
+    CHECK(Decide(LgScreen(), pal, {}).gamutMapping == "clip");
+    Clip ntsc = pal;
+    ntsc.primaries = "bt.601-525";
+    CHECK(Decide(LgScreen(), ntsc, {}).gamutMapping == "clip");
+    Clip uhd = Sdr709();
+    uhd.primaries = "bt.2020";
+    CHECK(Decide(LgScreen(), uhd, {}).gamutMapping == "relative");
 
     // The curve the user picks goes into the profile.
     Choice srgb;
@@ -312,8 +324,11 @@ void TestDecideWindowsManaged() {
     const Plan p = Decide(OledScreen(), Sdr709(), {});
     CHECK(p.route == Route::WindowsManaged);
     CHECK(!p.UsesProfile() && p.profileFile.empty());
-    CHECK(!p.gamutMapping && !p.iccIntent);
+    CHECK(p.gamutMapping == "clip" && !p.iccIntent);  // BT.709 and SD fit: clipped, not remapped
     CHECK(p.targetPrim == "bt.709");  // honest sRGB: SD primaries are still converted to it
+    Clip wide = Sdr709();
+    wide.primaries = "bt.2020";
+    CHECK(!Decide(OledScreen(), wide, {}).gamutMapping && !Decide(OledScreen(), Hdr10(), {}).gamutMapping);  // mpv's own fitting
     CHECK(!p.targetTrc);              // the grays stay as the video has them
     CHECK(!p.ditherDepth);            // a 10-bit link
 

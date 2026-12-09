@@ -262,9 +262,9 @@ void ScreenColor::Apply() {
     } else if (plan_.route == displaycolor::Route::UserProfile) {
         out.iccProfile = plan_.profileFile;
     }
+    out.gamutMapping = plan_.gamutMapping;
     if (out.iccProfile) {
         out.iccIntent = plan_.iccIntent;
-        out.gamutMapping = plan_.gamutMapping;
     } else {
         out.targetPrim = plan_.targetPrim;
         out.targetTrc = plan_.targetTrc;
@@ -325,7 +325,7 @@ ScreenColor::Report ScreenColor::Describe() const {
         r.file.push_back({Tr(L"HDR data"), hdr});
         std::wstring marked;
         if (clip_.Marked() == 4) marked = Tr(L"Yes");
-        else if (clip_.Marked() == 0) marked = Fmt(Tr(L"No: guessed from the frame size ({0})"), {StandardName(clip_)});
+        else if (clip_.Marked() == 0) marked = Fmt(Tr(L"No: assumed from the frame size or the container ({0})"), {StandardName(clip_)});
         else marked = Tr(L"Partly: the rest is guessed");
         r.file.push_back({Tr(L"Marked in the file"), marked});
     }

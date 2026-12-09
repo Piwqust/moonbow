@@ -728,7 +728,7 @@
 {L"{0} bit", L"{0} бит"},
 {L"HDR data", L"Данные HDR"},
 {L"Marked in the file", L"Помечено в файле"},
-{L"No: guessed from the frame size ({0})", L"Нет: угадано по размеру кадра ({0})"},
+{L"No: assumed from the frame size or the container ({0})", L"Нет: принято по размеру кадра или по контейнеру ({0})"},
 {L"Partly: the rest is guessed", L"Частично: остальное угадано"},
 {L"Screen", L"Экран"},
 {L"Unknown", L"Неизвестно"},

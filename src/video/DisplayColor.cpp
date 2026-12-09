@@ -430,6 +430,11 @@ Plan Decide(const Screen& s, const Clip& c, const Choice& k) {
             break;
     }
 
+    // SDR video of the narrow gamuts (BT.709, NTSC, PAL) fits inside every screen that shows sRGB, and what fits must stay
+    // exactly where it is. mpv's own fitting moves it too (on a PAL picture by 2 code values on average and up to 27, on
+    // BT.709 for a wide screen by 4.7 against 0.7); clipping what does not fit leaves it alone (0.4 on average, 1.8 at most).
+    const bool narrow = !c.Hdr() && (c.primaries == "bt.709" || c.primaries == "bt.601-525" || c.primaries == "bt.601-625");
+
     if (!userFile.empty() || built) {
         p.route = built ? Route::ScreenProfile : Route::UserProfile;
         p.profileFile = userFile;
@@ -438,9 +443,9 @@ Plan Decide(const Screen& s, const Clip& c, const Choice& k) {
             p.builtCurve = k.gamma == Choice::Gamma::Srgb ? Curve::Srgb : k.gamma == Choice::Gamma::G22 ? Curve::Gamma22
                                                                                                         : Curve::Gamma24;
         }
-        // mpv's own gamut mapping desaturates colours that already fit the profile (a mean error of 4.7 code
-        // values against 0.7 on a wide screen); colorimetric clipping keeps them where they are.
-        p.gamutMapping = "relative";
+        // Wider sources (BT.2020, P3, HDR) have colours the screen cannot show: those are clipped in a way that keeps
+        // the hue, and what fits stays.
+        p.gamutMapping = narrow ? "clip" : "relative";
         p.iccIntent = std::to_string(std::clamp(k.intent, 0, 3));
         return p;
     }
@@ -448,6 +453,7 @@ Plan Decide(const Screen& s, const Clip& c, const Choice& k) {
     p.route = k.mode == Choice::Mode::Auto && s.managed ? Route::WindowsManaged : Route::Plain;
     // SD primaries (NTSC, PAL) are converted to the BT.709 that the screen takes; mpv leaves them as they are.
     p.targetPrim = "bt.709";
+    if (narrow) p.gamutMapping = "clip";
     switch (k.gamma) {
         case Choice::Gamma::AsVideo: break;
         case Choice::Gamma::Srgb: p.targetTrc = "srgb"; break;
