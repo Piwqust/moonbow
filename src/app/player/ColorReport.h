@@ -17,7 +17,8 @@ public:
     explicit ColorReportOverlay(std::function<void()> repaint);
     void SetShown(bool shown);
     bool Shown() const { return shown_; }
-    // `avoid`: a box already on the video (the statistics); this one goes below it when they would touch.
+    // `avoid`: a box already on the video (the statistics): this one narrows to fit beside it, or goes
+    // below it when there is no room.
     void Paint(ui::Painter& p, const ui::Rect& video, const ui::Rect& avoid);
 
 private:
@@ -25,13 +26,13 @@ private:
         std::wstring label, value;
         float height = 0;
     };
-    void Rebuild();
+    void Rebuild(float width);
 
     std::function<void()> repaint_;
     bool shown_ = false, dirty_ = true;
     std::vector<Line> file_, screen_;
     std::wstring result_;
-    float labelW_ = 0, valueW_ = 0, height_ = 0, resultH_ = 0;
+    float builtWidth_ = 0, labelW_ = 0, valueW_ = 0, height_ = 0, resultH_ = 0;
     ScopedConnection changedConn_, languageConn_;
 };
 

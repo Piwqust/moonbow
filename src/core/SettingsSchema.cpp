@@ -1635,7 +1635,7 @@ void BuildMedia(Builder& b) {
               L"точно ей следуют.");
     b.Path("video.colorProfile", L"Screen profile file", L"Файл профиля экрана", PathKind::File)
         .Browse()
-        .Hint(L"The one Windows has for the screen", L"Тот, что Windows знает для экрана")
+        .Hint(L"From Windows", L"Из Windows")
         .Desc(L"An ICC profile of your screen, for example one made with a colorimeter. Used by \"By the screen "
               L"profile\".",
               L"ICC-профиль вашего экрана, например снятый колориметром. Используется режимом «По профилю экрана».")

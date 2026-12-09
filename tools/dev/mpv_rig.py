@@ -76,19 +76,37 @@ def _node_to_py(n) -> Any:
     return None
 
 
-def monitors():
-    """Physical rectangles of every monitor, in EnumDisplayMonitors order."""
+def monitors(with_names=False):
+    """Physical rectangles of every monitor, in EnumDisplayMonitors order; with_names adds "\\\\.\\DISPLAYn"."""
     user32 = ctypes.windll.user32
     out = []
     proc_t = ctypes.WINFUNCTYPE(c_int, c_void_p, c_void_p, POINTER(ctypes.c_long * 4), c_void_p)
 
-    def cb(_m, _dc, rect, _lp):
+    class MonitorInfo(ctypes.Structure):
+        _fields_ = [("cbSize", ctypes.c_ulong), ("rcMonitor", ctypes.c_long * 4), ("rcWork", ctypes.c_long * 4),
+                    ("dwFlags", ctypes.c_ulong), ("szDevice", ctypes.c_wchar * 32)]
+
+    def cb(mon, _dc, rect, _lp):
         r = rect.contents
-        out.append((r[0], r[1], r[2], r[3]))
+        if with_names:
+            mi = MonitorInfo()
+            mi.cbSize = ctypes.sizeof(mi)
+            user32.GetMonitorInfoW(c_void_p(mon), ctypes.byref(mi))
+            out.append(((r[0], r[1], r[2], r[3]), mi.szDevice))
+        else:
+            out.append((r[0], r[1], r[2], r[3]))
         return 1
 
     user32.EnumDisplayMonitors(None, None, proc_t(cb), None)
     return out
+
+
+def monitor_index(gdi_name):
+    """The index (for Rig(monitor=...)) of the monitor called "\\\\.\\DISPLAY1" and the like."""
+    for i, (_rect, name) in enumerate(monitors(True)):
+        if name.lower() == gdi_name.lower():
+            return i
+    raise KeyError(gdi_name)
 
 
 class Rig:
