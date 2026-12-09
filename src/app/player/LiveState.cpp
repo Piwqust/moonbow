@@ -5,6 +5,7 @@
 #include "app/App.h"
 #include "app/I18n.h"
 #include "app/MainWindow.h"
+#include "app/player/ScreenColor.h"
 #include "core/Json.h"
 #include "core/SettingsSchema.h"
 #include "gfx/Gpu.h"
@@ -276,6 +277,7 @@ void LiveState::Start() {
     appliedHwdec_ = ConfigCpuFilters() ? Player::CopyBackHwdec(ConfigHwdec()) : ConfigHwdec();
     appliedExtraFrames_ = settings::HwdecExtraFrames(Cfg(), DefaultDeinterlace() != "no");
     ObserveAll();
+    ScreenColor::Get().Start();
 }
 
 void LiveState::SetVideoOff(bool off) {

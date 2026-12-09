@@ -343,6 +343,35 @@ std::string ProfileKey(const Gamut& g, Curve curve) {
     return buf;
 }
 
+std::string ProfileDescription(const uint8_t* b, size_t size) {
+    auto u32 = [&](size_t at) { return (uint32_t(b[at]) << 24) | (uint32_t(b[at + 1]) << 16) | (uint32_t(b[at + 2]) << 8) | b[at + 3]; };
+    if (!b || size < 132 || std::memcmp(b + 36, "acsp", 4) != 0) return {};
+    const uint32_t count = u32(128);
+    for (uint32_t i = 0; i < count && 132 + 12 * (i + 1) <= size; ++i) {
+        const size_t e = 132 + 12 * i;
+        if (std::memcmp(b + e, "desc", 4) != 0) continue;
+        const size_t at = u32(e + 4), len = u32(e + 8);
+        if (at > size || len > size - at || len < 12) return {};
+        const uint8_t* t = b + at;
+        std::string out;
+        if (std::memcmp(t, "desc", 4) == 0) {  // v2: a count, then ASCII
+            const size_t n = std::min<size_t>(u32(at + 8), len - 12);
+            out.assign(reinterpret_cast<const char*>(t + 12), n);
+        } else if (std::memcmp(t, "mluc", 4) == 0 && len >= 28) {  // v4: UTF-16BE records; the first one
+            const size_t n = u32(at + 20), off = u32(at + 24);
+            if (off <= len && n <= len - off)
+                for (size_t k = 0; k + 1 < n; k += 2) out += t[off + k] == 0 && t[off + k + 1] < 0x80 ? static_cast<char>(t[off + k + 1]) : '?';
+        }
+        while (!out.empty() && out.back() == 0) out.pop_back();
+        return out;
+    }
+    return {};
+}
+
+bool IsStockSrgbProfile(const std::string& description) {
+    return StartsWith(description, "sRGB IEC61966-2.1");
+}
+
 int BitDepth(const std::string& f) {
     if (f == "nv12" || f == "nv21") return 8;
     if (f == "p010") return 10;

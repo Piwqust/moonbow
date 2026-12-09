@@ -10,6 +10,7 @@
 #include "app/Torrents.h"
 #include "app/library/LibraryCommon.h"
 #include "app/player/Colorist.h"
+#include "app/player/ColorReport.h"
 #include "app/player/ControlBar.h"
 #include "app/player/DetachedWindows.h"
 #include "app/player/Episodes.h"
@@ -643,6 +644,7 @@ PlayerView::PlayerView(MainWindow* window) : window_(window) {
     skipChapter_ = Add<SkipChapterButton>(nextEpisode_);
     bar_ = Add<ControlBar>();
     stats_ = std::make_unique<StatsOverlay>(window, [this] { Invalidate(); });
+    colorReport_ = std::make_unique<ColorReportOverlay>([this] { Invalidate(); });
 
     playerConn_ = Connect(TheApp().playerChanged, [this](unsigned m) {
         if (covered_ && TheApp().OpeningSince() < 0) {
@@ -687,6 +689,7 @@ PlayerView::PlayerView(MainWindow* window) : window_(window) {
         if (skipChapter_->visible || nextEpisode_->visible) InvalidateLayout();
     });
     configToken_ = TheApp().config().Subscribe("general.developerMode", [this](const std::string&) { UpdateStats(); });
+    colorReportToken_ = TheApp().config().Subscribe("video.colorReport", [this](const std::string&) { UpdateStats(); });
     // The bar, the cards and the music view follow a language switch themselves (or translate when
     // painted); the error card and the pinned queue take their strings when built.
     langConn_ = Connect(TheApp().languageChanged, [this] {
@@ -699,12 +702,15 @@ PlayerView::PlayerView(MainWindow* window) : window_(window) {
 
 PlayerView::~PlayerView() {
     TheApp().config().Unsubscribe(configToken_);
+    TheApp().config().Unsubscribe(colorReportToken_);
     if (torrentTimer_) window_->CancelTimer(torrentTimer_);
 }
 
 void PlayerView::UpdateStats() {
     stats_->SetShown(TheApp().config().GetBool("general.developerMode") && TheApp().PlayerShown() &&
                      !window_->PictureInPicture());
+    colorReport_->SetShown(TheApp().config().GetBool("video.colorReport") && TheApp().PlayerShown() &&
+                           !window_->PictureInPicture());
 }
 
 void PlayerView::SetSidePanel(bool shown) {
@@ -962,7 +968,10 @@ void PlayerView::PaintOver(Painter& p) {
     // The colorist's guides, the view's label and the picker, under the player's own overlays.
     if (!pip && s.hasVideo && !music_->visible)
         Colorist::Get().PaintOver(p, VideoRect(), GetHost() ? GetHost()->Scale() : 1.0f, window_->ChromeOpacity() > 0.5f);
-    if (!pip) stats_->Paint(p, video);
+    if (!pip) {
+        stats_->Paint(p, video);
+        colorReport_->Paint(p, video, stats_->Box(video));
+    }
 
     const float info = PaintTopInfo(p);
     if (video_->Holding()) {

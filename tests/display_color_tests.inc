@@ -172,6 +172,48 @@ void TestScreenProfile() {
     CHECK(ProfileKey(LgEdid().gamut, Curve::Gamma24) != ProfileKey(Mo32u2Edid().gamut, Curve::Gamma24));
 }
 
+void TestProfileDescription() {
+    using namespace displaycolor;
+    const std::vector<uint8_t> p = MakeProfile(kSrgb, Curve::Srgb, "Moonbow test screen");
+    CHECK(ProfileDescription(p.data(), p.size()) == "Moonbow test screen");
+    CHECK(ProfileDescription(p.data(), 100).empty());  // not even a tag table
+    for (size_t n = 0; n <= p.size(); n += 5) ProfileDescription(p.data(), n);  // cut anywhere: no read past the end
+    CHECK(ProfileDescription(nullptr, 0).empty());
+    const uint8_t junk[200] = {};
+    CHECK(ProfileDescription(junk, sizeof(junk)).empty());
+
+    // Windows' stock profile is not a profile of the screen; any other one is.
+    const std::vector<uint8_t> stock = MakeProfile(kSrgb, Curve::Srgb, "sRGB IEC61966-2.1");
+    CHECK(IsStockSrgbProfile(ProfileDescription(stock.data(), stock.size())));
+    CHECK(!IsStockSrgbProfile("HDR Calibrated Profile 14-Nov-26 9508"));
+    CHECK(!IsStockSrgbProfile("LG ULTRAGEAR (DisplayCAL)"));
+    CHECK(!IsStockSrgbProfile(""));
+
+    // A version 4 profile writes the description as UTF-16 ('mluc'): a hand-made one with the tag table at 128.
+    std::vector<uint8_t> v4(128, 0);
+    std::memcpy(&v4[36], "acsp", 4);
+    auto put32 = [&v4](uint32_t v) {
+        for (int s = 24; s >= 0; s -= 8) v4.push_back(static_cast<uint8_t>(v >> s));
+    };
+    const char16_t text[] = u"Calibrated";  // 10 characters
+    put32(1);
+    v4.insert(v4.end(), {'d', 'e', 's', 'c'});
+    put32(144);
+    put32(28 + 20);
+    v4.insert(v4.end(), {'m', 'l', 'u', 'c'});
+    put32(0);
+    put32(1);   // records
+    put32(12);  // record size
+    v4.insert(v4.end(), {'e', 'n', 'U', 'S'});
+    put32(20);  // length in bytes
+    put32(28);  // offset from the start of the tag
+    for (int i = 0; i < 10; ++i) {
+        v4.push_back(static_cast<uint8_t>(text[i] >> 8));
+        v4.push_back(static_cast<uint8_t>(text[i]));
+    }
+    CHECK(ProfileDescription(v4.data(), v4.size()) == "Calibrated");
+}
+
 void TestPixelFormats() {
     using namespace displaycolor;
     struct Row {

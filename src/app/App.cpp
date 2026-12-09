@@ -11,6 +11,7 @@
 #include "app/player/VideoFeed.h"
 #include "app/player/LiveState.h"
 #include "app/player/NowPlaying.h"
+#include "app/player/ScreenColor.h"
 #include "app/player/SeekPreview.h"
 #include "core/Json.h"
 #include "core/Log.h"
@@ -2195,6 +2196,15 @@ bool App::AutomationCommand(const std::wstring& command, std::string* reply) {
             return false;
         }
         r = arg + "=" + player_.GetPropertyString(arg.c_str());
+        return true;
+    }
+
+    if (verb == "color") {
+        // The colour plan: the screen, the file, the route and the mpv options set from it.
+        r = ScreenColor::Get().DebugText();
+        for (const auto& row : ScreenColor::Get().Describe().file) r += "file." + WideToUtf8(row.label) + "=" + WideToUtf8(row.value) + "\n";
+        for (const auto& row : ScreenColor::Get().Describe().screen) r += "screen." + WideToUtf8(row.label) + "=" + WideToUtf8(row.value) + "\n";
+        r += "result=" + WideToUtf8(ScreenColor::Get().Describe().result) + "\n";
         return true;
     }
 

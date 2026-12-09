@@ -207,6 +207,16 @@ inline constexpr int kColoristViewCount = 7;
 void SetColoristVideo(double outScale, const std::string& autoMatrix);
 void SetColoristView(const std::string& view, double outScale = 1.0, const std::string& autoMatrix = {});
 const std::string& ColoristView();
+// The colour plan of the player window's screen and the playing file (app/player/ScreenColor, decided by
+// video/DisplayColor): the mpv options that depend on them. The builders of video.hdr, video.colorMode and
+// video.gamutMapping read it; ScreenColor sets it and applies those settings again. An empty option leaves
+// mpv's own value.
+struct ColorPlan {
+    std::optional<std::string> iccProfile, iccIntent, targetPrim, targetTrc, gamutMapping, ditherDepth;
+    bool operator==(const ColorPlan&) const = default;
+};
+void SetColorPlan(const ColorPlan& plan);
+const ColorPlan& CurrentColorPlan();
 // Scanned EBU R128 integrated loudness (LUFS) for the playing file; BuildAf adjusts toward audio.loudnessTarget.
 void SetMeasuredLoudnessLufs(std::optional<double> lufs);
 // The luma weights of colorist.matrix.

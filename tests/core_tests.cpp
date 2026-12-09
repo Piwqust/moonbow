@@ -5945,6 +5945,7 @@ const TestCase kTests[] = {
     {"edid", TestEdid},
     {"gamut", TestGamut},
     {"screen_profile", TestScreenProfile},
+    {"profile_description", TestProfileDescription},
     {"pixel_formats", TestPixelFormats},
     {"decide_wide_screen", TestDecideWideScreen},
     {"decide_windows_managed", TestDecideWindowsManaged},

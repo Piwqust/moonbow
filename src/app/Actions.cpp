@@ -88,6 +88,7 @@ const std::vector<ActionInfo>& Table() {
         {Action::Rotate, "video.rotate", L"Rotate 90°", L"Video", {{'R', kCtrl}}},
         {Action::Deinterlace, "video.deinterlace", L"Deinterlace", L"Video", {{'D', kNone}}},
         {Action::ToggleStats, "video.statistics", L"Statistics", L"Video", {{'I', kCtrlShift}}},
+        {Action::ToggleColorReport, "video.color_report", L"Color report", L"Video", {{'H', kCtrlShift}}},
         {Action::OpenFile, "media.open_file", L"Open file", L"Media", {{'O', kCtrl}}},
         {Action::OpenFolder, "media.open_folder", L"Open folder", L"Media", {{'O', kCtrlShift}}},
         {Action::OpenNetwork, "media.open_network", L"Open network stream", L"Media", {{'N', kCtrl}}},
@@ -658,7 +659,7 @@ void ShowCommandPalette() {
         static const char* kQuickKeys[] = {
             "audio.nightMode", "audio.dialogueBoost", "audio.loudnessAutoGain", "audio.normalize", "audio.eq",
             "video.smoothMotion", "subtitles.enabled", "interface.alwaysOnTop",
-            "colorist.enabled", "colorist.gradeOn", "general.developerMode",
+            "colorist.enabled", "colorist.gradeOn", "video.colorReport", "general.developerMode",
         };
         for (const char* key : kQuickKeys) {
             const settings::Item* item = settings::FindItem(key);
@@ -1036,6 +1037,12 @@ void Run(Action a) {
             // "Developer mode" is the persistent switch; PlayerView shows the panel while it is on.
             const bool on = !app.config().GetBool("general.developerMode");
             app.config().SetBool("general.developerMode", on);
+            if (on && !app.PlayerShown() && s.fileLoaded) app.ShowPlayer(true);
+            break;
+        }
+        case Action::ToggleColorReport: {
+            const bool on = !app.config().GetBool("video.colorReport");
+            app.config().SetBool("video.colorReport", on);
             if (on && !app.PlayerShown() && s.fileLoaded) app.ShowPlayer(true);
             break;
         }

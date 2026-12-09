@@ -336,10 +336,15 @@ void StatsOverlay::Rebuild() {
     width_ = kStatsPad * 2 + labelW_ + 16 + valueW;
 }
 
-void StatsOverlay::Paint(Painter& p, const Rect& video) {
-    if (!shown_ || lines_.empty() || video.Empty()) return;
+Rect StatsOverlay::Box(const Rect& video) const {
+    if (!shown_ || lines_.empty() || video.Empty()) return {};
     const float h = kStatsPad * 2 + kStatsLine * static_cast<float>(lines_.size() + 1) + 4;
-    const Rect box{video.x + 12, video.y + 12, std::min(width_, video.w - 24), std::min(h, video.h - 24)};
+    return {video.x + 12, video.y + 12, std::min(width_, video.w - 24), std::min(h, video.h - 24)};
+}
+
+void StatsOverlay::Paint(Painter& p, const Rect& video) {
+    const Rect box = Box(video);
+    if (box.Empty()) return;
     p.PushClip(box);
     // Nearly opaque: over a bright frame a see-through panel leaves the labels unreadable.
     p.Fill(box, P().bgPanel.Fade(0.94f), 6);

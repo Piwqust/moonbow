@@ -12,6 +12,7 @@
 #include "app/player/LiveState.h"
 #include "app/library/LibraryCommon.h"
 #include "app/player/PlayerView.h"
+#include "app/player/ScreenColor.h"
 #include "app/player/SeekPreview.h"
 #include "library/MediaTypes.h"
 
@@ -714,6 +715,16 @@ bool MainWindow::HandleMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT* result) 
         case WM_WINDOWPOSCHANGED:
             // Dragging the window only moves it (SWP_NOSIZE): nothing to lay out or repaint.
             if (titleBar_ && !(reinterpret_cast<const WINDOWPOS*>(lp)->flags & SWP_NOSIZE)) titleBar_->Refresh();
+            // Another screen has its own gamut, HDR state and profile.
+            if (!(reinterpret_cast<const WINDOWPOS*>(lp)->flags & SWP_NOMOVE)) ScreenColor::Get().WindowMoved();
+            return false;
+        case WM_DISPLAYCHANGE:
+            // HDR or automatic colour management switched, a profile changed, a screen came or went.
+            Post([] { ScreenColor::Get().Refresh(); });
+            return false;
+        case WM_ACTIVATEAPP:
+            // HDR is often switched in Windows' settings while the player waits in the background.
+            if (wp) Post([] { ScreenColor::Get().Refresh(); });
             return false;
         default:
             return false;

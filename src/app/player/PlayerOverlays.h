@@ -23,6 +23,8 @@ public:
     ~StatsOverlay();
     void SetShown(bool shown);
     bool Shown() const { return shown_; }
+    // Where it is painted on `video`; empty while it is not shown.
+    ui::Rect Box(const ui::Rect& video) const;
     void Paint(ui::Painter& p, const ui::Rect& video);
 
 private:

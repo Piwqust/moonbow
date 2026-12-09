@@ -20,7 +20,7 @@ enum class Action : int {
     CycleSubtitles, ToggleSubtitles, SubtitleDelayUp, SubtitleDelayDown, SubtitleBigger, SubtitleSmaller,
     // Video
     Fullscreen, ExitFullscreen, HideUI, PictureInPicture, Snapshot, Record, ZoomIn, ZoomOut, ZoomReset,
-    CycleAspect, Rotate, Deinterlace, ToggleStats,
+    CycleAspect, Rotate, Deinterlace, ToggleStats, ToggleColorReport,
     // Media & navigation
     OpenFile, OpenFolder, OpenNetwork, PasteLink, OpenSubtitles, CloseMedia, GoHome, ToggleSidebar, TogglePlaylist,
     Search, Back, Forward, AddBookmark, ToggleFavorite, ShowInfo, ShowInExplorer,

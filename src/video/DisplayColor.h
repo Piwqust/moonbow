@@ -68,6 +68,11 @@ std::vector<uint8_t> MakeProfile(const Gamut& gamut, Curve curve, const std::str
 // A file-name stem for that profile: the same gamut and curve give the same name.
 std::string ProfileKey(const Gamut& gamut, Curve curve);
 
+// The description text of an ICC profile ("sRGB IEC61966-2.1"); empty when there is none or the bytes are
+// not a profile. Windows' stock sRGB profile says nothing about a screen, so it does not count as one.
+std::string ProfileDescription(const uint8_t* data, size_t size);
+bool IsStockSrgbProfile(const std::string& description);
+
 // --- screen, file, choice, plan --------------------------------------------------------------------
 
 struct Screen {

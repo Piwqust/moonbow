@@ -10,6 +10,7 @@ namespace app {
 class MainWindow;
 class ControlBar;
 class StatsOverlay;
+class ColorReportOverlay;
 class NextEpisodeCard;
 class SkipChapterButton;
 class LibraryPane;
@@ -68,6 +69,8 @@ private:
     SkipChapterButton* skipChapter_ = nullptr;
     ControlBar* bar_ = nullptr;
     std::unique_ptr<StatsOverlay> stats_;
+    std::unique_ptr<ColorReportOverlay> colorReport_;
+    uint64_t colorReportToken_ = 0;
     // Thin progress line: shown on the last paint, its width and filled part in pixels.
     bool menuPaused_ = false;  // play/pause as last seen (PV-17: the video menu closes on a change)
     UINT_PTR torrentTimer_ = 0;  // repaints the torrent's waiting line: no player events come then

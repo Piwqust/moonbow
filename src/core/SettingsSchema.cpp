@@ -425,6 +425,7 @@ std::string g_coloristAuto;  // the playing video's matrix for colorist.matrix "
 double g_coloristOut = 1.0;
 double g_gradeSplit = 0;  // SetGradeSplit
 std::optional<double> g_measuredLoudnessLufs;
+ColorPlan g_colorPlan;  // SetColorPlan
 
 // The colorist's shaders need libplacebo's shader parameters: not on vo=gpu (legacy).
 bool ColoristShaders(const Config& c) {
@@ -490,17 +491,44 @@ std::optional<std::string> BuildHdrHint(const Config& c) {
     return c.GetString("video.hdr") == "off" ? "no" : "yes";
 }
 
+// Forced HDR output is the user's; otherwise the colour plan of the screen and file (app/player/ScreenColor).
 std::optional<std::string> BuildHdrTrc(const Config& c) {
     std::string m = c.GetString("video.hdr");
     if (m == "hdr10") return "pq";
     if (m == "hlg") return "hlg";
-    return std::nullopt;
+    return g_colorPlan.targetTrc;
 }
 
 std::optional<std::string> BuildHdrPrim(const Config& c) {
     std::string m = c.GetString("video.hdr");
-    if (m == "auto" || m == "off" || m.empty()) return std::nullopt;
+    if (m == "auto" || m == "off" || m.empty()) return g_colorPlan.targetPrim;
     return "bt.2020";
+}
+
+std::optional<std::string> BuildIccProfile(const Config&) {
+    return g_colorPlan.iccProfile;
+}
+
+std::optional<std::string> BuildIccIntent(const Config&) {
+    return g_colorPlan.iccIntent;
+}
+
+std::optional<std::string> BuildDitherDepth(const Config&) {
+    return g_colorPlan.ditherDepth;
+}
+
+// The user's own pick wins over the plan's.
+std::optional<std::string> BuildGamutMapping(const Config& c) {
+    const std::string v = c.GetString("video.gamutMapping");
+    if (!v.empty() && v != "auto") return v;
+    return g_colorPlan.gamutMapping;
+}
+
+// 0 follows the SDR brightness slider of Windows, which mpv reads itself.
+std::optional<std::string> BuildSdrWhite(const Config& c) {
+    const double nits = c.GetDouble("video.sdrWhite");
+    if (nits <= 0) return std::nullopt;
+    return Num(std::max(nits, 10.0));
 }
 
 // One lavfi graph for the CPU video filters the user explicitly picked: a deinterlacing method,
@@ -1566,6 +1594,64 @@ void BuildMedia(Builder& b) {
         .MpvBuild("target-prim", BuildHdrPrim, "auto");
     b.inferred = false;
 
+    // app/player/ScreenColor: what this screen needs, from what Windows says about it. The options behind
+    // these rows (a display profile, the BT.709 container, the curve, gamut mapping, dithering) come from its plan.
+    b.Sec("color", L"Color", L"Цвет");
+    b.Pick("video.colorMode", L"Color on this screen", L"Цвет на этом экране",
+           {{"auto", L"Auto", L"Авто"},
+            {"srgb", L"Standard sRGB", L"Стандартный sRGB"},
+            {"profile", L"By the screen profile", L"По профилю экрана"}},
+           "auto")
+        .Desc(L"Auto matches the colors to this screen. If Windows manages the screen's color itself, the player adds "
+              L"nothing; on a wide-gamut screen that Windows leaves alone, it converts the colors to the screen. "
+              L"Standard sRGB leaves them as they are, for screens in their sRGB mode. By the screen profile uses "
+              L"the profile Windows has for the screen, or the file below.",
+              L"«Авто» подгоняет цвета под этот экран. Если Windows сам управляет цветом экрана, плеер ничего не "
+              L"добавляет; на широкогамутном экране, которым Windows не занимается, плеер приводит цвета к экрану. "
+              L"«Стандартный sRGB» оставляет цвета как есть, для экранов в их режиме sRGB. «По профилю экрана» берёт "
+              L"профиль, который Windows знает для экрана, или файл ниже.")
+        .Basic("tv", L"Colors match what this screen can show.", L"Цвета соответствуют возможностям этого экрана.")
+        .MpvBuild("icc-profile", BuildIccProfile, "")
+        .MpvBuild("icc-intent", BuildIccIntent, "1")
+        .MpvBuild("target-prim", BuildHdrPrim, "auto")
+        .MpvBuild("target-trc", BuildHdrTrc, "auto")
+        .MpvBuild("gamut-mapping-mode", BuildGamutMapping, "auto")
+        .MpvBuild("dither-depth", BuildDitherDepth, "auto");
+    b.inferred = true;
+    b.Toggle("video.colorReport", L"Show the color report", L"Показывать отчёт о цвете", false)
+        .Desc(L"A panel over the video that says in plain words what the file's colors are, what the screen is, and "
+              L"what the player does about it.",
+              L"Панель поверх видео: простыми словами, какие цвета в файле, что за экран и что с этим делает плеер.");
+    b.Pick("video.displayGamma", L"Screen gamma", L"Гамма экрана",
+           {{"video", L"As in the video", L"Как в видео"},
+            {"srgb", L"sRGB", L"sRGB"},
+            {"g22", L"Gamma 2.2", L"Гамма 2,2"},
+            {"g24", L"Gamma 2.4", L"Гамма 2,4"}},
+           "video")
+        .Desc(L"The curve this screen shows. As in the video leaves the grays as they are. The others convert the "
+              L"video to the curve you pick: 2.2 suits most monitors, sRGB screens that follow it exactly.",
+              L"Кривая, по которой экран показывает яркость. «Как в видео» оставляет серые тона как есть. Остальные "
+              L"пересчитывают видео под выбранную кривую: 2,2 подходит большинству мониторов, sRGB — экранам, которые "
+              L"точно ей следуют.");
+    b.Path("video.colorProfile", L"Screen profile file", L"Файл профиля экрана", PathKind::File)
+        .Browse()
+        .Hint(L"The one Windows has for the screen", L"Тот, что Windows знает для экрана")
+        .Desc(L"An ICC profile of your screen, for example one made with a colorimeter. Used by \"By the screen "
+              L"profile\".",
+              L"ICC-профиль вашего экрана, например снятый колориметром. Используется режимом «По профилю экрана».")
+        .When("video.colorMode", "profile");
+    b.Pick("video.iccIntent", L"Profile rendering intent", L"Намерение профиля",
+           {{"relative", L"Relative colorimetric", L"Относительное колориметрическое"},
+            {"perceptual", L"Perceptual", L"Перцептивное"},
+            {"saturation", L"Saturation", L"Насыщенность"},
+            {"absolute", L"Absolute colorimetric", L"Абсолютное колориметрическое"}},
+           "relative")
+        .Desc(L"How colors the screen cannot show are fitted. Relative colorimetric keeps the colors that fit exactly "
+              L"as they are.",
+              L"Как укладываются цвета, которые экран показать не может. «Относительное колориметрическое» оставляет "
+              L"цвета, которые помещаются, точно как есть.");
+    b.inferred = false;
+
     b.inferred = true;
     b.Sec("quality", L"Image quality", L"Качество изображения");
     {
@@ -1666,7 +1752,7 @@ void BuildMedia(Builder& b) {
             {"clip", L"Clip", L"Обрезка", "clip"}},
            "auto")
         .Desc(L"How wide-gamut colors are fitted to the screen.", L"Как широкий цветовой охват укладывается в экран.")
-        .Mpv("gamut-mapping-mode");
+        .MpvBuild("gamut-mapping-mode", BuildGamutMapping, "auto");
     b.Pick("video.hdrComputePeak", L"Measure scene brightness", L"Измерять яркость сцены",
            {{"auto", L"Automatic", L"Автоматически"}, {"yes", L"On", L"Вкл."}, {"no", L"Off", L"Выкл."}}, "auto")
         .Desc(L"Analyze each frame's brightness to fit it more accurately. Costs some GPU time.",
@@ -1678,6 +1764,13 @@ void BuildMedia(Builder& b) {
         .Desc(L"Brightest white your screen can show. 0 detects it automatically.",
               L"Самый яркий белый, который может показать экран. 0 — определить автоматически.")
         .MpvBuild("target-peak", BuildTargetPeak, "auto");
+    b.Number("video.sdrWhite", L"SDR white on an HDR screen", L"Белый SDR на HDR-экране", 0, 1000, 10, 0)
+        .Unit(L"nits", L"нит")
+        .Hint(L"From Windows", L"Из Windows")
+        .Desc(L"The brightness SDR video gets while Windows HDR is on. 0 follows the SDR brightness slider of Windows.",
+              L"Яркость, с которой показывается SDR-видео при включённом HDR в Windows. 0 — как ползунок яркости SDR "
+              L"в Windows.")
+        .MpvBuild("hdr-reference-white", BuildSdrWhite, "auto");
 
     b.Sec("motion", L"Motion", L"Движение");
     b.Toggle("video.smoothMotion", L"Smooth motion", L"Плавное движение", false)
@@ -3318,6 +3411,14 @@ const std::string& ColoristView() {
 
 void SetMeasuredLoudnessLufs(std::optional<double> lufs) {
     g_measuredLoudnessLufs = lufs;
+}
+
+void SetColorPlan(const ColorPlan& plan) {
+    g_colorPlan = plan;
+}
+
+const ColorPlan& CurrentColorPlan() {
+    return g_colorPlan;
 }
 
 grade::Grade GradeOf(const Config& c) {
