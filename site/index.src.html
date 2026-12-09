@@ -241,6 +241,81 @@
   .close .inner::before { content: ''; position: absolute; inset: -60px -140px; z-index: -1; background: radial-gradient(closest-side, rgba(7,8,11,.8), rgba(7,8,11,0)); }
   .close h2 { font-size: clamp(44px, 4.6vw, 70px); letter-spacing: -0.035em; }
   .close p { margin: 0; font-size: 19px; color: #D9D9DE; }
+  /* shared by the content sections below */
+  .lead { margin: 14px 0 0; font-size: 17px; line-height: 1.5; color: var(--muted); max-width: 40ch; }
+  .lead a, .rnote a { color: var(--ink); text-decoration: underline; text-decoration-color: rgba(255,255,255,.3); text-underline-offset: 3px; transition: text-decoration-color .2s; }
+  .lead a:hover, .rnote a:hover { text-decoration-color: currentColor; }
+  h3 { margin: 0; font-weight: 600; letter-spacing: -0.015em; }
+  code { font-family: var(--mono); font-size: .88em; color: #D7D8DD; }
+  [data-reveal] > * { opacity: 0; transform: translateY(18px); transition: opacity .8s var(--ease), transform .8s var(--ease); transition-delay: calc(var(--i, 0) * 60ms); }
+  [data-reveal].in > * { opacity: 1; transform: none; }
+
+  /* everything inside: the heading stays while the spec sheet scrolls past */
+  .inside { display: grid; grid-template-columns: minmax(300px, 32%) 1fr; gap: 64px; padding: 120px 48px 80px; max-width: 1360px; margin: 0 auto; align-items: start; }
+  .iside { position: sticky; top: 110px; }
+  .inside h2, .faq h2 { font-size: clamp(26px, 2.2vw, 34px); }
+  .keys { margin-top: 30px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 18px; font-size: 14px; color: var(--muted); }
+  .keys span { display: flex; align-items: center; gap: 10px; }
+  .keys kbd { font-family: var(--mono); font-size: 12px; color: var(--ink); min-width: 30px; text-align: center; border: 1px solid rgba(255,255,255,.12); border-bottom-width: 2px; background: rgba(255,255,255,.04); border-radius: 6px; padding: 3px 7px; }
+  .spec { list-style: none; margin: 0; padding: 0; counter-reset: s; border-top: 1px solid var(--line); }
+  .spec li { position: relative; counter-increment: s; display: grid; grid-template-columns: 44px 190px 1fr; gap: 16px; padding: 22px 4px; border-bottom: 1px solid var(--line); align-items: baseline; }
+  .spec li::before { content: counter(s, decimal-leading-zero); font-family: var(--mono); font-size: 12px; color: var(--faint); }
+  .spec li::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; background: linear-gradient(90deg, #BED6FF, #CDF0E2, #FFE3A8, #FFD6BE); transform: scaleX(0); transform-origin: left; transition: transform .6s var(--ease); }
+  .spec li:hover::after { transform: scaleX(1); }
+  .spec h3 { font-size: 19px; transition: transform .3s var(--ease); }
+  .spec li:hover h3 { transform: translateX(4px); }
+  .spec p { margin: 0; font-size: 16px; line-height: 1.55; color: var(--muted); max-width: 60ch; }
+
+  /* install: three ways side by side */
+  .install { padding: 110px 48px 60px; max-width: 1360px; margin: 0 auto; }
+  .ihead { text-align: center; } .ihead p { margin: 12px 0 0; font-size: 17px; color: var(--muted); }
+  .ways { margin-top: 44px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .way { position: relative; display: grid; align-content: start; gap: 12px; padding: 26px; border-radius: 12px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); transition: box-shadow .3s, transform .3s var(--ease); }
+  .way:hover { transform: translateY(-3px); box-shadow: inset 0 0 0 1px rgba(255,255,255,.16), 0 24px 60px rgba(0,0,0,.4); }
+  .way .tag { font-size: 13px; color: var(--faint); }
+  .way h3 { font-size: 24px; }
+  .way p { margin: 0 0 8px; font-size: 15.5px; line-height: 1.55; color: var(--muted); }
+  .way .btn, .way .chip { justify-self: start; margin-top: auto; }
+  .way pre { margin: 0 0 8px; padding: 14px; border-radius: 8px; background: #08090C; box-shadow: inset 0 0 0 1px var(--line); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.7; }
+  .trust { margin: 26px auto 0; max-width: 72ch; text-align: center; font-size: 14px; line-height: 1.6; color: var(--faint); }
+
+  /* the road: a line of moonlight that fills as you scroll, solid for what shipped, dashed for what comes */
+  .road { padding: 110px 48px 60px; max-width: 980px; margin: 0 auto; }
+  .rhead { text-align: center; } .rhead p { margin: 12px auto 0; font-size: 17px; line-height: 1.5; color: var(--muted); max-width: 52ch; }
+  .line { --p: 0; position: relative; list-style: none; margin: 56px 0 0; padding: 0; display: grid; gap: 6px; }
+  .line::before { content: ''; position: absolute; left: 150px; top: 10px; bottom: 10px; width: 2px; border-radius: 1px; background: rgba(255,255,255,.07); }
+  .line::after { content: ''; position: absolute; left: 150px; top: 0; width: 2px; height: calc(100% * var(--p)); border-radius: 1px;
+    background: linear-gradient(#BED6FF, #CDF0E2 40%, #FFE3A8 75%, #FFD6BE); box-shadow: 0 0 12px rgba(205,240,226,.5); }
+  .line li { position: relative; display: grid; grid-template-columns: 124px 1fr; gap: 52px; padding: 16px 0; align-items: baseline; }
+  .line li::before { content: ''; position: absolute; left: 145px; top: 23px; width: 12px; height: 12px; border-radius: 50%; background: var(--bg); box-shadow: inset 0 0 0 2px #3A3B42; z-index: 1; transition: box-shadow .4s, background .4s; }
+  .line li.lit::before { background: #CDF0E2; box-shadow: 0 0 0 4px rgba(205,240,226,.14), 0 0 14px rgba(205,240,226,.7); }
+  .line li.now.lit::before { background: #FFE3A8; box-shadow: 0 0 0 5px rgba(255,227,168,.16), 0 0 20px rgba(255,227,168,.8); }
+  .line li.next::before, .line li.idea::before { box-shadow: inset 0 0 0 2px #3A3B42; background: var(--bg); }
+  .line li.idea::before { box-shadow: none; border: 1.5px dashed #55565E; }
+  .line time, .line .st { text-align: right; font-size: 14.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .line .st { font-size: 13px; color: var(--faint); }
+  .line h3 { font-size: 20px; display: flex; align-items: center; gap: 10px; }
+  .line p { margin: 6px 0 0; font-size: 16px; line-height: 1.55; color: var(--muted); max-width: 58ch; }
+  .line li.next h3, .line li.idea h3 { color: #C9CAD0; }
+  .line li.idea p { color: var(--faint); }
+  .pill { font-size: 12px; font-weight: 560; letter-spacing: 0; color: #0B0C10; padding: 3px 9px; border-radius: 999px; background: linear-gradient(90deg, #BED6FF, #CDF0E2, #FFE3A8); }
+  .line li.next:first-of-type { margin-top: 18px; }
+  .rnote { margin: 34px 0 0; text-align: center; font-size: 14.5px; color: var(--faint); }
+
+  /* questions */
+  .faq { display: grid; grid-template-columns: minmax(300px, 32%) 1fr; gap: 64px; padding: 110px 48px 80px; max-width: 1360px; margin: 0 auto; align-items: start; }
+  .qs { border-top: 1px solid var(--line); }
+  .qs details { border-bottom: 1px solid var(--line); }
+  .qs summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 20px 4px; font-size: 18px; font-weight: 560; letter-spacing: -0.01em; transition: color .2s; }
+  .qs summary::-webkit-details-marker { display: none; }
+  .qs summary::after { content: ''; flex: none; width: 14px; height: 14px; transition: transform .35s var(--ease);
+    background: linear-gradient(currentColor, currentColor) center / 100% 1.5px no-repeat, linear-gradient(currentColor, currentColor) center / 1.5px 100% no-repeat; color: var(--muted); }
+  .qs details[open] summary::after { transform: rotate(45deg); }
+  .qs summary:hover { color: #fff; }
+  .qs details p { margin: 0; padding: 0 44px 22px 4px; font-size: 16px; line-height: 1.6; color: var(--muted); max-width: 66ch; }
+  .qs details[open] p { animation: open .4s var(--ease); }
+  @keyframes open { from { opacity: 0; transform: translateY(-6px); } }
+
   footer { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 32px; padding: 48px 48px 56px; font-size: 14.5px; color: var(--faint); border-top: 1px solid var(--line); }
   .fbrand { display: flex; gap: 14px; align-items: flex-start; } .fbrand img { border-radius: 9px; }
   .fbrand b { display: block; color: var(--ink); font-size: 17px; font-weight: 620; margin-bottom: 4px; }
@@ -293,7 +368,19 @@
     .bar-bottom { gap: 12px; padding: 0 14px; }
     .close .inner { padding: 0 16px; }
     .close p { font-size: 17px; }
+    .inside, .faq { grid-template-columns: 1fr; gap: 32px; padding: 72px 16px 40px; }
+    .iside { position: static; }
+    .spec li { grid-template-columns: 34px 1fr; gap: 4px 10px; }
+    .spec li p { grid-column: 2; }
+    .install, .road { padding: 72px 16px 40px; }
+    .ways { grid-template-columns: 1fr; }
+    .line::before, .line::after { left: 6px; }
+    .line li { grid-template-columns: 1fr; gap: 2px; padding-left: 32px; }
+    .line li::before { left: 1px; top: 20px; }
+    .line time, .line .st { text-align: left; }
+    .qs details p { padding-right: 4px; }
   }
+  @media (prefers-reduced-motion: reduce) { [data-reveal] > * { opacity: 1; transform: none; transition: none; } }
   @media (prefers-reduced-motion: reduce) { .modes { height: auto; } .modes .stage { position: relative; height: auto; min-height: 100vh; } }
   @media (prefers-reduced-motion: reduce) { [data-enter] { animation: none; opacity: 1; transform: none; filter: none; } }
   @media (prefers-reduced-motion: reduce) { .race .bar i { transform: none; transition: none; } }
@@ -305,7 +392,7 @@
   <header class="nav">
     <a class="brand" href="#"><img src="logo.png" alt="" width="26" height="26">Moonbow</a>
     <nav class="links" aria-label="Разделы">
-      <a href="#modes">Интерфейс</a><a href="#try">Поиск команд</a><a href="#vs">Сравнение с VLC</a><a href="#themes">Оформления</a>
+      <a href="#modes">Интерфейс</a><a href="#inside">Возможности</a><a href="#vs">Сравнение с VLC</a><a href="#roadmap">Планы</a><a href="#faq">Вопросы</a>
     </nav>
     <div class="end"><a class="gh lang" href="{{OTHER_HREF}}" hreflang="{{OTHER_LANG}}" lang="{{OTHER_LANG}}">{{OTHER_LABEL}}</a><a class="gh" href="https://github.com/Piwqust/moonbow">GitHub</a>
     <a class="btn ghost" href="https://github.com/Piwqust/moonbow/releases/latest">Скачать</a></div>
@@ -389,6 +476,28 @@
       </div>
     </section>
 
+    <section class="inside" id="inside" aria-labelledby="h-inside">
+      <div class="iside">
+        <h2 id="h-inside">Всё, что внутри</h2>
+        <p class="lead">Кодеки, торрент-клиент, поиск субтитров и инструменты колориста уже в плеере. Ничего не нужно докачивать и подключать.</p>
+        <div class="keys" aria-label="Главные клавиши">
+          <span><kbd>Ctrl+K</kbd>любая команда</span><span><kbd>Пробел</kbd>пауза</span><span><kbd>F</kbd>полный экран</span>
+          <span><kbd>← →</kbd>на 10 секунд</span><span><kbd>V</kbd>другие субтитры</span><span><kbd>F1</kbd>все клавиши</span>
+        </div>
+      </div>
+      <ol class="spec" data-reveal>
+        <li><h3>Воспроизведение</h3><p>Всё, что играет mpv: аппаратное декодирование, HDR и 4K. Музыка без пауз и с кроссфейдом, повтор A-B, картинка в картинке, DVD и Blu-ray с меню.</p></li>
+        <li><h3>Медиатека</h3><p>Фильмы, сериалы по сезонам, музыка по альбомам и исполнителям. «Продолжить просмотр» помнит, сколько осталось. Папки отслеживаются сами, обложки песен видны в Проводнике.</p></li>
+        <li><h3>Сериалы</h3><p>Заставка пропускается даже без глав: плеер сравнивает звук соседних серий у вас на компьютере. Аниме-релизы и E05 узнаются, выбранные дорожки переходят на следующую серию.</p></li>
+        <li><h3>Торренты</h3><p>Перетащите .torrent или magnet-ссылку на окно, и видео пойдёт, пока качается. На диск ничего не пишется. Для провайдеров, которые режут BitTorrent, есть SOCKS5-прокси.</p></li>
+        <li><h3>Субтитры</h3><p>Поиск в OpenSubtitles прямо из плеера, а если на вашем языке субтитров нет, плеер найдёт их сам. Стили Netflix, BBC и YouTube, двое субтитров сразу.</p></li>
+        <li><h3>Музыка</h3><p>Синхронные тексты из .lrc и LRCLIB, караоке по словам, волна песни на полосе перемотки. Скробблинг в Last.fm и ListenBrainz, статус в Discord.</p></li>
+        <li><h3>Звук</h3><p>Громкость по EBU R128, выравнивание без перекодирования, усиление диалогов, VU-стрелки, спектр и гониометр. Любой индикатор открывается в своём окне.</p></li>
+        <li><h3>Колорист</h3><p>Вейвформа, парад, вектороскоп, гистограмма и CIE. Ложный цвет, зебры, разметка кадра, цветовые колёса и кривые на видеокарте, LUT .cube на входе и на выходе.</p></li>
+        <li><h3>Управление</h3><p>Любая команда по Ctrl+K, пульт с телефона по Wi-Fi (QR-код и PIN), медиаклавиши Windows, JSON-канал для своих скриптов.</p></li>
+        <li><h3>Приватность</h3><p>Ни телеметрии, ни учётной записи. Всё сетевое выключено, пока вы его не включите. Исключение одно: проверка обновлений раз в день, и её тоже можно выключить.</p></li>
+      </ol>
+    </section>
 
     <section class="vs" id="vs" aria-labelledby="h-vs">
       <div>
@@ -434,6 +543,72 @@
       </div>
     </section>
 
+    <section class="install" id="install" aria-labelledby="h-install">
+      <div class="ihead">
+        <h2 id="h-install">Три способа поставить</h2>
+        <p>Windows 10 или 11, 64 бита. Права администратора не нужны.</p>
+      </div>
+      <div class="ways" data-reveal>
+        <article class="way">
+          <span class="tag">Для большинства</span>
+          <h3>Установщик</h3>
+          <p>Около 47 МБ, ставится для текущего пользователя. Новую версию плеер скачает сам и поставит, когда вы его закроете.</p>
+          <a class="btn" href="https://github.com/Piwqust/moonbow/releases/latest/download/Moonbow-windows-x64-setup.exe">Скачать .exe</a>
+        </article>
+        <article class="way">
+          <span class="tag">На флешку</span>
+          <h3>Портативная версия</h3>
+          <p>Zip-архив. Настройки, медиатека и история лежат в папке Data рядом с Moonbow.exe и переезжают вместе с ним.</p>
+          <a class="btn ghost" href="https://github.com/Piwqust/moonbow/releases/latest/download/Moonbow-windows-x64.zip">Скачать .zip</a>
+        </article>
+        <article class="way">
+          <span class="tag">Из терминала</span>
+          <h3>Scoop</h3>
+          <pre><code>scoop bucket add moonbow https://github.com/Piwqust/moonbow
+scoop install moonbow</code></pre>
+          <button class="chip" type="button" data-copy="scoop bucket add moonbow https://github.com/Piwqust/moonbow; scoop install moonbow">Скопировать<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button>
+        </article>
+      </div>
+      <p class="trust">Сборки пока не подписаны платным сертификатом, поэтому при первом запуске SmartScreen спросит: «Подробнее», затем «Выполнить в любом случае». У каждого файла релиза лежит контрольная сумма .sha256, а обновления подписаны ключом Moonbow.</p>
+    </section>
+
+    <section class="road" id="roadmap" aria-labelledby="h-road">
+      <div class="rhead">
+        <h2 id="h-road">Как растёт Moonbow</h2>
+        <p>Первая строка кода появилась 17 октября 2026 года. С тех пор вышло пять версий и почти 800 коммитов, все в открытом репозитории.</p>
+      </div>
+      <ol class="line" id="line">
+        <li class="done"><time datetime="2026-10-17">17 октября</time><div><h3>Первый кадр</h3><p>Окно на Win32 и Direct2D поверх libmpv. Оно появлялось на экране через 50 мс после запуска.</p></div></li>
+        <li class="done"><time datetime="2026-11-20">20 ноября</time><div><h3>0.1 бета</h3><p>Первая открытая версия: видео и музыка, медиатека с сериалами по сезонам, свой установщик.</p></div></li>
+        <li class="done"><time datetime="2026-11-20">20 ноября</time><div><h3>0.2</h3><p>Плеер обновляется сам. Каждое обновление подписано, скачанный файл сверяется байт в байт.</p></div></li>
+        <li class="done"><time datetime="2026-11-21">21 ноября</time><div><h3>0.3</h3><p>Любая часть плеера открывается в своём окне: обложка, текст песни, очередь, VU-стрелки, спектр.</p></div></li>
+        <li class="done"><time datetime="2026-11-24">24 ноября</time><div><h3>0.4</h3><p>Пропуск заставки по звуку, DVD и Blu-ray, автозагрузка субтитров, скробблинг, Scoop и портативный zip.</p></div></li>
+        <li class="done now"><time datetime="2026-12-04">4 декабря</time><div><h3>0.5 <span class="pill">последняя</span></h3><p>Торренты прямо в плеере, инструменты колориста, настройки «Основные / Все» и исправления безопасности.</p></div></li>
+        <li class="next"><span class="st">Дальше</span><div><h3>Moonbow в winget</h3><p>Установка одной командой <code>winget install Piwqust.Moonbow</code>. Манифесты готовы и проходят проверку.</p></div></li>
+        <li class="next"><span class="st">Дальше</span><div><h3>Новый движок mpv</h3><p>Переход на mpv 0.42 и облегчённая сборка libmpv, чтобы файл был меньше, а первый кадр появлялся ещё раньше.</p></div></li>
+        <li class="idea"><span class="st">Изучаем</span><div><h3>Субтитры из речи</h3><p>Распознавание речи прямо на компьютере, через Whisper, для видео, к которым субтитров нет нигде.</p></div></li>
+        <li class="idea"><span class="st">Изучаем</span><div><h3>DLNA и Chromecast</h3><p>Отправить фильм на телевизор из того же окна, где он играет.</p></div></li>
+      </ol>
+      <p class="rnote">Все изменения по версиям: <a href="https://github.com/Piwqust/moonbow/blob/main/CHANGELOG.md">список изменений</a>. Не хватает чего-то важного? <a href="https://github.com/Piwqust/moonbow/issues">Предложите в Issues</a>.</p>
+    </section>
+
+    <section class="faq" id="faq" aria-labelledby="h-faq">
+      <div>
+        <h2 id="h-faq">Вопросы</h2>
+        <p class="lead">Не нашли ответ? <a href="https://github.com/Piwqust/moonbow/issues">Спросите в Issues</a>, можно по-русски.</p>
+      </div>
+      <div class="qs">
+        <details><summary>Это правда бесплатно?</summary><p>Да. Moonbow распространяется под GPL-3.0, весь код открыт на GitHub. Ни рекламы, ни платной версии, ни подписки.</p></details>
+        <details><summary>Что плеер отправляет в интернет?</summary><p>Без вашего разрешения ничего, кроме проверки обновлений раз в день (её можно выключить). Поиск субтитров, обложки, тексты песен и скробблинг выключены, пока вы их не включите. Журналы и отчёты о сбоях остаются у вас в <code>%APPDATA%\Moonbow\logs</code>.</p></details>
+        <details><summary>Почему Windows предупреждает при первом запуске?</summary><p>Сборки не подписаны платным сертификатом, поэтому SmartScreen спрашивает: «Подробнее», затем «Выполнить в любом случае». Проверить файл можно по контрольной сумме .sha256 рядом с ним на странице релиза.</p></details>
+        <details><summary>Какие форматы он открывает?</summary><p>Всё, что играет mpv: MKV, MP4, HEVC, AV1, HDR, FLAC, Opus и остальное. А ещё образы и папки DVD и Blu-ray, сетевые потоки, радио и торренты.</p></details>
+        <details><summary>Торренты сохраняются на диск?</summary><p>Нет. То, что играет, держится в памяти (512 МБ по умолчанию) и исчезает, когда вы закончили смотреть. Как в любом торрент-клиенте, другие участники видят ваш IP-адрес; если нужно, включите SOCKS5-прокси в настройках сети.</p></details>
+        <details><summary>Зачем вписывать свои ключи OpenSubtitles и TMDB?</summary><p>У Moonbow нет общих ключей: поиск субтитров и описания фильмов идут через ваш бесплатный ключ, а настройки подсказывают, где его взять. Сериалы из TVmaze работают без ключа.</p></details>
+        <details><summary>Будет ли версия для macOS или Linux?</summary><p>Сейчас нет. Плеер написан именно под Windows: свой интерфейс на Direct2D и DirectComposition, медиаклавиши, Проводник, панель задач.</p></details>
+        <details><summary>Как сообщить об ошибке?</summary><p>Откройте issue на GitHub. В плеере «Настройки → Общие → Диагностика → Журналы и отчёты о сбоях» открывает папку с журналами: их можно приложить.</p></details>
+      </div>
+    </section>
+
     <section class="close" id="get" aria-labelledby="h-get">
       <canvas id="water" aria-hidden="true"></canvas>
       <div class="inner">
@@ -445,8 +620,8 @@
   </main>
   <footer>
     <div class="fbrand"><img src="logo.png" alt="" width="34" height="34"><div><b>Moonbow</b><span>Плеер для Windows 10 и 11. Бесплатно, GPL-3.0.</span></div></div>
-    <nav class="fcol" aria-label="Скачать"><b>Скачать</b><a href="https://github.com/Piwqust/moonbow/releases/latest">Последняя версия</a><a href="https://github.com/Piwqust/moonbow/releases">Все версии</a><a href="https://github.com/Piwqust/moonbow/tree/main/bucket">Scoop</a></nav>
-    <nav class="fcol" aria-label="Проект"><b>Проект</b><a href="https://github.com/Piwqust/moonbow">Исходный код</a><a href="https://github.com/Piwqust/moonbow/issues">Сообщить об ошибке</a><a href="https://github.com/Piwqust/moonbow/blob/main/LICENSE">Лицензия GPL-3.0</a><a href="{{OTHER_HREF}}" hreflang="{{OTHER_LANG}}" lang="{{OTHER_LANG}}">{{OTHER_NAME}}</a></nav>
+    <nav class="fcol" aria-label="Скачать"><b>Скачать</b><a href="https://github.com/Piwqust/moonbow/releases/latest">Последняя версия</a><a href="https://github.com/Piwqust/moonbow/releases">Все версии</a><a href="#install">Три способа поставить</a></nav>
+    <nav class="fcol" aria-label="Проект"><b>Проект</b><a href="https://github.com/Piwqust/moonbow">Исходный код</a><a href="#roadmap">Планы</a><a href="https://github.com/Piwqust/moonbow/blob/main/CHANGELOG.md">Список изменений</a><a href="https://github.com/Piwqust/moonbow/issues">Сообщить об ошибке</a><a href="https://github.com/Piwqust/moonbow/blob/main/LICENSE">Лицензия GPL-3.0</a><a href="{{OTHER_HREF}}" hreflang="{{OTHER_LANG}}" lang="{{OTHER_LANG}}">{{OTHER_NAME}}</a></nav>
   </footer>
 
 <script>

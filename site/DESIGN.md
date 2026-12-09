@@ -37,6 +37,17 @@ Screenshot:  the hero: a grainy moonbow arc behind "Плеер для Windows, �
 4. Themes: dark/light, round moonlight wipe from the click point.
 5. Close: moonlight on night water with the bow mirrored; download.
 
+Added 2026-12-09 (owner: "fill the site with everything about the player, a roadmap and so on"), all facts from
+README, CHANGELOG and STATUS.md:
+
+- Everything inside (after Ctrl+K): sticky heading with the main keys, a numbered spec sheet of ten areas; a
+  spectrum line runs under a row on hover.
+- Install (after the looks): installer, portable zip, Scoop as three cards; SmartScreen and .sha256 note.
+- Roadmap: releases 17 Oct → 0.5 on a line that fills with moonlight as you scroll and stops at the latest
+  release; "Next" (winget, mpv 0.42) and "Exploring" (Whisper subtitles, DLNA/Chromecast) stay grey. Update the
+  list with every release.
+- Questions: native details/summary.
+
 ## Build
 
 `python build.py` turns index.src.html into index.html with the command list, sections.js and the screenshots inlined

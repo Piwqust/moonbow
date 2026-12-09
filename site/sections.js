@@ -180,5 +180,27 @@ function Morph(cv, srcs, kind) {
   if (race) new IntersectionObserver((e, o) => { if (e[0].isIntersecting) { race.classList.add('go'); o.disconnect(); } }, { threshold: .5 }).observe(race);
 })();
 
+/* lists rise in one by one when they come into view */
+document.querySelectorAll('[data-reveal]').forEach(el => {
+  [...el.children].forEach((c, i) => c.style.setProperty('--i', i));
+  new IntersectionObserver((e, o) => { if (e[0].isIntersecting) { el.classList.add('in'); o.disconnect(); } }, { threshold: .15 }).observe(el);
+});
+
+/* the road: moonlight fills the line with the scroll, but only up to the latest release; the future stays grey */
+(() => {
+  const line = document.getElementById('line'); if (!line) return;
+  const items = [...line.children], done = items.filter(li => li.classList.contains('done'));
+  const dotY = li => li.offsetTop + 29;  // the dot's centre: li top + ::before top (23) + half its size (6)
+  const stop = () => dotY(done[done.length - 1]) / line.offsetHeight;
+  const set = p => { line.style.setProperty('--p', p); done.forEach(li => li.classList.toggle('lit', dotY(li) <= p * line.offsetHeight + 1)); };
+  if (reduce) { set(stop()); return; }
+  let vis = false; new IntersectionObserver(e => { vis = e[0].isIntersecting; }).observe(line);
+  Clock.add(() => {
+    if (!vis) return;
+    const r = line.getBoundingClientRect();
+    set(Math.min(stop(), Math.max(0, (innerHeight * .62 - r.top) / r.height)));
+  });
+})();
+
 /* no-GL and the first frame: every window shows its first picture as a plain image */
 document.querySelectorAll('img[data-fb]').forEach(i => { if (!i.getAttribute('src')) i.src = i.classList.contains('peek') ? IMAGES[i.dataset.fb] : IMG(i.dataset.fb); });
