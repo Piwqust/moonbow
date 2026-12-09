@@ -1,0 +1,132 @@
+<title>{{Moonbow: плеер для Windows в пяти оформлениях и со своими скинами||Moonbow: a Windows player in five looks, with skins of your own}}</title>
+<meta name="description" content="{{Тёмное, светлое, чёрное OLED, высокий контраст и сепия; свой скин в JSON, своя панель управления и отдельные окна для обложки, текста и индикаторов. Бесплатно для Windows.||Dark, light, OLED black, high contrast and sepia; your own JSON skin, your own control bar and separate windows for the cover, lyrics and meters. Free for Windows.}}">
+<style>
+  .looks-demo .stack { position: relative; aspect-ratio: 1600 / 1027; border-radius: 12px; overflow: hidden; background: #000; box-shadow: 0 0 0 1px rgba(255,255,255,.09), 0 40px 120px rgba(0,0,0,.6); }
+  .looks-demo .stack img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .looks-demo .stack img.on { z-index: 2; animation: wipe .9s var(--ease) both; }
+  .looks-demo .stack img.was { z-index: 1; }
+  .looks-demo .stack img:not(.on):not(.was) { visibility: hidden; }
+  @keyframes wipe { from { clip-path: circle(0% at var(--x, 50%) var(--y, 100%)); } to { clip-path: circle(150% at var(--x, 50%) var(--y, 100%)); } }
+  .swatches { margin-top: 28px; display: grid; gap: 4px; }
+  .swatches button { display: grid; grid-template-columns: 34px 1fr; align-items: center; gap: 14px; text-align: left; font: inherit; font-size: 17px; color: var(--muted); background: none; border: 0; border-radius: 10px; padding: 9px 0; cursor: pointer; transition: color .2s, transform .25s var(--ease); }
+  .swatches button:hover { color: var(--ink); transform: translateX(4px); }
+  .swatches button[aria-pressed="true"] { color: var(--ink); }
+  .swatches button[aria-pressed="true"] .sw { box-shadow: inset 0 0 0 1px rgba(255,255,255,.18), 0 0 0 2px #07080B, 0 0 0 4px #EDEDF0; }
+  .sw { width: 34px; height: 34px; border-radius: 9px; background: var(--a); box-shadow: inset 0 0 0 1px rgba(255,255,255,.18); position: relative; overflow: hidden; }
+  .sw::after { content: ''; position: absolute; right: 5px; bottom: 5px; width: 12px; height: 12px; border-radius: 50%; background: var(--b); }
+  .code { margin: 0; border-radius: 12px; background: #16171C; color: #D7D8DD; padding: 26px 28px; font: 14.5px/1.7 var(--mono); overflow: auto; box-shadow: 0 30px 80px rgba(0,0,0,.18); }
+  .code .k { color: #BED6FF; } .code .s { color: #CDF0E2; } .code .n { color: #FFE3A8; }
+  @media (prefers-reduced-motion: reduce) { .looks-demo .stack img.on { animation: none; } }
+</style>
+<main id="main">
+  <section class="hero" data-enter>
+    <div class="wrap"><div class="hero-text">
+      <div class="words">
+        <h1 data-enter><ru>Плеер для Windows в пяти оформлениях</ru><en>A Windows player in five looks</en></h1>
+        <p class="lead" data-enter="2"><ru>Тёмное, светлое, чёрное для OLED, высокий контраст и сепия меняются сразу во всех окнах. Не хватает своего — опишите скин в JSON.</ru><en>Dark, light, OLED black, high contrast and sepia change in every window at once. Missing yours? Describe a skin in JSON.</en></p>
+        <div class="acts" data-enter="3">
+          <a class="btn lg" href="https://github.com/Piwqust/moonbow/releases/latest"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M0 2.2 6.5 1.3v6.2H0zm7.3-1L16 0v7.5H7.3zM0 8.3h6.5v6.3L0 13.7zm7.3 0H16V16l-8.7-1.2z"/></svg>{{Скачать для Windows||Download for Windows}}</a>
+          <a class="btn lg ghost" href="#looks">{{Сравнить пять оформлений||Compare the five looks}}</a>
+        </div>
+        <div class="facts" data-enter="3">
+          <div><b>{{5 акцентов||5 accents}}</b><span>{{от белого до графита, в тон интерфейсу||from white to graphite, in the interface's tone}}</span></div>
+          <div><b>0–24</b><span>{{скругление углов в своём скине||the corner radius in your own skin}}</span></div>
+        </div>
+      </div>
+      <div class="shot" data-enter="2"><div class="frame glow" style="aspect-ratio: 5 / 4"><img style="object-position: left top" src="%album.jpg" alt="{{Страница альбома в тёмном оформлении Moonbow||An album page in the Moonbow dark look}}" width="1600" height="1027"></div></div>
+    </div></div>
+  </section>
+
+  <section class="split looks-demo" id="looks" data-demo="looks">
+    <div class="wrap">
+      <div class="words">
+        <h2><ru>Пять оформлений Moonbow</ru><en>Five Moonbow looks</en></h2>
+        <p class="lead"><ru>Цвета и скругления меняются сразу во всех окнах. Высокий контраст Windows заменяет любой скин системными цветами, как в приложениях Windows.</ru><en>Colours and corners change in every window at once. Windows high contrast replaces any skin with your system colours, as Windows apps do.</en></p>
+        <div class="swatches" role="group" aria-label="{{Оформление окна||Window look}}">
+          <button type="button" data-k="0" aria-pressed="true"><span class="sw" style="--a:#16171C;--b:#EDEDF0"></span>{{Тёмное||Dark}}</button>
+          <button type="button" data-k="1" aria-pressed="false"><span class="sw" style="--a:#F3F2EF;--b:#16171C"></span>{{Светлое||Light}}</button>
+          <button type="button" data-k="2" aria-pressed="false"><span class="sw" style="--a:#000000;--b:#FFFFFF"></span>{{Чёрный OLED||OLED black}}</button>
+          <button type="button" data-k="3" aria-pressed="false"><span class="sw" style="--a:#000000;--b:#FFD60A"></span>{{Высокий контраст||High contrast}}</button>
+          <button type="button" data-k="4" aria-pressed="false"><span class="sw" style="--a:#F4ECD8;--b:#7A4E22"></span>{{Сепия||Sepia}}</button>
+        </div>
+      </div>
+      <div class="pic"><div class="stack">
+        <img class="on" src="%dark.jpg" alt="{{Главная медиатеки в тёмном оформлении||The library home in the dark look}}" width="1600" height="1027">
+        <img src="%light.jpg" alt="{{Главная медиатеки в светлом оформлении||The library home in the light look}}" width="1600" height="1027" loading="lazy">
+        <img src="%oled.jpg" alt="{{Главная медиатеки в чёрном OLED||The library home in OLED black}}" width="1600" height="1027" loading="lazy">
+        <img src="%contrast.jpg" alt="{{Главная медиатеки в высоком контрасте||The library home in high contrast}}" width="1600" height="1027" loading="lazy">
+        <img src="%sepia.jpg" alt="{{Главная медиатеки в сепии||The library home in sepia}}" width="1600" height="1027" loading="lazy">
+      </div></div>
+    </div>
+  </section>
+
+  <section class="split ground-inverse" id="skins" data-moment="line-carries-colour" data-moment-opts='{"from": "base"}'>
+    <div class="wrap">
+      <div class="words">
+        <h2><ru>Свой скин Moonbow в JSON</ru><en>Your own Moonbow skin in JSON</en></h2>
+        <p class="lead"><ru>Скин — это файл с цветами для тёмной и светлой темы и радиусами углов. Moonbow перечитывает его, пока вы его правите, и проверяет контраст текста.</ru><en>A skin is a file with colours for the dark and light themes and corner radii. Moonbow reloads it while you edit it and checks the text contrast.</en></p>
+        <ul class="points">
+          <li><b>{{Что можно задать||What it sets}}</b>{{Цвета для тёмной и светлой темы, радиусы от 0 до 24 у мелочей, кнопок, карточек, меню и окна.||Colours for the dark and light themes, radii from 0 to 24 for small parts, controls, cards, popups and the window.}}</li>
+          <li><b>{{Контраст под присмотром||Contrast checked}}</b>{{Плеер скажет, сколько пар цветов в скине не дотягивают до 4,5:1 у текста и 3:1 у значков.||The player says how many colour pairs fall short of 4.5:1 for text and 3:1 for icons.}}</li>
+        </ul>
+      </div>
+      <div class="pic"><pre class="code" aria-label="{{Начало встроенного скина «Сепия»||The start of the built-in Sepia skin}}">{
+  <span class="k">"moonbowSkin"</span>: <span class="n">1</span>,
+  <span class="k">"radius"</span>: {<span class="k">"control"</span>: <span class="n">5</span>, <span class="k">"card"</span>: <span class="n">8</span>, <span class="k">"popup"</span>: <span class="n">14</span>, <span class="k">"window"</span>: <span class="n">16</span>},
+  <span class="k">"dark"</span>: {
+    <span class="k">"bg.base"</span>: <span class="s">"#191511"</span>,
+    <span class="k">"text.primary"</span>: <span class="s">"#EDE3D1"</span>,
+    <span class="k">"accent"</span>: <span class="s">"#D9A866"</span>
+  },
+  <span class="k">"light"</span>: {
+    <span class="k">"bg.base"</span>: <span class="s">"#F4ECD8"</span>,
+    <span class="k">"line"</span>: <span class="s">"#D9CBA8"</span>
+  }
+}</pre></div>
+    </div>
+  </section>
+
+  <section class="split surface" id="windows">
+    <div class="wrap">
+      <div class="words">
+        <h2><ru>Отдельные окна и своя панель Moonbow</ru><en>Separate windows and your own Moonbow bar</en></h2>
+        <p class="lead"><ru>Любая часть плеера открывается в своём окне: панель управления, обложка, текст песни, очередь, визуализация и каждый индикатор звука.</ru><en>Any part of the player opens in a window of its own: the controls, the cover, the lyrics, the queue, the visualization and each audio meter.</en></p>
+        <ul class="points">
+          <li><b>{{Окна помнят место||Windows keep their place}}</b>{{Остаются на экране, когда главное свёрнуто, и возвращаются на свой монитор при следующем запуске.||They stay on screen when the main window is minimized and come back on their monitor next time.}}</li>
+          <li><b>{{Своя панель управления||Your own control bar}}</b>{{Плавающая, во всю ширину или минимальная; лишняя кнопка убирается правым щелчком.||Floating, full width or minimal; a button you don't need goes with a right click.}}</li>
+        </ul>
+      </div>
+      <div class="pic"><div class="frame" style="aspect-ratio: 1960 / 1440"><img src="%meters.jpg" alt="{{Индикаторы звука в отдельном окне||The audio meters in a window of their own}}" width="1600" height="1176" loading="lazy"></div></div>
+    </div>
+  </section>
+
+  <section class="tab m2">
+    <div class="wrap">
+      <div class="words">
+        <h2><ru>Доступность и языки Moonbow</ru><en>Moonbow accessibility and languages</en></h2>
+        <p class="lead"><ru>Плеер следует настройкам Windows: размеру текста, эффектам анимации и высокому контрасту.</ru><en>The player follows your Windows settings: text size, animation effects and high contrast.</en></p>
+        <div class="frame mini"><img src="%music.jpg" alt="{{Экран музыки Moonbow с обложкой и текстом||The Moonbow music view with the cover and lyrics}}" width="1600" height="1027"></div>
+      </div>
+      <div class="rows">
+        <div class="r h"><span>{{Что||What}}</span><span>{{Как||How}}</span><span>{{Где||Where}}</span></div>
+        <div class="r"><span>{{Клавиатура||Keyboard}}</span><span>{{Tab доходит до каждой кнопки, рамка фокуса видна всегда||Tab reaches every control, the focus ring always shows}}</span><span>{{везде||everywhere}}</span></div>
+        <div class="r"><span>{{Экранный диктор||Narrator}}</span><span>{{Кнопки, списки и ползунки читаются через UI Automation||Buttons, lists and sliders are read through UI Automation}}</span><span>Windows</span></div>
+        <div class="r"><span>{{Размер текста||Text size}}</span><span>{{Интерфейс растёт вместе с размером текста Windows||The interface grows with Windows text size}}</span><span>Windows</span></div>
+        <div class="r"><span>{{Анимация||Animation}}</span><span>{{Выключена в Windows — выключена и в плеере||Off in Windows means off in the player}}</span><span>Windows</span></div>
+        <div class="r"><span>{{Языки||Languages}}</span><span>{{Русский и английский; другие из файлов перевода||Russian and English; others from translation files}}</span><span>{{Общие||General}}</span></div>
+        <div class="r"><span>{{Шрифт||Font}}</span><span>{{Onest в интерфейсе; свой шрифт для субтитров и текста песен||Onest in the interface; your own font for subtitles and lyrics}}</span><span>{{Субтитры||Subtitles}}</span></div>
+      </div>
+    </div>
+  </section>
+</main>
+<template id="close">
+  <div class="head">
+    <h2><ru>Скачайте Moonbow</ru><en>Get Moonbow</en></h2>
+    <p class="lead"><ru>Бесплатно, для Windows 10 и 11. Около 47 МБ, без прав администратора.</ru><en>Free, for Windows 10 and 11. About 47 MB, no administrator rights.</en></p>
+    <div><a class="btn lg" href="https://github.com/Piwqust/moonbow/releases/latest"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M0 2.2 6.5 1.3v6.2H0zm7.3-1L16 0v7.5H7.3zM0 8.3h6.5v6.3L0 13.7zm7.3 0H16V16l-8.7-1.2z"/></svg>{{Скачать для Windows||Download for Windows}}</a></div>
+  </div>
+  <div class="next">
+    <a class="next-link" href="@privacy"><small>{{Дальше||Next}}</small><b>{{Приватность||Privacy}}</b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+    <a class="next-link" href="@music"><small>{{Экран музыки||The music view}}</small><b>{{Музыка и звук||Music and sound}}</b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+  </div>
+</template>

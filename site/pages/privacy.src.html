@@ -1,0 +1,110 @@
+<title>{{Moonbow: видеоплеер для Windows без телеметрии и учётной записи||Moonbow: a Windows video player with no telemetry and no account}}</title>
+<meta name="description" content="{{Что Moonbow отправляет в сеть и что нет: все онлайн-функции выключены до вашего разрешения, ключи сервисов ваши и зашифрованы, журналы остаются на компьютере. Бесплатно для Windows.||What Moonbow sends online and what it never does: every online feature stays off until you allow it, service keys are yours and encrypted, logs stay on your PC. Free for Windows.}}">
+<style>
+  .set { width: min(100%, 560px); margin: auto; border-radius: 12px; background: #17181D; box-shadow: 0 0 0 1px rgba(255,255,255,.09), 0 30px 80px rgba(0,0,0,.5); padding: 18px 20px; font-size: 14px; color: #D7D8DD; }
+  .set h4 { margin: 0 0 10px; font-size: 13px; font-weight: 500; color: #8E8F99; }
+  .set .it { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 11px 0; border-top: 1px solid rgba(255,255,255,.06); }
+  .set .it:first-of-type { border-top: 0; }
+  .tg { flex: none; width: 34px; height: 20px; border-radius: 10px; background: #33343B; position: relative; }
+  .tg::after { content: ''; position: absolute; left: 3px; top: 3px; width: 14px; height: 14px; border-radius: 50%; background: #9B9CA4; }
+  .tg.on { background: #EDEDF0; } .tg.on::after { left: 17px; background: #17181D; }
+  .fld { flex: none; width: 46%; height: 30px; border-radius: 7px; background: #0F1014; box-shadow: inset 0 0 0 1px rgba(255,255,255,.1); font: 12px/30px var(--mono); color: #6E6F77; padding: 0 10px; overflow: hidden; white-space: nowrap; }
+  .pill-b { flex: none; padding: 6px 12px; border-radius: 7px; background: #26272E; color: #D7D8DD; font-size: 13px; }
+</style>
+<main id="main">
+  <section class="hero" data-enter>
+    <div class="wrap"><div class="hero-text">
+      <div class="words">
+        <h1 data-enter><ru>Видеоплеер для Windows без телеметрии и учётной записи</ru><en>A Windows video player with no telemetry and no account</en></h1>
+        <p class="lead" data-enter="2"><ru>Moonbow ничего не отправляет без вашего разрешения. Субтитры, обложки, тексты песен и скробблинг выключены, пока вы их не включите.</ru><en>Moonbow sends nothing without your say. Subtitles, posters, lyrics and scrobbling stay off until you turn them on.</en></p>
+        <div class="acts" data-enter="3">
+          <a class="btn lg" href="https://github.com/Piwqust/moonbow/releases/latest"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M0 2.2 6.5 1.3v6.2H0zm7.3-1L16 0v7.5H7.3zM0 8.3h6.5v6.3L0 13.7zm7.3 0H16V16l-8.7-1.2z"/></svg>{{Скачать для Windows||Download for Windows}}</a>
+          <a class="btn lg ghost" href="#online">{{Смотреть, что уходит в сеть||See what goes online}}</a>
+        </div>
+        <div class="facts" data-enter="3">
+          <div><b>{{1 раз в день||Once a day}}</b><span>{{проверка обновлений, единственное, что включено сразу||the update check, the one thing on from the start}}</span></div>
+          <div><b>{{5 отчётов||5 reports}}</b><span>{{о сбоях хранятся у вас и никуда не уходят сами||of crashes are kept on your PC and never sent by themselves}}</span></div>
+        </div>
+      </div>
+      <div class="shot" data-enter="2"><div class="frame glow" style="aspect-ratio: 2096 / 1730"><img src="%subsettings.jpg" alt="{{Окно настроек Moonbow с разделами слева||The Moonbow settings window with its pages on the left}}" width="1600" height="1321"></div></div>
+    </div></div>
+  </section>
+
+  <section class="section m2" id="how" data-moment="pinned-chapters">
+    <div class="wrap mo-pc__grid">
+      <div class="mo-pc__text">
+        <h2><ru>Как Moonbow бережёт ваши данные</ru><en>How Moonbow keeps your data yours</en></h2>
+        <ol class="mo-pc__steps">
+          <li class="mo-pc__step">
+            <h3>{{Онлайн-сервисы Moonbow выключены||Moonbow's online services start off}}</h3>
+            <p>{{Каждый сервис включается отдельно, и рядом написано, что он получит. Проверку обновлений тоже можно выключить.||Each service is turned on by itself, with what it receives written next to it. The update check can be turned off too.}}</p>
+            <figure class="mo-pc__visual mo-pc__visual--lit"><div class="set" role="img" aria-label="{{Раздел «Онлайн-сервисы»: все переключатели выключены, кроме проверки обновлений||The Online services page: every switch off but the update check}}">
+              <h4>{{Конфиденциальность › Онлайн-сервисы||Privacy › Online services}}</h4>
+              <div class="it">{{Искать тексты песен в интернете (LRCLIB)||Search for song lyrics online (LRCLIB)}}<span class="tg"></span></div>
+              <div class="it">{{Искать субтитры в интернете (OpenSubtitles)||Search for subtitles online (OpenSubtitles)}}<span class="tg"></span></div>
+              <div class="it">{{Загружать постеры и описания (TMDB, TVmaze)||Fetch posters and descriptions (TMDB, TVmaze)}}<span class="tg"></span></div>
+              <div class="it">{{Скробблить песни в Last.fm||Scrobble songs to Last.fm}}<span class="tg"></span></div>
+              <div class="it">{{Показывать в Discord, что играет||Show what plays in Discord}}<span class="tg"></span></div>
+              <div class="it">{{Проверять обновления автоматически||Check for updates automatically}}<span class="tg on"></span></div>
+            </div></figure>
+          </li>
+          <li class="mo-pc__step">
+            <h3>{{Ключи сервисов в Moonbow ваши||Service keys in Moonbow are yours}}</h3>
+            <p>{{У плеера нет общих ключей: вы вставляете свои, бесплатные. Пароли и ключи хранятся зашифрованными Windows для вашей учётной записи.||The player has no shared keys: you paste your own free ones. Passwords and keys are stored encrypted by Windows for your account.}}</p>
+            <figure class="mo-pc__visual mo-pc__visual--lit"><div class="set" role="img" aria-label="{{Пустые поля для ключей OpenSubtitles, TMDB, Last.fm и ListenBrainz||Empty fields for OpenSubtitles, TMDB, Last.fm and ListenBrainz keys}}">
+              <h4>{{Ключи сервисов||Service keys}}</h4>
+              <div class="it">{{Ключ API OpenSubtitles||OpenSubtitles API key}}<span class="fld"></span></div>
+              <div class="it">{{Ключ API TMDB||TMDB API key}}<span class="fld"></span></div>
+              <div class="it">{{Ключ API Last.fm||Last.fm API key}}<span class="fld"></span></div>
+              <div class="it">{{Токен пользователя ListenBrainz||ListenBrainz user token}}<span class="fld"></span></div>
+              <div class="it">{{ID приложения Discord||Discord application ID}}<span class="fld"></span></div>
+            </div></figure>
+          </li>
+          <li class="mo-pc__step">
+            <h3>{{История Moonbow под вашим контролем||Moonbow history under your control}}</h3>
+            <p>{{Историю можно не сохранять, очистить или исключить файлы по маске. Журналы и отчёты о сбоях лежат в %APPDATA%\Moonbow\logs.||History can be off, cleared, or kept away from files by a mask. Logs and crash reports sit in %APPDATA%\Moonbow\logs.}}</p>
+            <figure class="mo-pc__visual mo-pc__visual--lit"><div class="set" role="img" aria-label="{{Настройки истории: сохранять, маска исключений, очистить, журналы||History settings: keep, an exclusion mask, clear, logs}}">
+              <h4>{{Конфиденциальность › История||Privacy › History}}</h4>
+              <div class="it">{{Сохранять историю||Save history}}<span class="tg on"></span></div>
+              <div class="it">{{Не запоминать файлы по маске||Never remember items matching}}<span class="fld">*\{{Личное||Private}}\*</span></div>
+              <div class="it">{{Очистить историю||Clear history now}}<span class="pill-b">{{Очистить||Clear}}</span></div>
+              <div class="it">{{Журналы и отчёты о сбоях||Logs and crash reports}}<span class="pill-b">{{Открыть||Open}}</span></div>
+            </div></figure>
+          </li>
+        </ol>
+      </div>
+      <div class="mo-pc__visuals frame"></div>
+    </div>
+  </section>
+
+  <section class="tab m2" id="online">
+    <div class="wrap">
+      <div class="words">
+        <h2><ru>Что Moonbow отправляет в сеть</ru><en>What Moonbow sends online</en></h2>
+        <p class="lead"><ru>Каждая строка — отдельный переключатель. Без него запрос не уходит.</ru><en>Each row is a switch of its own. Without it, no request goes out.</en></p>
+        <div class="frame mini"><img src="%subtitles.jpg" alt="{{Панель субтитров с кнопкой «Найти субтитры в интернете»||The subtitles panel with Find subtitles online}}" width="1600" height="1027"></div>
+      </div>
+      <div class="rows">
+        <div class="r h"><span>{{Сервис||Service}}</span><span>{{Что получает||What it gets}}</span><span>{{По умолчанию||Default}}</span></div>
+        <div class="r"><span>{{Обновления||Updates}}</span><span>{{Запрос к GitHub или зеркалу сайта; ответ подписан||A request to GitHub or the site's mirror; the answer is signed}}</span><span>{{раз в день||daily}}</span></div>
+        <div class="r"><span>OpenSubtitles</span><span>{{Отпечаток файла, имя и язык субтитров||The file's fingerprint, its name and the language}}</span><span>{{выкл.||off}}</span></div>
+        <div class="r"><span>LRCLIB</span><span>{{Исполнитель, название, альбом и длина песни||Artist, title, album and length of the song}}</span><span>{{выкл.||off}}</span></div>
+        <div class="r"><span>TMDB, TVmaze</span><span>{{Название, год, сезон и серия||The title, the year, the season and the episode}}</span><span>{{выкл.||off}}</span></div>
+        <div class="r"><span>Last.fm, ListenBrainz</span><span>{{Что вы слушали и что играет сейчас||What you listened to and what plays now}}</span><span>{{выкл.||off}}</span></div>
+        <div class="r"><span>Discord</span><span>{{Название и время, только приложению Discord на этом компьютере||The title and time, only to the Discord app on this PC}}</span><span>{{выкл.||off}}</span></div>
+        <div class="r"><span>{{Торренты||Torrents}}</span><span>{{Другие участники видят ваш IP, как в любом клиенте||Other peers see your IP, as with any client}}</span><span>{{когда играет||while playing}}</span></div>
+      </div>
+    </div>
+  </section>
+</main>
+<template id="close">
+  <div class="head">
+    <h2><ru>Скачайте Moonbow</ru><en>Get Moonbow</en></h2>
+    <p class="lead"><ru>Бесплатно, для Windows 10 и 11. Около 47 МБ, без прав администратора.</ru><en>Free, for Windows 10 and 11. About 47 MB, no administrator rights.</en></p>
+    <div><a class="btn lg" href="https://github.com/Piwqust/moonbow/releases/latest"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M0 2.2 6.5 1.3v6.2H0zm7.3-1L16 0v7.5H7.3zM0 8.3h6.5v6.3L0 13.7zm7.3 0H16V16l-8.7-1.2z"/></svg>{{Скачать для Windows||Download for Windows}}</a></div>
+  </div>
+  <div class="next">
+    <a class="next-link" href="@download"><small>{{Дальше||Next}}</small><b>{{Установка||Install}}</b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+    <a class="next-link" href="@roadmap"><small>{{Что будет дальше||What comes next}}</small><b>{{Планы||Roadmap}}</b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+  </div>
+</template>

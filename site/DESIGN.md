@@ -73,8 +73,24 @@ archive shots), frame.jpg (orvey), logo.png (res/moonbow.ico).
   palette centred, VS split (giant 0,42 and a ledger), looks mirrored (five real skins, wipe rises as a bow),
   close centred, footer in columns.
 - Font: Onest woff2, preloaded, swap with a metric-matched fallback (Segoe UI at 93.5 %).
-- `python build.py --dist` writes `dist/`: 79 KB HTML with WebP pictures beside it, for a real server.
-  `index.html` (no flag) keeps everything inline so it opens from disk.
+- `py -3.12 build.py --dist` writes `dist/` (WebP pictures beside the HTML) for a real server;
+  `py -3.12 build.py` writes `out/` to open from disk.
 - QA on dist: audit 0 FAIL 0 WARN, axe 0, CLS 0.039 / 0.005, phone LCP 0.7 s at 60 fps.
   Outside critics: 6.55, 6.75, 7.15, 7.1, 7.2 (each a fresh agent). They keep naming the Raycast hero
   skeleton and the headline defined by a competitor; both are the owner's choices.
+
+## Inner pages (December 2026)
+
+One page for each part of the player: video, library, music, subtitles, torrents, colorist, control, looks,
+privacy, plus install and roadmap. They keep the home page's look (Onest, the dark ground, the moonlight
+spectrum) and are laid out by the design-taste-frontend skill's rules: one section per screen, edges on the
+1280 wrap, words on columns 1-5 and the picture on 6-12, every hero entering once, one scroll moment a page
+from the kit (pinned chapters, liquid type, word highlight, counter rolls, iris, letters assemble, marquee,
+line carries colour; copies in `assets/moments/`, unchanged). Every picture is a real capture of Moonbow
+(`make-page-pictures.py`); the phone remote is the player's own `WebRemote.cpp` page rendered with a stub
+state. Facts come from the code: settings, defaults, keys and the 82 commands of `actions.json`.
+
+Checks: copy-lint 0 FAIL on all eleven pages; consistency 0 FAIL on nine, the other two only on the kit's
+own iris and marquee layers (waived in `.taste-skill/waivers.json`). The finish gate on the video page ended
+OPEN after three rounds, on layout-checker findings for the formats table and the phone framing of the
+pinned chapters.

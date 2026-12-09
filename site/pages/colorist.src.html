@@ -1,0 +1,78 @@
+<title>{{Moonbow: видеоплеер для Windows с видеоскопами и цветокоррекцией||Moonbow: a Windows video player with video scopes and colour grading}}</title>
+<meta name="description" content="{{Вейвформа, парад, вектороскоп, гистограмма и CIE, ложный цвет и зебры поверх кадра, цветовые колёса и LUT .cube прямо в видеоплеере Moonbow. Бесплатно для Windows.||Waveform, parade, vectorscope, histogram and CIE, false colour and zebras over the frame, colour wheels and .cube LUTs inside the Moonbow video player. Free for Windows.}}">
+<style></style>
+<main id="main">
+  <section class="hero" data-enter>
+    <div class="wrap"><div class="hero-text">
+      <div class="words">
+        <h1 data-enter><ru>Видеоплеер для Windows с инструментами колориста</ru><en>A Windows video player with colorist tools</en></h1>
+        <p class="lead" data-enter="2"><ru>Видеоскопы в отдельном окне для второго экрана, ложный цвет поверх кадра и цветокоррекция на видеокарте. Включаются в «Настройки → Колорист».</ru><en>Video scopes in a window of their own for a second screen, false colour over the frame and grading on the GPU. Switch them on in Settings → Colorist.</en></p>
+        <div class="acts" data-enter="3">
+          <a class="btn lg" href="https://github.com/Piwqust/moonbow/releases/latest"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M0 2.2 6.5 1.3v6.2H0zm7.3-1L16 0v7.5H7.3zM0 8.3h6.5v6.3L0 13.7zm7.3 0H16V16l-8.7-1.2z"/></svg>{{Скачать для Windows||Download for Windows}}</a>
+          <a class="btn lg ghost" href="#views">{{Смотреть ложный цвет||See false colour}}</a>
+        </div>
+        <div class="facts" data-enter="3">
+          <div><b>{{10 бит||10-bit}}</b><span>{{шкала 0–1023, гистограмма в 1024 уровня||scale 0–1023, a 1024-level histogram}}</span></div>
+          <div><b>{{200 шагов||200 steps}}</b><span>{{отмены в окне цветокоррекции||of undo in the grading window}}</span></div>
+        </div>
+      </div>
+      <div class="shot" data-enter="2"><div class="frame glow" style="aspect-ratio: 2240 / 1560"><img src="%scopes.jpg" alt="{{Окно видеоскопов: вейвформа, вектороскоп, CIE, парад и гистограмма||The scopes window: waveform, vectorscope, CIE, parade and histogram}}" width="1600" height="1114"></div></div>
+    </div></div>
+  </section>
+
+  <section class="split" id="views">
+    <div class="wrap">
+      <div class="words">
+        <h2><ru>Ложный цвет и зебры в Moonbow</ru><en>False colour and zebras in Moonbow</en></h2>
+        <p class="lead"><ru>Виды поверх кадра считает видеокарта. В углу подпись: какой вид включён и как его читать.</ru><en>The views over the frame run on the GPU. A label in the corner says which view is on and how to read it.</en></p>
+        <ul class="points">
+          <li><b>{{Ложный цвет||False colour}}</b>{{Зоны экспозиции, как на кинокамере, или цвет на каждые 10 %. Ctrl+Shift+E.||Exposure bands as on cinema cameras, or a colour per 10%. Ctrl+Shift+E.}}</li>
+          <li><b>{{Зебры и клиппинг||Zebras and clipping}}</b>{{Зебра от 95 %, вторая для кожи; клиппинг в цвете каждого канала. Ctrl+Shift+Z и C.||Zebras from 95%, a second one for skin; clipping in each channel's colour. Ctrl+Shift+Z and C.}}</li>
+          <li><b>{{Разметка кадра||Frame guides}}</b>{{Безопасные зоны, трети, центр и рамки 2.39:1, 1.85:1, 4:3, 9:16. Ctrl+Shift+G.||Safe areas, thirds, the centre and 2.39:1, 1.85:1, 4:3, 9:16 frame lines. Ctrl+Shift+G.}}</li>
+        </ul>
+      </div>
+      <div class="pic"><div class="frame"><img src="%falsecolor.jpg" alt="{{Ложный цвет поверх кадра с подписью-легендой в углу||False colour over the frame with its legend in the corner}}" width="1600" height="1027" loading="lazy"></div></div>
+    </div>
+  </section>
+
+  <section class="say-split surface" id="grade" data-moment="letters-assemble">
+    <div class="wrap">
+      <div class="words">
+        <h2 class="mo-la__type"><ru>Цветокоррекция в Moonbow</ru><en>Grading in Moonbow</en></h2>
+        <p class="lead"><ru>Окно как цветовая страница монтажной программы: четыре колеса, контраст с опорной точкой, кривые по каналам и баланс белого по щелчку в кадр. Видеоскопы следят за каждым движением.</ru><en>A window laid out like an editor's colour page: four wheels, contrast with its pivot, curves per channel and white balance by a click in the frame. The scopes follow every drag.</en></p>
+      </div>
+      <div class="pic"><div class="frame" style="aspect-ratio: 2560 / 1200"><img src="%grade.jpg" alt="{{Окно цветокоррекции: колёса подъёма, гаммы, усиления и смещения и кривая яркости||The grading window: lift, gamma, gain and offset wheels and the luma curve}}" width="1600" height="750" loading="lazy"></div></div>
+    </div>
+  </section>
+
+  <section class="tab m2">
+    <div class="wrap">
+      <div class="words">
+        <h2><ru>Видеоскопы Moonbow в цифрах</ru><en>Moonbow video scopes in numbers</en></h2>
+        <p class="lead"><ru>Скопы считаются в пикселях своего окна и читают кадр с настройками картинки, в цветовом пространстве самого видео.</ru><en>The scopes are drawn at their window's own pixels and read the frame with the picture settings on, in the video's own colour space.</en></p>
+        <div class="frame mini"><img src="%frame.jpg" alt="{{Кадр с маяком, который читают скопы||A lighthouse frame for the scopes to read}}" width="1600" height="900"></div>
+      </div>
+      <div class="rows">
+        <div class="r h"><span>{{Что||What}}</span><span>{{Как||How}}</span><span>{{Клавиша||Key}}</span></div>
+        <div class="r"><span>{{Вейвформа||Waveform}}</span><span>{{Яркость или R, G, B, в цветах пикселей кадра||Luma or R, G, B, in the pixels' own colours}}</span><span>Ctrl+Shift+W</span></div>
+        <div class="r"><span>{{Вектороскоп||Vectorscope}}</span><span>{{Мишени 75 % и 100 %, линия кожи, увеличение 2× и 4×||75% and 100% targets, the skin line, 2× and 4× zoom}}</span><span>Ctrl+Shift+W</span></div>
+        <div class="r"><span>{{Цветность CIE||CIE chromaticity}}</span><span>{{Треугольники Rec.709, P3 и Rec.2020, точка D65||Rec.709, P3 and Rec.2020 triangles, the D65 point}}</span><span>{{меню скопов||scopes menu}}</span></div>
+        <div class="r"><span>{{Стандарт||Standard}}</span><span>{{BT.709, BT.601, BT.2020 или как у видео; 8 или 10 бит||BT.709, BT.601, BT.2020 or the video's; 8 or 10 bit}}</span><span>{{Колорист||Colorist}}</span></div>
+        <div class="r"><span>{{Пипетка||Colour picker}}</span><span>{{R, G, B, яркость и оттенок под курсором, среднее 3×3 или 9×9||R, G, B, luma and hue under the pointer, a 3×3 or 9×9 average}}</span><span>Ctrl+Shift+K</span></div>
+        <div class="r"><span>{{LUT||LUT}}</span><span>{{Входной .cube до коррекции, вся коррекция в .cube на 33 точки||An input .cube before the grade, the grade saved as a 33-point .cube}}</span><span>Ctrl+Shift+A</span></div>
+        <div class="r"><span>{{До и после||Before and after}}</span><span>{{Линия по кадру: слева без коррекции, справа с ней||A line across the frame: the plain picture on its left}}</span><span>Ctrl+Shift+D</span></div>
+      </div>
+    </div>
+  </section>
+</main>
+<template id="close">
+  <div class="head">
+    <h2><ru>Скачайте Moonbow</ru><en>Get Moonbow</en></h2>
+    <p class="lead"><ru>Бесплатно, для Windows 10 и 11. Около 47 МБ, без прав администратора.</ru><en>Free, for Windows 10 and 11. About 47 MB, no administrator rights.</en></p>
+    <div><a class="btn lg" href="https://github.com/Piwqust/moonbow/releases/latest"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M0 2.2 6.5 1.3v6.2H0zm7.3-1L16 0v7.5H7.3zM0 8.3h6.5v6.3L0 13.7zm7.3 0H16V16l-8.7-1.2z"/></svg>{{Скачать для Windows||Download for Windows}}</a></div>
+  </div>
+  <div class="next">
+    <a class="next-link" href="@control"><small>{{Дальше||Next}}</small><b>{{Управление||Control}}</b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+    <a class="next-link" href="@video"><small>{{Картинка и HDR||The picture and HDR}}</small><b>{{Видео||Video}}</b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+  </div>
+</template>

@@ -1,0 +1,113 @@
+<title>{{Moonbow: видеоплеер для Windows с HDR и ИИ-увеличением||Moonbow: a Windows video player with HDR and AI upscaling}}</title>
+<meta name="description" content="{{Moonbow играет любой файл mpv на видеокарте: HDR, 4K, ИИ-увеличение NVIDIA RTX и Intel, превью на полосе перемотки, картинка в картинке. Бесплатно для Windows 10 и 11.||Moonbow plays every file mpv plays on the graphics card: HDR, 4K, NVIDIA RTX and Intel AI upscaling, previews on the seek bar, picture in picture. Free for Windows 10 and 11.}}">
+<style>
+  /* a double click, the clock to 0.42 s, the frame fading in from black (a demo on a click, never on scroll) */
+  .ff .wrap { height: 100%; display: grid; grid-template-columns: repeat(12, 1fr); column-gap: 24px; align-content: start; }
+  .ff .words { grid-column: 1 / span 5; padding-right: 16px; }
+  .ff .stage { grid-column: 6 / span 7; position: relative; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: #000;
+    box-shadow: 0 0 0 1px rgba(255,255,255,.09), 0 40px 120px rgba(0,0,0,.6); }
+  .ff .stage img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .ff .stage.run img { opacity: 0; animation: fadein .2s linear .22s forwards; }
+  @keyframes fadein { to { opacity: 1; } }
+  .ff .file { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: grid; justify-items: center; gap: 12px; color: #D7D8DD; font-size: 14px; opacity: 0; pointer-events: none; }
+  .ff .stage.run .file { animation: filefade .42s linear forwards; }
+  @keyframes filefade { 0%, 50% { opacity: 1; } 100% { opacity: 0; } }
+  .ff .file svg { width: 64px; height: 64px; }
+  .big-n { margin-top: 12px; font-size: clamp(96px, 10vw, 160px); line-height: 1; letter-spacing: -0.06em; font-weight: 640; font-variant-numeric: tabular-nums;
+    background: linear-gradient(100deg, #DDE9FF 10%, #CDF0E2 40%, #FFE9B8 70%, #FFD6BE); -webkit-background-clip: text; background-clip: text; color: transparent; padding-bottom: .06em; }
+  .big-n small { font-size: .3em; letter-spacing: -0.02em; -webkit-text-fill-color: var(--muted); }
+  .ff .btn { margin-top: 24px; }
+  .ff .stage { aspect-ratio: 4 / 3; }
+  @media (max-width: 1023px) { .ff .words, .ff .stage { grid-column: 1 / -1; } .ff .stage { margin-top: 32px; aspect-ratio: 16 / 9; } }
+</style>
+<main id="main">
+  <section class="hero" data-enter>
+    <div class="wrap"><div class="hero-text">
+      <div class="words">
+        <h1 data-enter><ru>Видеоплеер для Windows с HDR и ИИ-увеличением</ru><en>A Windows video player with HDR and AI upscaling</en></h1>
+        <p class="lead" data-enter="2"><ru>Moonbow играет всё, что открывает mpv, и считает картинку на видеокарте: от старого AVI до 4K HDR в AV1.</ru><en>Moonbow plays everything mpv opens and draws the picture on the graphics card: from an old AVI to 4K HDR in AV1.</en></p>
+        <div class="acts" data-enter="3">
+          <a class="btn lg" href="https://github.com/Piwqust/moonbow/releases/latest"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M0 2.2 6.5 1.3v6.2H0zm7.3-1L16 0v7.5H7.3zM0 8.3h6.5v6.3L0 13.7zm7.3 0H16V16l-8.7-1.2z"/></svg>{{Скачать для Windows||Download for Windows}}</a>
+          <a class="btn lg ghost" href="#watch">{{Смотреть плеер в работе||See the player at work}}</a>
+        </div>
+        <div class="facts" data-enter="3">
+          <div><b>{{0,42 с||0.42 s}}</b><span>{{от двойного щелчка до кадра 1080p||from a double click to a 1080p frame}}</span></div>
+          <div><b>HDR10</b><span>{{на HDR-экран, с подгонкой яркости для обычного||to an HDR screen, tone-mapped for a plain one}}</span></div>
+        </div>
+      </div>
+      <div class="shot" data-enter="2"><div class="frame glow"><img src="%hero.jpg" alt="{{Moonbow играет серию с субтитрами||Moonbow plays an episode with subtitles}}" width="1600" height="1027"></div></div>
+    </div></div>
+  </section>
+
+  <section class="section m2" id="watch" data-moment="pinned-chapters">
+    <div class="wrap mo-pc__grid">
+      <div class="mo-pc__text">
+        <h2><ru>Плеер во время просмотра</ru><en>The player while you watch</en></h2>
+        <ol class="mo-pc__steps">
+          <li class="mo-pc__step">
+            <h3>{{Превью кадра на полосе перемотки||Frame previews on the seek bar}}</h3>
+            <p>{{Наведите на полосу: над ней кадр, время и глава. Стрелки двигают на 10 с, с Ctrl на минуту, с Ctrl+Shift на пять.||Point at the bar: the frame, the time and the chapter show above it. Arrows move 10 s, with Ctrl a minute, with Ctrl+Shift five.}}</p>
+            <figure class="mo-pc__visual"><img src="%seek.jpg" alt="{{Превью кадра над полосой перемотки||A frame preview over the seek bar}}" width="1600" height="1027" loading="lazy"></figure>
+          </li>
+          <li class="mo-pc__step">
+            <h3>{{Увеличивает видео ИИ от NVIDIA RTX и Intel||Upscales video with NVIDIA RTX and Intel AI}}</h3>
+            <p>{{ИИ-увеличение NVIDIA RTX и Intel, HDR из обычного видео, дебандинг. Статистика поверх кадра показывает, что включено.||NVIDIA RTX and Intel AI upscaling, HDR from plain video, debanding. The statistics over the frame show what is on.}}</p>
+            <figure class="mo-pc__visual"><img src="%stats.jpg" alt="{{Статистика воспроизведения поверх кадра||Playback statistics over the frame}}" width="1600" height="1027" loading="lazy"></figure>
+          </li>
+          <li class="mo-pc__step">
+            <h3>{{Звук и субтитры в одной панели плеера||Audio and subtitles in one player panel}}</h3>
+            <p>{{Кнопки «Аудио» и «Субтитры» открывают одну панель: дорожка, задержка, размер и место на экране.||The Audio and Subtitles buttons open one panel: the track, the delay, the size and the place on screen.}}</p>
+            <figure class="mo-pc__visual"><img src="%subtitles.jpg" alt="{{Панель субтитров над кадром||The subtitles panel over the frame}}" width="1600" height="1027" loading="lazy"></figure>
+          </li>
+        </ol>
+      </div>
+      <div class="mo-pc__visuals frame"></div>
+    </div>
+  </section>
+
+  <section class="ff" id="first-frame" data-demo="first-frame">
+    <div class="wrap">
+      <div class="words">
+        <h2><ru>Фильм в Moonbow за 0,42 секунды</ru><en>A film in Moonbow in 0.42 seconds</en></h2>
+        <p class="big-n" aria-hidden="true"><span class="n">{{0,42||0.42}}</span><small> {{с||s}}</small></p>
+        <p class="lead"><ru>Окно и плеер рисуются раньше, чем готов движок, а кадр проявляется из чёрного за 200 мс, без вспышки.</ru><en>The window and the player are drawn before the engine is ready, and the frame fades in from black in 200 ms, with no flash.</en></p>
+        <button class="btn ghost" type="button">{{Открыть фильм ещё раз||Open the film again}}</button>
+      </div>
+      <div class="stage">
+        <img src="%frame.jpg" alt="{{Кадр фильма в окне Moonbow||A film frame in the Moonbow window}}" width="1600" height="900" loading="lazy">
+        <div class="file" aria-hidden="true"><svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 6h26l12 12v40H14z"/><path d="M40 6v12h12"/><path d="m28 30 10 7-10 7z"/></svg><span>{{Дом у моря S01E04.mp4||House by the Sea S01E04.mp4}}</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="tab m2">
+    <div class="wrap">
+      <div class="words">
+        <h2><ru>Форматы, которые играет Moonbow</ru><en>Formats Moonbow plays</en></h2>
+        <p class="lead"><ru>Внутри libmpv, движок mpv: кодеки уже в плеере, паки докачивать не нужно.</ru><en>Inside is libmpv, the engine of mpv: the codecs come with the player, no packs to install.</en></p>
+        <div class="frame mini"><img src="%library.jpg" alt="{{Медиатека Moonbow с фильмами и сериалами||The Moonbow library with films and series}}" width="1600" height="1027"></div>
+      </div>
+      <div class="rows">
+        <div class="r h"><span>{{Что||What}}</span><span>{{Как||How}}</span><span>{{Клавиша||Key}}</span></div>
+        <div class="r"><span>{{Файлы||Files}}</span><span>MKV, MP4, AVI, MOV, WebM, TS, M2TS, MXF, AV1, HEVC</span><span>Ctrl+O</span></div>
+        <div class="r"><span>{{Декодирование||Decoding}}</span><span>{{Авто, Direct3D 11, NVIDIA NVDEC, DXVA2||Auto, Direct3D 11, NVIDIA NVDEC, DXVA2}}</span><span>—</span></div>
+        <div class="r"><span>DVD {{и||and}} Blu-ray</span><span>{{Образ .iso или папка, меню диска со стрелками||An .iso image or a folder, the disc menu by arrow keys}}</span><span>Ctrl+O</span></div>
+        <div class="r"><span>{{Потоки и радио||Streams and radio}}</span><span>{{Ссылка на видео, трансляцию или станцию; подкасты||A link to a video, a live stream or a station; podcasts}}</span><span>Ctrl+V</span></div>
+        <div class="r"><span>YouTube</span><span>{{Через yt-dlp.exe, положенный рядом с Moonbow.exe||With yt-dlp.exe placed next to Moonbow.exe}}</span><span>Ctrl+V</span></div>
+        <div class="r"><span>{{Снимок кадра||Snapshot}}</span><span>{{PNG, JPEG или WebP, с субтитрами или без||PNG, JPEG or WebP, with or without subtitles}}</span><span>Ctrl+Shift+S</span></div>
+        <div class="r"><span>{{Картинка в картинке||Picture in picture}}</span><span>{{Маленькое окно поверх других, пока вы работаете||A small window over the others while you work}}</span><span>Ctrl+Shift+P</span></div>
+      </div>
+    </div>
+  </section>
+</main>
+<template id="close">
+  <div class="head">
+    <h2><ru>Скачайте Moonbow</ru><en>Get Moonbow</en></h2>
+    <p class="lead"><ru>Бесплатно, для Windows 10 и 11. Около 47 МБ, без прав администратора.</ru><en>Free, for Windows 10 and 11. About 47 MB, no administrator rights.</en></p>
+    <div><a class="btn lg" href="https://github.com/Piwqust/moonbow/releases/latest"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M0 2.2 6.5 1.3v6.2H0zm7.3-1L16 0v7.5H7.3zM0 8.3h6.5v6.3L0 13.7zm7.3 0H16V16l-8.7-1.2z"/></svg>{{Скачать для Windows||Download for Windows}}</a></div>
+  </div>
+  <div class="next">
+    <a class="next-link" href="@library"><small>{{Дальше||Next}}</small><b>{{Медиатека и сериалы||Library and series}}</b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+    <a class="next-link" href="@subtitles"><small>{{Тоже о просмотре||Also about watching}}</small><b>{{Субтитры||Subtitles}}</b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+  </div>
+</template>

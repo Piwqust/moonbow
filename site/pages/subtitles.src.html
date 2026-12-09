@@ -1,0 +1,107 @@
+<title>{{Moonbow: видеоплеер для Windows с поиском субтитров||Moonbow: a Windows video player that finds subtitles}}</title>
+<meta name="description" content="{{Moonbow ищет субтитры в OpenSubtitles прямо из окна и сам скачивает недостающие. Пять стилей, двое субтитров сразу, восемь форматов. Бесплатно для Windows 10 и 11.||Moonbow searches OpenSubtitles from its window and downloads missing subtitles itself. Five styles, two subtitle tracks at once, eight formats. Free for Windows 10 and 11.}}">
+<style>
+  /* five presets as SubStyle.cpp sets them: Segoe UI Semibold, white, a thin outline, a shadow or a 75 % box */
+  .styles .stage { position: relative; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: #000; box-shadow: 0 0 0 1px rgba(255,255,255,.09), 0 40px 120px rgba(0,0,0,.6); }
+  .styles .stage img { width: 100%; height: 100%; object-fit: cover; }
+  .styles .cue { position: absolute; left: 50%; bottom: 7%; transform: translateX(-50%); max-width: 86%; text-align: center; font: 600 clamp(18px, 2.1vw, 30px)/1.25 'Segoe UI Semibold', 'Segoe UI', sans-serif; color: #fff; padding: 2px 10px; white-space: nowrap;
+    text-shadow: -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000, 0 3px 8px rgba(0,0,0,.6); transition: color .25s, background .25s, text-shadow .25s; }
+  .styles [data-style="shadow"] .cue { text-shadow: 0 2px 6px rgba(0,0,0,.85), 0 0 2px rgba(0,0,0,.6); }
+  .styles [data-style="box"] .cue { font-family: 'Segoe UI', sans-serif; font-weight: 400; background: rgba(0,0,0,.75); text-shadow: none; border-radius: 2px; }
+  .styles [data-style="yellow"] .cue { color: #FFE14D; }
+  .styles [data-style="classic"] .cue { font-family: sans-serif; font-weight: 400; text-shadow: -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000, 0 3px 6px rgba(0,0,0,.5); }
+  .seg { margin-top: 28px; display: flex; flex-wrap: wrap; gap: 8px; }
+  .seg button { font: inherit; font-size: 15px; color: var(--muted); background: rgba(255,255,255,.04); border: 0; box-shadow: inset 0 0 0 1px var(--line); border-radius: 9px; padding: 11px 16px; cursor: pointer; transition: color .2s, background .2s, transform .15s; }
+  .seg button:hover { color: var(--ink); background: rgba(255,255,255,.08); transform: translateY(-1px); }
+  .seg button:active { transform: scale(.97); }
+  .seg button[aria-pressed="true"] { color: #0B0C10; background: #F3F3F5; box-shadow: none; }
+  .figs { grid-column: 1 / -1; margin-top: 56px; display: grid; grid-template-columns: repeat(2, 1fr); gap: 24px; padding-top: 28px; border-top: 1px solid var(--line); }
+  .figs .t-stat { font-size: 38px; font-weight: 600; letter-spacing: -0.02em; line-height: 1; color: var(--ink); }
+  .figs > div > span { display: block; margin-top: 10px; color: var(--muted); font-size: 15px; }
+  @media (max-width: 760px) { .figs { grid-template-columns: 1fr; gap: 16px; } .figs .t-stat { font-size: 28px; } .styles .cue { white-space: normal; } }
+</style>
+<main id="main">
+  <section class="hero" data-enter>
+    <div class="wrap"><div class="hero-text">
+      <div class="words">
+        <h1 data-enter><ru>Видеоплеер для Windows с поиском субтитров</ru><en>A Windows video player that finds subtitles</en></h1>
+        <p class="lead" data-enter="2"><ru>Moonbow ищет субтитры в OpenSubtitles прямо из окна и сам скачивает недостающие на вашем языке. Пять стилей, двое субтитров сразу.</ru><en>Moonbow searches OpenSubtitles from its own window and downloads missing subtitles in your language by itself. Five styles, two tracks at once.</en></p>
+        <div class="acts" data-enter="3">
+          <a class="btn lg" href="https://github.com/Piwqust/moonbow/releases/latest"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M0 2.2 6.5 1.3v6.2H0zm7.3-1L16 0v7.5H7.3zM0 8.3h6.5v6.3L0 13.7zm7.3 0H16V16l-8.7-1.2z"/></svg>{{Скачать для Windows||Download for Windows}}</a>
+          <a class="btn lg ghost" href="#styles">{{Сравнить стили субтитров||Compare the subtitle styles}}</a>
+        </div>
+        <div class="facts" data-enter="3">
+          <div><b>{{8 форматов||8 formats}}</b><span>SRT, ASS, SSA, VTT, SUB, SUP, IDX, SMI</span></div>
+          <div><b>{{50 мс||50 ms}}</b><span>{{шаг сдвига субтитров по Shift+H и Shift+G||a subtitle shift step on Shift+H and Shift+G}}</span></div>
+        </div>
+      </div>
+      <div class="shot" data-enter="2"><div class="frame glow"><img src="%subtitles.jpg" alt="{{Панель субтитров над кадром: дорожки, поиск в интернете, стиль, синхронизация||The subtitles panel over the frame: tracks, online search, style, sync}}" width="1600" height="1027"></div></div>
+    </div></div>
+  </section>
+
+  <section class="split styles" id="styles" data-demo="substyles">
+    <div class="wrap">
+      <div class="words">
+        <h2><ru>Пять стилей субтитров Moonbow</ru><en>Five Moonbow subtitle styles</en></h2>
+        <p class="lead"><ru>Стиль выбирается на настоящем кадре в настройках. Буквы остаются чёткими, а субтитры могут встать в чёрные полосы под кадром.</ru><en>You pick a style on a real frame in Settings. The letters stay sharp, and subtitles can sit in the black bars under the picture.</en></p>
+        <div class="seg" role="group" aria-label="{{Стиль субтитров||Subtitle style}}">
+          <button type="button" data-s="standard" aria-pressed="true">{{Стандартный||Standard}}</button>
+          <button type="button" data-s="shadow" aria-pressed="false">{{Тень||Shadow}}</button>
+          <button type="button" data-s="box" aria-pressed="false">{{Плашка||Box}}</button>
+          <button type="button" data-s="yellow" aria-pressed="false">{{Жёлтый||Yellow}}</button>
+          <button type="button" data-s="classic" aria-pressed="false">{{Классический||Classic}}</button>
+        </div>
+        <div class="figs" data-moment="counter-rolls">
+          <div><p class="t-stat">5</p><span>{{стилей, от тонкой обводки до жёлтого, как на DVD||styles, from a thin outline to DVD yellow}}</span></div>
+          <div><p class="t-stat">2</p><span>{{дорожки сразу: вторые субтитры сверху||tracks at once: the second on top}}</span></div>
+        </div>
+      </div>
+      <div class="pic"><div class="stage" data-style="standard" data-ui><img src="%frame.jpg" alt="{{Кадр с маяком и строкой субтитров||A lighthouse frame with a subtitle line}}" width="1600" height="900" loading="lazy"><span class="cue">{{Свет на маяке зажигают в шесть.||They light the lighthouse at six.}}</span></div></div>
+    </div>
+  </section>
+
+  <section class="split surface" id="search">
+    <div class="wrap">
+      <div class="words">
+        <h2><ru>Поиск в OpenSubtitles из Moonbow</ru><en>OpenSubtitles search from Moonbow</en></h2>
+        <p class="lead"><ru>Плеер ищет по отпечатку файла, поэтому находит субтитры именно для вашего релиза, и сам включает скачанные.</ru><en>The player searches by the file's fingerprint, so it finds subtitles timed for your release, and turns on what it downloaded.</en></p>
+        <ul class="points">
+          <li><b>{{Загрузка недостающих||Download missing subtitles}}</b>{{Нет субтитров на вашем языке? Moonbow найдёт их, сохранит рядом с видео и включит.||No subtitles in your language? Moonbow finds them, saves them next to the video and turns them on.}}</li>
+          <li><b>{{Ваш бесплатный ключ||Your own free key}}</b>{{Окно поиска говорит, что уходит в OpenSubtitles, и где взять ключ. Без ключа поиск выключен.||The search window says what goes to OpenSubtitles and where the key comes from. Without a key, search is off.}}</li>
+        </ul>
+      </div>
+      <div class="pic"><div class="frame" style="aspect-ratio: 2096 / 1730"><img src="%subsettings.jpg" alt="{{Настройки субтитров с предпросмотром стиля на кадре||Subtitle settings with a style preview on a frame}}" width="1600" height="1321" loading="lazy"></div></div>
+    </div>
+  </section>
+
+  <section class="tab m2">
+    <div class="wrap">
+      <div class="words">
+        <h2><ru>Субтитры в Moonbow по шагам</ru><en>Subtitles in Moonbow, step by step</en></h2>
+        <p class="lead"><ru>Файлы рядом с видео подключаются сами, а сдвиг и положение меняются клавишами, не открывая настроек.</ru><en>Files next to the video load by themselves, and the shift and the position change by keys, with no settings to open.</en></p>
+        <div class="frame mini"><img src="%hero.jpg" alt="{{Серия с субтитрами внизу кадра||An episode with subtitles at the bottom of the frame}}" width="1600" height="1027"></div>
+      </div>
+      <div class="rows">
+        <div class="r h"><span>{{Что||What}}</span><span>{{Как||How}}</span><span>{{Клавиша||Key}}</span></div>
+        <div class="r"><span>{{Подключение||Loading}}</span><span>{{Файлы рядом с видео и в папках subs и Subs||Files next to the video and in subs and Subs folders}}</span><span>{{само||automatic}}</span></div>
+        <div class="r"><span>{{Следующие||Next track}}</span><span>{{Переключить дорожку субтитров по кругу||Cycle through the subtitle tracks}}</span><span>V</span></div>
+        <div class="r"><span>{{Скрыть||Hide}}</span><span>{{Убрать и вернуть субтитры||Hide and bring back the subtitles}}</span><span>Shift+V</span></div>
+        <div class="r"><span>{{Сдвиг||Shift}}</span><span>{{Раньше или позже на 50 мс за нажатие||Earlier or later by 50 ms a press}}</span><span>Shift+G / H</span></div>
+        <div class="r"><span>{{Положение||Position}}</span><span>{{Выше или ниже на экране||Higher or lower on screen}}</span><span>Alt+↑ / ↓</span></div>
+        <div class="r"><span>{{Кодировка||Encoding}}</span><span>{{Определяется сама, можно выбрать вручную||Detected by itself, or picked by hand}}</span><span>{{Настройки||Settings}}</span></div>
+        <div class="r"><span>{{Оформленные ASS||Styled ASS}}</span><span>{{Свой стиль поверх, только если вы попросите||Your style over them only if you ask}}</span><span>{{выкл.||off}}</span></div>
+      </div>
+    </div>
+  </section>
+</main>
+<template id="close">
+  <div class="head">
+    <h2><ru>Скачайте Moonbow</ru><en>Get Moonbow</en></h2>
+    <p class="lead"><ru>Бесплатно, для Windows 10 и 11. Около 47 МБ, без прав администратора.</ru><en>Free, for Windows 10 and 11. About 47 MB, no administrator rights.</en></p>
+    <div><a class="btn lg" href="https://github.com/Piwqust/moonbow/releases/latest"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M0 2.2 6.5 1.3v6.2H0zm7.3-1L16 0v7.5H7.3zM0 8.3h6.5v6.3L0 13.7zm7.3 0H16V16l-8.7-1.2z"/></svg>{{Скачать для Windows||Download for Windows}}</a></div>
+  </div>
+  <div class="next">
+    <a class="next-link" href="@torrents"><small>{{Дальше||Next}}</small><b>{{Торренты||Torrents}}</b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+    <a class="next-link" href="@privacy"><small>{{Что уходит в OpenSubtitles||What goes to OpenSubtitles}}</small><b>{{Приватность||Privacy}}</b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+  </div>
+</template>

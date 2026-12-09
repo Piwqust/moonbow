@@ -1,0 +1,87 @@
+<title>{{Moonbow: медиатека для фильмов и сериалов на Windows||Moonbow: a film and series library for Windows}}</title>
+<meta name="description" content="{{Медиатека Moonbow собирает фильмы, сериалы по сезонам и музыку из ваших папок, помнит, где вы остановились, и пропускает заставки даже без глав. Бесплатно для Windows 10 и 11.||The Moonbow library gathers films, series by season and music from your folders, remembers where you stopped and skips intros even without chapters. Free for Windows 10 and 11.}}">
+<style>
+  .intro-map { grid-column: 1 / -1; margin-top: 48px; display: grid; gap: 18px; }
+  .intro-map .trk { display: grid; gap: 8px; }
+  .intro-map .nm { font: 13.5px/1.3 var(--mono); color: var(--muted); }
+  .intro-map .bar { position: relative; height: 64px; border-radius: 10px; box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
+  .intro-map .wave { position: absolute; inset: 27% 0; background: repeating-linear-gradient(90deg, rgba(255,255,255,.16) 0 2px, transparent 2px 6px); }
+  .intro-map .hit { position: absolute; top: 0; bottom: 0; left: var(--a); width: var(--b); background: rgba(205,240,226,.16); box-shadow: inset 0 0 0 1px rgba(205,240,226,.55); border-radius: 8px; font: 600 12.5px/1 var(--font-display); font-style: normal; color: #CDF0E2; padding: 8px 10px; white-space: nowrap; }
+  .intro-map .skip-btn { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); font-size: 14px; font-weight: 600; color: #0B0C10; background: #F3F3F5; border-radius: 9px; padding: 9px 14px; }
+  @media (max-width: 760px) { .intro-map .trk { grid-template-columns: 1fr; gap: 8px; } .intro-map .hit { width: auto; min-width: 40%; } }
+</style>
+<main id="main">
+  <section class="hero" data-enter>
+    <div class="wrap"><div class="hero-text">
+      <div class="words">
+        <h1 data-enter><ru>Медиатека для фильмов и сериалов на Windows</ru><en>A film and series library for Windows</en></h1>
+        <p class="lead" data-enter="2"><ru>Укажите папки, и Moonbow соберёт фильмы, сериалы по сезонам и музыку. Главная помнит, что вы смотрели и сколько осталось.</ru><en>Point Moonbow at your folders and it gathers films, series by season and music. The home page remembers what you watched and how much is left.</en></p>
+        <div class="acts" data-enter="3">
+          <a class="btn lg" href="https://github.com/Piwqust/moonbow/releases/latest"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M0 2.2 6.5 1.3v6.2H0zm7.3-1L16 0v7.5H7.3zM0 8.3h6.5v6.3L0 13.7zm7.3 0H16V16l-8.7-1.2z"/></svg>{{Скачать для Windows||Download for Windows}}</a>
+          <a class="btn lg ghost" href="#series">{{Смотреть сериалы в медиатеке||See series in the library}}</a>
+        </div>
+        <div class="facts" data-enter="3">
+          <div><b>{{0,1 с||0.1 s}}</b><span>{{проверка 3 500 файлов при следующих запусках||to check 3,500 files on later starts}}</span></div>
+          <div><b>{{4 потока||4 threads}}</b><span>{{сканируют папки в фоне, кэш сохраняется по ходу||scan folders in the background, the cache saved as they go}}</span></div>
+        </div>
+      </div>
+      <div class="shot" data-enter="2"><div class="frame glow"><img src="%library.jpg" alt="{{Главная медиатеки: продолжить просмотр, частые папки, недавно добавленное||The library home: continue watching, frequent folders, recently added}}" width="1600" height="1027"></div></div>
+    </div></div>
+  </section>
+
+  <section class="split" id="series">
+    <div class="wrap">
+      <div class="words">
+        <h2><ru>Сериалы по сезонам в Moonbow</ru><en>Series by season in Moonbow</en></h2>
+        <p class="lead"><ru>Серии раскладываются по сезонам сами: по S01E02, 1x02, названиям аниме-релизов и папкам «Season 2».</ru><en>Episodes sort themselves into seasons: by S01E02, 1x02, anime release names and "Season 2" folders.</en></p>
+        <ul class="points">
+          <li><b>{{Следующая серия||Next episode}}</b>{{Карточка над титрами предлагает следующую серию, а выбранные дорожка звука и субтитры переходят на неё.||A card over the credits offers the next episode, and your audio and subtitle picks carry over to it.}}</li>
+          <li><b>{{Настройки сериала||Series Settings}}</b>{{Если имена файлов путают плеер, скажите ему: это сериал, сезон 2, или это вовсе не сериал.||When file names confuse the player, tell it: this is a series, season 2, or not a series at all.}}</li>
+        </ul>
+      </div>
+      <div class="pic"><div class="frame"><img src="%series.jpg" alt="{{Первый сезон сериала: шесть серий с кадрами и местом остановки||A first season: six episodes with stills and where you stopped}}" width="1600" height="1027" loading="lazy"></div></div>
+    </div>
+  </section>
+
+  <section class="statement ground-surface" id="intro">
+    <div class="wrap">
+      <h2 class="say mo-lt__type" data-moment="liquid-type"><ru>Заставка пропускается даже без глав в файле</ru><en>Skip intro works even with no chapters in the file</en></h2>
+      <p class="lead"><ru>Moonbow сравнивает первые минуты соседних серий у вас на компьютере и находит общую песню. Кнопка «Пропустить заставку» встаёт над ней, ничего не уходит в сеть. Выключается в «Настройки → Воспроизведение».</ru><en>Moonbow compares the first minutes of neighbouring episodes on your PC and finds the song they share. The Skip intro button sits over it, and nothing goes online. Turn it off in Settings → Playback.</en></p>
+      <div class="intro-map" data-ui role="img" aria-label="{{Две соседние серии: у обеих одна и та же песня заставки, в разное время||Two neighbouring episodes share the same intro song at different times}}">
+        <div class="trk" style="--a: 8%; --b: 21%"><span class="nm">S01E03 · {{Пирс||Pier}}</span><span class="bar"><span class="wave"></span><i class="hit">{{Заставка||Intro}} 1:12–2:41</i></span></div>
+        <div class="trk" style="--a: 3%; --b: 16%"><span class="nm">S01E04 · {{Звездопад||Starfall}}</span><span class="bar"><span class="wave"></span><i class="hit">{{Заставка||Intro}} 0:24–1:53</i><b class="skip-btn">{{Пропустить заставку||Skip intro}}</b></span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="tab m2">
+    <div class="wrap">
+      <div class="words">
+        <h2><ru>Что ещё умеет медиатека Moonbow</ru><en>What else the Moonbow library does</en></h2>
+        <p class="lead"><ru>Медиатека читает теги сама, без кодек-паков, и не теряет файлы, если сетевая папка отвалилась.</ru><en>The library reads tags itself, with no codec packs, and keeps its files when a network folder drops out.</en></p>
+        <div class="frame mini"><img src="%sepia.jpg" alt="{{Главная медиатеки в оформлении «Сепия»||The library home in the Sepia look}}" width="1600" height="1027"></div>
+      </div>
+      <div class="rows">
+        <div class="r h"><span>{{Что||What}}</span><span>{{Как||How}}</span><span>{{Где||Where}}</span></div>
+        <div class="r"><span>{{Папки||Folders}}</span><span>{{Следит за изменениями и сканирует при запуске||Watches for changes and scans on start}}</span><span>{{Медиатека||Library}}</span></div>
+        <div class="r"><span>{{Теги||Tags}}</span><span>MP3, FLAC, Ogg, Opus, M4A, WAV, AIFF, APE, WavPack</span><span>{{Медиатека||Library}}</span></div>
+        <div class="r"><span>{{Музыка||Music}}</span><span>{{Альбомы с дисками, исполнители, жанры, песни||Albums with discs, artists, genres, songs}}</span><span>{{Музыка||Music}}</span></div>
+        <div class="r"><span>{{Плейлисты||Playlists}}</span><span>{{Свои списки, импорт и экспорт M3U и M3U8||Your own lists, M3U and M3U8 in and out}}</span><span>{{Плейлисты||Playlists}}</span></div>
+        <div class="r"><span>{{История||History}}</span><span>{{Всё просмотренное; файлы по маске не запоминаются||All you watched; masked files are never kept}}</span><span>{{Приватность||Privacy}}</span></div>
+        <div class="r"><span>{{Обложки||Covers}}</span><span>{{Обложки песен и кадры видео в Проводнике||Song covers and video stills in File Explorer}}</span><span>Windows</span></div>
+        <div class="r"><span>{{Длинные пути||Long paths}}</span><span>{{Файлы с путём длиннее 260 символов играют||Files with paths over 260 characters play}}</span><span>—</span></div>
+      </div>
+    </div>
+  </section>
+</main>
+<template id="close">
+  <div class="head">
+    <h2><ru>Скачайте Moonbow</ru><en>Get Moonbow</en></h2>
+    <p class="lead"><ru>Бесплатно, для Windows 10 и 11. Около 47 МБ, без прав администратора.</ru><en>Free, for Windows 10 and 11. About 47 MB, no administrator rights.</en></p>
+    <div><a class="btn lg" href="https://github.com/Piwqust/moonbow/releases/latest"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M0 2.2 6.5 1.3v6.2H0zm7.3-1L16 0v7.5H7.3zM0 8.3h6.5v6.3L0 13.7zm7.3 0H16V16l-8.7-1.2z"/></svg>{{Скачать для Windows||Download for Windows}}</a></div>
+  </div>
+  <div class="next">
+    <a class="next-link" href="@music"><small>{{Дальше||Next}}</small><b>{{Музыка и звук||Music and sound}}</b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+    <a class="next-link" href="@torrents"><small>{{Тоже о сериалах||Also about series}}</small><b>{{Торренты||Torrents}}</b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+  </div>
+</template>

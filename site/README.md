@@ -1,19 +1,29 @@
 # Moonbow website
 
-https://moonbow.angleford.co: English at `/`, Russian at `/ru/`. One static page per language, no framework and no
-third-party scripts. The design and why it looks this way: [DESIGN.md](DESIGN.md).
+https://moonbow.angleford.co: English at `/`, Russian at `/ru/`. The home page plus one page for each part of the
+player (video, library, music, subtitles, torrents, colorist, control, looks, privacy) and the install and roadmap
+pages. No framework and no third-party scripts. The design and why it looks this way: [DESIGN.md](DESIGN.md).
 
 ## Build
 
+Pillow is needed (`py -3.12` has it here).
+
 ```powershell
-python build.py           # index.html (English) and index.ru.html: everything inline, open them from disk
-python build.py --dist    # dist/ for the server: pictures as WebP files, the script in app.js (needs Pillow)
+py -3.12 build.py           # out/: every page in both languages, to open from disk
+py -3.12 build.py --dist    # dist/ for the server: pictures as WebP files, the home script in app.js
 ```
 
-`index.src.html` is the source, in Russian. The English page is made from it by `i18n_en.py`; the build stops if a
-translation no longer matches the source or if any Cyrillic is left on the English page. The command search reads
-`actions.json`: `python site/extract_actions.py` (run from the repo root) takes the names and keys from
+`index.src.html` is the home page's source, in Russian. The English page is made from it by `i18n_en.py`; the build
+stops if a translation no longer matches the source or if any Cyrillic is left on an English page. The command search
+reads `actions.json`: `python site/extract_actions.py` (run from the repo root) takes the names and keys from
 `src/app/Actions.cpp` and `i18n/ru.json`. Search words: `keywords.json` and `keywords.en.json`.
+
+The other pages are `pages/<slug>.src.html`, each holding both languages: `<ru>…</ru><en>…</en>` blocks and
+`{{русский||English}}` pairs. `@slug#part` links to another page, `%name.jpg` is a picture from `pages/img/<lang>/` or
+`pages/img/common/`, and `<!--COMMANDS-->` on the control page becomes the full command list. Every page shares
+`pages/_shell.html`, `_shell.css`, the nav and footer of `_nav.css`, `site.js` and `head.js`; the page list and
+the menu live in `pages/pages.py`. The scroll moments in `assets/moments/` are copies of the design-taste kit,
+unchanged.
 
 ## Window screenshots
 
@@ -24,6 +34,7 @@ screen). The demo films, series and albums are made from stills drawn for the si
 node site/shots-tools/make-media.mjs --photos <stills folder>      # Russian library (make-media-en.mjs for English)
 powershell -File site/shots-tools/capture.ps1                       # and themes.ps1, capture-instruments.ps1; *-en.ps1
 python site/make-pictures.py                                        # shots-raw*/ -> modes*/ (desktop) and modes-m*/ (phone)
+py -3.12 site/make-page-pictures.py                                 # shots-raw*/ -> pages/img/{ru,en}/ for the inner pages
 ```
 
 `shots-raw*/` (the PNGs) are not committed.

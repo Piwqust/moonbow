@@ -17,10 +17,10 @@
 <meta property="og:image" content="https://moonbow.angleford.co/og.png">
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Moonbow","operatingSystem":"Windows 10, Windows 11","applicationCategory":"MultimediaApplication","offers":{"@type":"Offer","price":"0","priceCurrency":"RUB"},"license":"https://www.gnu.org/licenses/gpl-3.0.html","url":"https://moonbow.angleford.co/"}</script>
-<link rel="icon" href="logo.png">
-<link rel="preload" href="Onest-Variable.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" href="{{ROOT}}logo.png">
+<link rel="preload" href="{{ROOT}}Onest-Variable.woff2" as="font" type="font/woff2" crossorigin>
 <style>
-  @font-face { font-family: 'Onest'; src: url('Onest-Variable.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
+  @font-face { font-family: 'Onest'; src: url('{{ROOT}}Onest-Variable.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
   @font-face { font-family: 'Onest Fallback'; src: local('Segoe UI'), local('Arial'); size-adjust: 93.5%; ascent-override: 98%; descent-override: 26%; line-gap-override: 0%; }
   :root {
     --bg: #07080B; --surface: #0E0F14; --ink: #F3F3F5; --muted: #9B9CA4; --faint: #8E8F99;
@@ -36,25 +36,6 @@
   .skip:focus { top: 16px; }
   :focus-visible { outline: 2px solid #fff; outline-offset: 3px; border-radius: 6px; }
 
-  /* nav: one floating bar, as wide as the content */
-  .nav { position: fixed; top: 0; left: 0; right: 0; z-index: 20; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
-    padding: 16px 32px; background: linear-gradient(rgba(7,8,11,.9), rgba(7,8,11,0)); transition: background .3s, box-shadow .3s; }
-  .nav.solid { background: rgba(7,8,11,.78); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); box-shadow: 0 1px 0 var(--line); }
-  .nav .end { display: flex; justify-content: flex-end; align-items: center; gap: 6px; }
-  .brand { display: flex; align-items: center; gap: 10px; font-weight: 620; font-size: 16px; justify-self: start; }
-  .brand img { width: 26px; height: 26px; border-radius: 7px; }
-  .nav .links { display: flex; gap: 4px; }
-  .nav .links a { color: var(--muted); font-size: 14.5px; padding: 8px 12px; border-radius: 8px; transition: color .2s, background .2s; }
-  .nav .links a { position: relative; }
-  .nav .links a::after { content: ''; position: absolute; left: 12px; right: 12px; bottom: 4px; height: 1px; background: currentColor; transform: scaleX(0); transform-origin: left; transition: transform .3s var(--ease); }
-  .nav .links a:hover { color: var(--ink); }
-  .nav .links a:hover::after { transform: scaleX(1); }
-  .brand img { transition: transform .5s var(--ease); }
-  .brand:hover img { transform: rotate(-12deg) scale(1.08); }
-  .gh { color: var(--muted); font-size: 14.5px; padding: 8px 12px; transition: color .2s; }
-  .gh { position: relative; }
-  .gh::after { content: ''; position: absolute; left: 12px; right: 12px; bottom: 4px; height: 1px; background: currentColor; transform: scaleX(0); transform-origin: left; transition: transform .3s var(--ease); }
-  .gh:hover { color: var(--ink); } .gh:hover::after { transform: scaleX(1); }
   .btn { display: inline-flex; align-items: center; gap: 9px; background: #F3F3F5; color: #0B0C10; font-weight: 560; font-size: 15px;
     padding: 10px 16px; border-radius: 9px; box-shadow: 0 1px 0 rgba(255,255,255,.6) inset, 0 6px 20px rgba(0,0,0,.35);
     transition: transform .18s var(--ease), background .18s; }
@@ -124,7 +105,7 @@
   .bar-top .wc { margin-left: auto; display: flex; }
   .bar-top .wc span { width: 46px; height: 40px; display: grid; place-items: center; }
   .ico { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-  .screen { position: relative; aspect-ratio: 16 / 7.6; background: #000 url('frame.jpg') center / cover no-repeat; margin: 0 8px; border-radius: 4px; overflow: hidden; }
+  .screen { position: relative; aspect-ratio: 16 / 7.6; background: #000 url('{{ROOT}}frame.jpg') center / cover no-repeat; margin: 0 8px; border-radius: 4px; overflow: hidden; }
   .screen::after { content: ''; position: absolute; inset: 0; background: rgba(0,0,0,.28); }
   .pal { position: absolute; z-index: 4; right: 4%; top: 7%; width: min(470px, 48%); background: rgba(23,24,29,.94);
     border: 1px solid rgba(255,255,255,.09); border-radius: 12px; box-shadow: 0 24px 60px rgba(0,0,0,.55); overflow: hidden; backdrop-filter: blur(10px); }
@@ -247,8 +228,6 @@
   .lead a:hover, .rnote a:hover { text-decoration-color: currentColor; }
   h3 { margin: 0; font-weight: 600; letter-spacing: -0.015em; }
   code { font-family: var(--mono); font-size: .88em; color: #D7D8DD; }
-  [data-reveal] > * { opacity: 0; transform: translateY(18px); transition: opacity .8s var(--ease), transform .8s var(--ease); transition-delay: calc(var(--i, 0) * 60ms); }
-  [data-reveal].in > * { opacity: 1; transform: none; }
 
   /* everything inside: the heading stays while the spec sheet scrolls past */
   .inside { display: grid; grid-template-columns: minmax(300px, 32%) 1fr; gap: 64px; padding: 120px 48px 80px; max-width: 1360px; margin: 0 auto; align-items: start; }
@@ -316,16 +295,8 @@
   .qs details[open] p { animation: open .4s var(--ease); }
   @keyframes open { from { opacity: 0; transform: translateY(-6px); } }
 
-  footer { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 32px; padding: 48px 48px 56px; font-size: 14.5px; color: var(--faint); border-top: 1px solid var(--line); }
-  .fbrand { display: flex; gap: 14px; align-items: flex-start; } .fbrand img { border-radius: 9px; }
-  .fbrand b { display: block; color: var(--ink); font-size: 17px; font-weight: 620; margin-bottom: 4px; }
-  .fcol { display: grid; gap: 10px; align-content: start; } .fcol b { color: var(--ink); font-weight: 560; margin-bottom: 4px; }
-  .flinks { display: flex; gap: 22px; flex-wrap: wrap; }
-  footer a { color: var(--muted); transition: color .2s; padding: 12px 0; margin: -12px 0; } footer a:hover { color: var(--ink); }
   @media (max-width: 760px) {
     .stage[data-mode] .shot { transform: none; }
-    .nav { padding: 12px 16px; grid-template-columns: 1fr auto; }
-    .nav .links, .gh { display: none; }
     .hero-copy { padding: 0 16px; }
     .sub { font-size: 17px; }
     .fine { flex-direction: column; gap: 8px; }
@@ -347,7 +318,6 @@
     .themes { grid-template-columns: 1fr; gap: 24px; padding: 72px 16px 32px; }
     .themes .shot { justify-self: center; }
     .looks { grid-template-columns: 1fr 1fr; }
-    footer { grid-template-columns: 1fr; gap: 24px; padding: 32px 16px; }
     .modes .stage { padding: 64px 16px 16px; gap: 14px; }
     .shot, .themes .shot { height: auto; width: calc(100vw - 32px); max-height: none; aspect-ratio: 4 / 5; overflow: hidden; border-radius: 12px;
       box-shadow: 0 0 0 1px rgba(255,255,255,.08), 0 30px 80px rgba(0,0,0,.6); }
@@ -380,23 +350,15 @@
     .line time, .line .st { text-align: left; }
     .qs details p { padding-right: 4px; }
   }
-  @media (prefers-reduced-motion: reduce) { [data-reveal] > * { opacity: 1; transform: none; transition: none; } }
   @media (prefers-reduced-motion: reduce) { .modes { height: auto; } .modes .stage { position: relative; height: auto; min-height: 100vh; } }
   @media (prefers-reduced-motion: reduce) { [data-enter] { animation: none; opacity: 1; transform: none; filter: none; } }
   @media (prefers-reduced-motion: reduce) { .race .bar i { transform: none; transition: none; } }
   @media (prefers-reduced-motion: reduce) { .peek { animation: none; } .btn.lg:hover::before, .btn.lg:hover::after { animation: none; } }
+/*NAV_CSS*/
 </style>
 </head>
 <body>
-  <a class="skip" href="#main">К содержимому</a>
-  <header class="nav">
-    <a class="brand" href="#"><img src="logo.png" alt="" width="26" height="26">Moonbow</a>
-    <nav class="links" aria-label="Разделы">
-      <a href="#modes">Интерфейс</a><a href="#inside">Возможности</a><a href="#vs">Сравнение с VLC</a><a href="#roadmap">Планы</a><a href="#faq">Вопросы</a>
-    </nav>
-    <div class="end"><a class="gh lang" href="{{OTHER_HREF}}" hreflang="{{OTHER_LANG}}" lang="{{OTHER_LANG}}">{{OTHER_LABEL}}</a><a class="gh" href="https://github.com/Piwqust/moonbow">GitHub</a>
-    <a class="btn ghost" href="https://github.com/Piwqust/moonbow/releases/latest">Скачать</a></div>
-  </header>
+  <!--NAV-->
 
   <main id="main">
     <section class="hero" aria-labelledby="h1">
@@ -485,17 +447,17 @@
           <span><kbd>← →</kbd>на 10 секунд</span><span><kbd>V</kbd>другие субтитры</span><span><kbd>F1</kbd>все клавиши</span>
         </div>
       </div>
-      <ol class="spec" data-reveal>
-        <li><h3>Воспроизведение</h3><p>Всё, что играет mpv: аппаратное декодирование, HDR и 4K. Музыка без пауз и с кроссфейдом, повтор A-B, картинка в картинке, DVD и Blu-ray с меню.</p></li>
-        <li><h3>Медиатека</h3><p>Фильмы, сериалы по сезонам, музыка по альбомам и исполнителям. «Продолжить просмотр» помнит, сколько осталось. Папки отслеживаются сами, обложки песен видны в Проводнике.</p></li>
-        <li><h3>Сериалы</h3><p>Заставка пропускается даже без глав: плеер сравнивает звук соседних серий у вас на компьютере. Аниме-релизы и E05 узнаются, выбранные дорожки переходят на следующую серию.</p></li>
-        <li><h3>Торренты</h3><p>Перетащите .torrent или magnet-ссылку на окно, и видео пойдёт, пока качается. На диск ничего не пишется. Для провайдеров, которые режут BitTorrent, есть SOCKS5-прокси.</p></li>
-        <li><h3>Субтитры</h3><p>Поиск в OpenSubtitles прямо из плеера, а если на вашем языке субтитров нет, плеер найдёт их сам. Стили Netflix, BBC и YouTube, двое субтитров сразу.</p></li>
-        <li><h3>Музыка</h3><p>Синхронные тексты из .lrc и LRCLIB, караоке по словам, волна песни на полосе перемотки. Скробблинг в Last.fm и ListenBrainz, статус в Discord.</p></li>
-        <li><h3>Звук</h3><p>Громкость по EBU R128, выравнивание без перекодирования, усиление диалогов, VU-стрелки, спектр и гониометр. Любой индикатор открывается в своём окне.</p></li>
-        <li><h3>Колорист</h3><p>Вейвформа, парад, вектороскоп, гистограмма и CIE. Ложный цвет, зебры, разметка кадра, цветовые колёса и кривые на видеокарте, LUT .cube на входе и на выходе.</p></li>
-        <li><h3>Управление</h3><p>Любая команда по Ctrl+K, пульт с телефона по Wi-Fi (QR-код и PIN), медиаклавиши Windows, JSON-канал для своих скриптов.</p></li>
-        <li><h3>Приватность</h3><p>Ни телеметрии, ни учётной записи. Всё сетевое выключено, пока вы его не включите. Исключение одно: проверка обновлений раз в день, и её тоже можно выключить.</p></li>
+      <ol class="spec">
+        <li><h3><a class="tl" href="@video">Воспроизведение</a></h3><p>Всё, что играет mpv: аппаратное декодирование, HDR и 4K. Музыка без пауз и с кроссфейдом, повтор A-B, картинка в картинке, DVD и Blu-ray с меню.</p></li>
+        <li><h3><a class="tl" href="@library">Медиатека</a></h3><p>Фильмы, сериалы по сезонам, музыка по альбомам и исполнителям. «Продолжить просмотр» помнит, сколько осталось. Папки отслеживаются сами, обложки песен видны в Проводнике.</p></li>
+        <li><h3><a class="tl" href="@library">Сериалы</a></h3><p>Заставка пропускается даже без глав: плеер сравнивает звук соседних серий у вас на компьютере. Аниме-релизы и E05 узнаются, выбранные дорожки переходят на следующую серию.</p></li>
+        <li><h3><a class="tl" href="@torrents">Торренты</a></h3><p>Перетащите .torrent или magnet-ссылку на окно, и видео пойдёт, пока качается. На диск ничего не пишется. Для провайдеров, которые режут BitTorrent, есть SOCKS5-прокси.</p></li>
+        <li><h3><a class="tl" href="@subtitles">Субтитры</a></h3><p>Поиск в OpenSubtitles прямо из плеера, а если на вашем языке субтитров нет, плеер найдёт их сам. Пять стилей, от тонкой обводки до жёлтого, как на DVD, и двое субтитров сразу.</p></li>
+        <li><h3><a class="tl" href="@music">Музыка</a></h3><p>Синхронные тексты из .lrc и LRCLIB, караоке по словам, волна песни на полосе перемотки. Скробблинг в Last.fm и ListenBrainz, статус в Discord.</p></li>
+        <li><h3><a class="tl" href="@music">Звук</a></h3><p>Громкость по EBU R128, выравнивание без перекодирования, усиление диалогов, VU-стрелки, спектр и гониометр. Любой индикатор открывается в своём окне.</p></li>
+        <li><h3><a class="tl" href="@colorist">Колорист</a></h3><p>Вейвформа, парад, вектороскоп, гистограмма и CIE. Ложный цвет, зебры, разметка кадра, цветовые колёса и кривые на видеокарте, LUT .cube на входе и на выходе.</p></li>
+        <li><h3><a class="tl" href="@control">Управление</a></h3><p>Любая команда по Ctrl+K, пульт с телефона по Wi-Fi (QR-код и PIN), медиаклавиши Windows, JSON-канал для своих скриптов.</p></li>
+        <li><h3><a class="tl" href="@privacy">Приватность</a></h3><p>Ни телеметрии, ни учётной записи. Всё сетевое выключено, пока вы его не включите. Исключение одно: проверка обновлений раз в день, и её тоже можно выключить.</p></li>
       </ol>
     </section>
 
@@ -548,7 +510,7 @@
         <h2 id="h-install">Три способа поставить</h2>
         <p>Windows 10 или 11, 64 бита. Права администратора не нужны.</p>
       </div>
-      <div class="ways" data-reveal>
+      <div class="ways">
         <article class="way">
           <span class="tag">Для большинства</span>
           <h3>Установщик</h3>
@@ -589,7 +551,7 @@ scoop install moonbow</code></pre>
         <li class="idea"><span class="st">Изучаем</span><div><h3>Субтитры из речи</h3><p>Распознавание речи прямо на компьютере, через Whisper, для видео, к которым субтитров нет нигде.</p></div></li>
         <li class="idea"><span class="st">Изучаем</span><div><h3>DLNA и Chromecast</h3><p>Отправить фильм на телевизор из того же окна, где он играет.</p></div></li>
       </ol>
-      <p class="rnote">Все изменения по версиям: <a href="https://github.com/Piwqust/moonbow/blob/main/CHANGELOG.md">список изменений</a>. Не хватает чего-то важного? <a href="https://github.com/Piwqust/moonbow/issues">Предложите в Issues</a>.</p>
+      <p class="rnote"><a href="@roadmap">Все планы Moonbow</a>. Все изменения по версиям: <a href="https://github.com/Piwqust/moonbow/blob/main/CHANGELOG.md">список изменений</a>. Не хватает чего-то важного? <a href="https://github.com/Piwqust/moonbow/issues">Предложите в Issues</a>.</p>
     </section>
 
     <section class="faq" id="faq" aria-labelledby="h-faq">
@@ -618,11 +580,7 @@ scoop install moonbow</code></pre>
       </div>
     </section>
   </main>
-  <footer>
-    <div class="fbrand"><img src="logo.png" alt="" width="34" height="34"><div><b>Moonbow</b><span>Плеер для Windows 10 и 11. Бесплатно, GPL-3.0.</span></div></div>
-    <nav class="fcol" aria-label="Скачать"><b>Скачать</b><a href="https://github.com/Piwqust/moonbow/releases/latest">Последняя версия</a><a href="https://github.com/Piwqust/moonbow/releases">Все версии</a><a href="#install">Три способа поставить</a></nav>
-    <nav class="fcol" aria-label="Проект"><b>Проект</b><a href="https://github.com/Piwqust/moonbow">Исходный код</a><a href="#roadmap">Планы</a><a href="https://github.com/Piwqust/moonbow/blob/main/CHANGELOG.md">Список изменений</a><a href="https://github.com/Piwqust/moonbow/issues">Сообщить об ошибке</a><a href="https://github.com/Piwqust/moonbow/blob/main/LICENSE">Лицензия GPL-3.0</a><a href="{{OTHER_HREF}}" hreflang="{{OTHER_LANG}}" lang="{{OTHER_LANG}}">{{OTHER_NAME}}</a></nav>
-  </footer>
+  <footer class="site-foot"><div class="nw"><!--FOOT--></div></footer>
 
 <script>
 const ACTIONS = /*ACTIONS*/[];
@@ -794,16 +752,10 @@ const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   };
   if (typing) new IntersectionObserver((e, o) => { if (e[0].isIntersecting) { timer = setTimeout(tick, 500); o.disconnect(); } }, { threshold: .4 }).observe(rows);
 
-  // the Scoop line copies itself
-  document.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click', async () => {
-    const label = b.firstChild.nodeValue;
-    try { await navigator.clipboard.writeText(b.dataset.copy); b.firstChild.nodeValue = 'Скопировано'; }
-    catch { b.firstChild.nodeValue = b.dataset.copy; }
-    setTimeout(() => { b.firstChild.nodeValue = label; }, 1400);
-  }));
 })();
 
 /*SECTIONS_JS*/
 </script>
+<script src="{{ROOT}}site.js" defer></script>
 </body>
 </html>

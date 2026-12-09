@@ -31,7 +31,7 @@ than VLC on the same PC ([measurement](qa/perf/compare)).
   covers in Explorer for audio files.
 - **Torrents.** Add a `.torrent` or a magnet link and it plays: nothing is written to your drive. A SOCKS5 proxy
   for providers that cut BitTorrent.
-- **Subtitles.** Search and download from OpenSubtitles, standard styles (Netflix, BBC, YouTube), dual subtitles.
+- **Subtitles.** Search and download from OpenSubtitles, five styles (Standard, Shadow, Box, Yellow, Classic), dual subtitles.
 - **Music.** Synced lyrics from `.lrc` files and LRCLIB, word-by-word karaoke, a waveform seek bar, Last.fm scrobbling.
 - **Sound.** EBU R128 loudness meters, non-destructive loudness normalisation, dialogue boost, VU meters, spectrum,
   goniometer.

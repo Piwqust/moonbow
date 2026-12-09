@@ -1,0 +1,75 @@
+<title>{{Moonbow: видеоплеер для Windows, который играет торренты||Moonbow: a Windows video player that plays torrents}}</title>
+<meta name="description" content="{{Перетащите .torrent или magnet-ссылку на окно Moonbow: видео пойдёт, пока качается, а на диске ничего не останется. Сезоны, «Продолжить просмотр», прокси SOCKS5. Бесплатно для Windows.||Drop a .torrent or a magnet link on the Moonbow window: the video plays while it downloads and nothing stays on your drive. Seasons, Continue Watching, a SOCKS5 proxy. Free for Windows.}}">
+<style>
+  .buffer .stage { position: relative; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: #000; box-shadow: 0 0 0 1px rgba(255,255,255,.09), 0 40px 120px rgba(0,0,0,.6); }
+  .buffer .stage img { width: 100%; height: 100%; object-fit: cover; filter: brightness(.55); }
+  .buffer .osd { position: absolute; left: 4%; top: 6%; font-size: clamp(16px, 1.6vw, 22px); font-weight: 600; color: #fff; text-shadow: 0 2px 10px rgba(0,0,0,.75); font-variant-numeric: tabular-nums; }
+  .buffer .buf { position: absolute; left: 4%; right: 4%; bottom: 7%; height: 5px; border-radius: 3px; background: rgba(255,255,255,.18); overflow: hidden; }
+  .buffer .buf i { display: block; height: 100%; width: 62%; border-radius: 3px; background: #EDEDF0; transition: width .8s var(--ease); }
+  .buffer .btn { margin-top: 28px; }
+</style>
+<main id="main">
+  <section class="hero" data-enter>
+    <div class="wrap"><div class="hero-text">
+      <div class="words">
+        <h1 data-enter><ru>Видеоплеер для Windows, который играет торренты</ru><en>A Windows video player that plays torrents</en></h1>
+        <p class="lead" data-enter="2"><ru>Перетащите .torrent или magnet-ссылку на окно: видео пойдёт, пока качается, а на диске ничего не останется. Сезон открывается списком серий.</ru><en>Drop a .torrent or a magnet link on the window: the video plays while it downloads and nothing stays on your drive. A season opens as a list of episodes.</en></p>
+        <div class="acts" data-enter="3">
+          <a class="btn lg" href="https://github.com/Piwqust/moonbow/releases/latest"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M0 2.2 6.5 1.3v6.2H0zm7.3-1L16 0v7.5H7.3zM0 8.3h6.5v6.3L0 13.7zm7.3 0H16V16l-8.7-1.2z"/></svg>{{Скачать для Windows||Download for Windows}}</a>
+          <a class="btn lg ghost" href="#stream">{{Смотреть, как идёт поток||See how a stream starts}}</a>
+        </div>
+        <div class="facts" data-enter="3">
+          <div><b>{{512 МБ||512 MB}}</b><span>{{памяти под поток по умолчанию, от 256 МБ до 2 ГБ||of memory for a stream by default, 256 MB to 2 GB}}</span></div>
+          <div><b>{{2 МБ/с||2 MB/s}}</b><span>{{раздача другим, пока вы смотрите||of upload to others while you watch}}</span></div>
+        </div>
+      </div>
+      <div class="shot" data-enter="2"><div class="frame glow" style="aspect-ratio: 5 / 4"><img style="object-position: left top" src="%torrent.jpg" alt="{{Страница торрента: сезон из шести серий, «Воспроизвести всё» и «Копировать magnet-ссылку»||A torrent's page: a season of six episodes, Play All and Copy Magnet Link}}" width="1600" height="1027"></div></div>
+    </div></div>
+  </section>
+
+  <section class="split buffer" id="stream" data-demo="buffer" data-steps='{{[["Подключаюсь · найдено пиров: 3", 4], ["Получаю список файлов · пиры: 11", 9], ["Буферизация 41%", 41], ["Пиры: 24 · 3,1 МБ/с", 76], ["Буферизация 100%", 100]]||[["Connecting · peers found: 3", 4], ["Getting the list of files · peers: 11", 9], ["Buffering 41%", 41], ["Peers: 24 · 3.1 MB/s", 76], ["Buffering 100%", 100]]}}'>
+    <div class="wrap">
+      <div class="words">
+        <h2><ru>Moonbow говорит, как идёт поток</ru><en>Moonbow tells you how a stream is going</en></h2>
+        <p class="lead"><ru>Пока плеер ищет участников и копит запас, он пишет, сколько их и какая скорость. Если она ниже нужной видео, скажет, сколько не хватает.</ru><en>While the player looks for peers and builds a buffer, it says how many there are and how fast it goes. When that is slower than the video needs, it says by how much.</en></p>
+        <ul class="points">
+          <li><b>{{Пять секунд запаса||Five seconds ahead}}</b>{{После остановки плеер ждёт 5 секунд видео, а не одну, поэтому медленный торрент реже встаёт.||After a stall the player waits for 5 seconds of video instead of one, so a slow torrent stops less often.}}</li>
+          <li><b>{{Субтитры и дубляжи внутри||Subtitles and dubs inside}}</b>{{Файлы субтитров из торрента подключаются как обычные, отдельные дорожки звука встают в меню.||Subtitle files inside the torrent load as usual, separate audio tracks join the audio menu.}}</li>
+        </ul>
+        <button class="btn ghost" type="button">{{Запустить торрент заново||Start the torrent again}}</button>
+      </div>
+      <div class="pic"><div class="stage" data-ui><img src="%frame.jpg" alt="{{Кадр серии с сообщением плеера о потоке||An episode frame with the player's stream message}}" width="1600" height="900" loading="lazy"><span class="osd" aria-live="polite">{{Пиры: 24 · 3,1 МБ/с||Peers: 24 · 3.1 MB/s}}</span><span class="buf" aria-hidden="true"><i></i></span></div></div>
+    </div>
+  </section>
+
+  <section class="tab ground-surface m2" id="settings" data-moment="iris-opens" data-moment-opts='{"from": "base"}'>
+    <div class="wrap">
+      <div class="words">
+        <h2><ru>Торренты в Moonbow, по пунктам</ru><en>Torrents in Moonbow, point by point</en></h2>
+        <p class="lead"><ru>Добавленные торренты лежат в своём разделе, а «Продолжить просмотр» и история возвращают на место остановки.</ru><en>Torrents you add have a section of their own, and Continue Watching and History take you back to where you stopped.</en></p>
+        <div class="frame mini"><img src="%library.jpg" alt="{{Главная медиатеки с «Продолжить просмотр»||The library home with Continue Watching}}" width="1600" height="1027"></div>
+      </div>
+      <div class="rows">
+        <div class="r h"><span>{{Что||What}}</span><span>{{Как||How}}</span><span>{{Где||Where}}</span></div>
+        <div class="r"><span>{{Добавить||Add}}</span><span>{{Перетащить файл или ссылку, Ctrl+V, «Добавить торрент»||Drop a file or a link, Ctrl+V, Add torrent}}</span><span>{{Торренты||Torrents}}</span></div>
+        <div class="r"><span>{{Страница||The page}}</span><span>{{Постер, год, рейтинг и описание: сериалы из TVmaze без ключа, фильмы из TMDB с вашим||Poster, year, rating and description: series from TVmaze with no key, films from TMDB with yours}}</span><span>{{выкл.||off}}</span></div>
+        <div class="r"><span>{{Память||Memory}}</span><span>{{256, 512, 1024 или 2048 МБ; на диск ничего не пишется||256, 512, 1024 or 2048 MB; nothing is written to disk}}</span><span>{{Сеть||Network}}</span></div>
+        <div class="r"><span>{{Раздача||Upload}}</span><span>{{Пока вы смотрите; как в любом клиенте, участники видят ваш IP||While you watch; as with any client, peers see your IP}}</span><span>{{Сеть||Network}}</span></div>
+        <div class="r"><span>{{Прокси||Proxy}}</span><span>{{SOCKS5 для провайдеров, которые режут BitTorrent; с ним торренты не идут в обход||SOCKS5 for providers that cut BitTorrent; with it set, nothing goes direct}}</span><span>{{Сеть||Network}}</span></div>
+        <div class="r"><span>{{Порт||Port}}</span><span>{{Роутер открывает порт сам по UPnP и NAT-PMP, пока играет торрент||The router opens a port by UPnP and NAT-PMP while a torrent plays}}</span><span>{{само||automatic}}</span></div>
+        <div class="r"><span>{{Ссылки||Links}}</span><span>{{Файлы .torrent и magnet-ссылки открываются в Moonbow||.torrent files and magnet links open in Moonbow}}</span><span>{{Сеть||Network}}</span></div>
+      </div>
+    </div>
+  </section>
+</main>
+<template id="close">
+  <div class="head">
+    <h2><ru>Скачайте Moonbow</ru><en>Get Moonbow</en></h2>
+    <p class="lead"><ru>Бесплатно, для Windows 10 и 11. Около 47 МБ, без прав администратора.</ru><en>Free, for Windows 10 and 11. About 47 MB, no administrator rights.</en></p>
+    <div><a class="btn lg" href="https://github.com/Piwqust/moonbow/releases/latest"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M0 2.2 6.5 1.3v6.2H0zm7.3-1L16 0v7.5H7.3zM0 8.3h6.5v6.3L0 13.7zm7.3 0H16V16l-8.7-1.2z"/></svg>{{Скачать для Windows||Download for Windows}}</a></div>
+  </div>
+  <div class="next">
+    <a class="next-link" href="@colorist"><small>{{Дальше||Next}}</small><b>{{Колорист||Colorist}}</b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+    <a class="next-link" href="@privacy"><small>{{Что видят другие участники||What other peers see}}</small><b>{{Приватность||Privacy}}</b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+  </div>
+</template>

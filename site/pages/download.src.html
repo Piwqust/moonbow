@@ -1,0 +1,111 @@
+<title>{{Скачать Moonbow: бесплатный видеоплеер для Windows 10 и 11||Download Moonbow: a free video player for Windows 10 and 11}}</title>
+<meta name="description" content="{{Установщик на 47 МБ без прав администратора, портативный zip или Scoop. Обновления подписаны, у каждого файла есть SHA-256, прошлая версия остаётся для отката.||A 47 MB installer with no administrator rights, a portable zip or Scoop. Updates are signed, every file has a SHA-256, and the previous version stays for a rollback.}}">
+<style>
+  .ways-list { list-style: none; margin: 28px 0 0; padding: 0; display: grid; gap: 4px; }
+  .ways-list li { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 16px; padding: 16px 0; border-top: 1px solid var(--line); }
+  .ways-list li:last-child { border-bottom: 1px solid var(--line); }
+  .ways-list b { display: block; font-size: 17px; font-weight: 600; color: var(--ink); }
+  .ways-list span { display: block; margin-top: 4px; font-size: 15px; color: var(--muted); }
+  .term { border-radius: 12px; background: #0C0D11; box-shadow: 0 0 0 1px rgba(255,255,255,.09), 0 40px 120px rgba(0,0,0,.6); overflow: hidden; }
+  .term .bar { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 16px; background: #17181D; font-size: 13px; color: #8E8F99; }
+  .term .bar i { width: 10px; height: 10px; border-radius: 50%; background: #2C2D33; }
+  .term pre { margin: 0; padding: 26px 28px 30px; font: 14.5px/1.75 var(--mono); color: #C9CAD0; white-space: pre-wrap; }
+  .term .p { color: #8E8F99; } .term .c { color: #F3F3F5; } .term .ok { color: #CDF0E2; }
+  .flow { grid-column: 1 / -1; list-style: none; margin: 48px 0 0; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; counter-reset: s; }
+  .flow li { position: relative; padding: 22px 20px 24px; border-radius: 12px; background: rgba(255,255,255,.04); box-shadow: inset 0 0 0 1px var(--line); }
+  .flow li:not(:last-child)::after { content: ''; position: absolute; right: -12px; top: 50%; width: 12px; height: 1px; background: rgba(205,240,226,.5); }
+  .flow small { font: 12px/1 var(--mono); color: #CDF0E2; }
+  .flow b { display: block; margin-top: 14px; font-size: 18px; font-weight: 600; color: var(--ink); }
+  .flow span { display: block; margin-top: 6px; font-size: 14.5px; color: var(--muted); }
+  @media (max-width: 760px) { .flow { grid-template-columns: 1fr; } .flow li::after { display: none; } .ways-list li { grid-template-columns: 1fr; } .ways-list .btn { width: 100%; justify-content: center; } }
+</style>
+<main id="main">
+  <section class="hero" data-enter>
+    <div class="wrap"><div class="hero-text">
+      <div class="words">
+        <h1 data-enter><ru>Скачать видеоплеер Moonbow для Windows</ru><en>Download the Moonbow video player for Windows</en></h1>
+        <p class="lead" data-enter="2"><ru>Бесплатно, для Windows 10 и 11, 64 бита. Плеер ставится для вашей учётной записи, без прав администратора, и дальше обновляется сам.</ru><en>Free, for 64-bit Windows 10 and 11. The player installs for your account, with no administrator rights, and keeps itself up to date.</en></p>
+        <div class="acts" data-enter="3">
+          <a class="btn lg" href="https://github.com/Piwqust/moonbow/releases/latest/download/Moonbow-windows-x64-setup.exe"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M0 2.2 6.5 1.3v6.2H0zm7.3-1L16 0v7.5H7.3zM0 8.3h6.5v6.3L0 13.7zm7.3 0H16V16l-8.7-1.2z"/></svg>{{Скачать для Windows||Download for Windows}}</a>
+          <a class="btn lg ghost" href="#ways">{{Сравнить способы установки||Compare the ways to install}}</a>
+        </div>
+        <div class="facts" data-enter="3">
+          <div><b>{{47 МБ||47 MB}}</b><span>{{установщик, плеер вместе с libmpv||the installer, the player with libmpv}}</span></div>
+          <div><b>0.5.0</b><span>{{последняя версия, 4 декабря 2026||the latest version, 4 December 2026}}</span></div>
+        </div>
+      </div>
+      <div class="shot" data-enter="2"><div class="frame glow"><img src="%oled.jpg" alt="{{Медиатека Moonbow в чёрном оформлении OLED||The Moonbow library in OLED black}}" width="1600" height="1027"></div></div>
+    </div></div>
+  </section>
+
+  <section class="split" id="ways">
+    <div class="wrap">
+      <div class="words">
+        <h2><ru>Три способа поставить Moonbow</ru><en>Three ways to install Moonbow</en></h2>
+        <p class="lead"><ru>Внутри одно и то же: тот же плеер, те же настройки. Разница в том, где он живёт и как обновляется.</ru><en>The same player inside each: the same build, the same settings. They differ in where it lives and how it updates.</en></p>
+        <ul class="ways-list">
+          <li><div><b>{{Установщик||Installer}}</b><span>{{В %LOCALAPPDATA%\Programs\Moonbow. Обновления ставит сам, когда вы закроете плеер.||Into %LOCALAPPDATA%\Programs\Moonbow. It installs updates itself once you close the player.}}</span></div><a class="btn lg" href="https://github.com/Piwqust/moonbow/releases/latest/download/Moonbow-windows-x64-setup.exe">{{Скачать .exe||Get the .exe}}</a></li>
+          <li><div><b>{{Портативный zip||Portable zip}}</b><span>{{Настройки, медиатека и история в папке Data рядом с Moonbow.exe.||Settings, library and history sit in a Data folder beside Moonbow.exe.}}</span></div><a class="btn lg ghost" href="https://github.com/Piwqust/moonbow/releases/latest/download/Moonbow-windows-x64.zip">{{Скачать .zip||Get the .zip}}</a></li>
+          <li><div><b>Scoop</b><span>{{Две команды в терминале; scoop update обновит плеер вместе с остальным.||Two commands in a terminal; scoop update keeps it current with the rest.}}</span></div><button class="btn lg ghost" type="button" data-copy="scoop bucket add moonbow https://github.com/Piwqust/moonbow; scoop install moonbow">{{Скопировать команды||Copy the commands}}</button></li>
+        </ul>
+      </div>
+      <div class="pic"><div class="term" data-ui role="img" aria-label="{{Установка Moonbow через Scoop в PowerShell||Installing Moonbow with Scoop in PowerShell}}">
+        <div class="bar" aria-hidden="true"><i></i><i></i><i></i>PowerShell</div>
+        <pre aria-hidden="true"><span class="p">PS&gt;</span> <span class="c">scoop bucket add moonbow https://github.com/Piwqust/moonbow</span>
+<span class="ok">The moonbow bucket was added successfully.</span>
+<span class="p">PS&gt;</span> <span class="c">scoop install moonbow</span>
+Installing 'moonbow' (0.5.0) [64bit]
+Moonbow-windows-x64.zip (46.8 MB) [=============] 100%
+Checking hash of Moonbow-windows-x64.zip ... ok.
+Extracting Moonbow-windows-x64.zip ... done.
+Creating shim for 'Moonbow'.
+<span class="ok">'moonbow' (0.5.0) was installed successfully!</span></pre>
+      </div></div>
+    </div>
+  </section>
+
+  <section class="statement ground-surface" id="updates">
+    <div class="wrap">
+      <h2 class="say mo-lt__type" data-moment="liquid-type"><ru>Обновления Moonbow подписаны и сверены</ru><en>Moonbow updates are signed and checked</en></h2>
+      <p class="lead"><ru>Плеер раз в день спрашивает GitHub или зеркало сайта, есть ли новая версия. Ответ подписан ключом Moonbow, а скачанный файл сверяется по SHA-256 байт в байт. Прошлая версия остаётся рядом, и к ней можно откатиться.</ru><en>Once a day the player asks GitHub or the site's mirror whether a new version is out. The answer is signed with Moonbow's key, and the downloaded file is checked by SHA-256 byte for byte. The previous version stays beside it for a rollback.</en></p>
+      <ol class="flow" data-visual role="img" aria-label="{{Путь обновления: запрос, подпись, SHA-256, установка при закрытии, откат||The update path: request, signature, SHA-256, install on close, rollback}}">
+        <li><small>1</small><b>{{Запрос||Request}}</b><span>{{GitHub или зеркало, HTTPS||GitHub or the mirror, HTTPS}}</span></li>
+        <li><small>2</small><b>{{Подпись||Signature}}</b><span>{{ключ Moonbow||Moonbow's key}}</span></li>
+        <li><small>3</small><b>SHA-256</b><span>{{файл байт в байт||the file, byte for byte}}</span></li>
+        <li><small>4</small><b>{{Установка||Install}}</b><span>{{когда вы закроете плеер||when you close the player}}</span></li>
+        <li><small>5</small><b>{{Откат||Rollback}}</b><span>{{прошлая версия рядом||the last version kept}}</span></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="tab m2" id="needs">
+    <div class="wrap">
+      <div class="words">
+        <h2><ru>Что нужно для Moonbow</ru><en>What Moonbow needs</en></h2>
+        <p class="lead"><ru>Сборки пока не подписаны платным сертификатом, поэтому SmartScreen спросит при первом запуске: «Подробнее», затем «Выполнить в любом случае».</ru><en>Builds are not signed with a paid certificate yet, so SmartScreen asks on the first start: More info, then Run anyway.</en></p>
+        <div class="frame mini"><img src="%contrast.jpg" alt="{{Медиатека Moonbow в высоком контрасте||The Moonbow library in high contrast}}" width="1600" height="1027"></div>
+      </div>
+      <div class="rows">
+        <div class="r h"><span>{{Что||What}}</span><span>{{Нужно||Needs}}</span><span>{{Заметка||Note}}</span></div>
+        <div class="r"><span>Windows</span><span>{{Windows 10 или 11, 64 бита||Windows 10 or 11, 64-bit}}</span><span>x64</span></div>
+        <div class="r"><span>{{Права||Rights}}</span><span>{{Администратор не нужен ни для установки, ни для обновлений||No administrator for install or updates}}</span><span>{{ваша учётка||your account}}</span></div>
+        <div class="r"><span>{{Видеокарта||GPU}}</span><span>{{Любая с DirectX 11; ИИ-увеличению нужна RTX или Intel||Any with DirectX 11; AI upscaling needs RTX or Intel}}</span><span>D3D11</span></div>
+        <div class="r"><span>{{Визуализации||Visualizations}}</span><span>{{Windows 10 версии 2004 и новее||Windows 10 version 2004 or later}}</span><span>{{музыка||music}}</span></div>
+        <div class="r"><span>{{Ссылки||Links}}</span><span>{{Для YouTube и сайтов положите yt-dlp.exe рядом с Moonbow.exe||For YouTube and sites, put yt-dlp.exe beside Moonbow.exe}}</span><span>{{по желанию||optional}}</span></div>
+        <div class="r"><span>{{Удаление||Uninstall}}</span><span>{{Через «Приложения» в параметрах Windows||From Apps in Windows Settings}}</span><span>—</span></div>
+        <div class="r"><span>{{Код||Source}}</span><span>{{Открытый репозиторий на GitHub, сборка в Visual Studio 2022||An open repository on GitHub, built with Visual Studio 2022}}</span><span>C++</span></div>
+      </div>
+    </div>
+  </section>
+</main>
+<template id="close">
+  <div class="head">
+    <h2><ru>Скачайте Moonbow</ru><en>Get Moonbow</en></h2>
+    <p class="lead"><ru>Бесплатно, для Windows 10 и 11. Около 47 МБ, без прав администратора.</ru><en>Free, for Windows 10 and 11. About 47 MB, no administrator rights.</en></p>
+    <div><a class="btn lg" href="https://github.com/Piwqust/moonbow/releases/latest/download/Moonbow-windows-x64-setup.exe"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M0 2.2 6.5 1.3v6.2H0zm7.3-1L16 0v7.5H7.3zM0 8.3h6.5v6.3L0 13.7zm7.3 0H16V16l-8.7-1.2z"/></svg>{{Скачать для Windows||Download for Windows}}</a></div>
+  </div>
+  <div class="next">
+    <a class="next-link" href="@roadmap"><small>{{Дальше||Next}}</small><b>{{Планы||Roadmap}}</b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+    <a class="next-link" href="@video"><small>{{С чего начать||Where to start}}</small><b>{{Видео||Video}}</b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+  </div>
+</template>

@@ -1,0 +1,109 @@
+<title>{{Moonbow: плеер для Windows с поиском команд и пультом с телефона||Moonbow: a Windows player with a command search and a phone remote}}</title>
+<meta name="description" content="{{82 команды Moonbow по Ctrl+K, свои сочетания клавиш, жесты мыши, пульт с телефона по Wi-Fi и JSON-канал для скриптов. Бесплатно для Windows 10 и 11.||Moonbow's 82 commands by Ctrl+K, your own shortcuts, mouse gestures, a phone remote over Wi-Fi and a JSON pipe for scripts. Free for Windows 10 and 11.}}">
+<style>
+  #commands { --h: 2; }
+  #commands .wrap { height: 100%; display: flex; flex-direction: column; }
+  .cmd-head > div { max-width: 640px; }
+  .cmd-head label { margin-top: 24px; max-width: 640px; display: flex; align-items: center; gap: 12px; height: 56px; border-bottom: 1px solid rgba(255,255,255,.18); color: var(--muted); transition: border-color .2s; }
+  .cmd-head label:focus-within { border-color: var(--ink); }
+  .cmd-head input { flex: 1; min-width: 0; background: none; border: 0; color: var(--ink); font: inherit; font-size: 16px; border-radius: 4px; }
+  .cmd-head input:focus-visible { outline: 2px solid var(--ink); outline-offset: 8px; }
+  .cmd-head .count { font-family: var(--mono); font-size: 12.5px; color: var(--faint); }
+  .cmds { margin-top: 36px; display: grid; grid-template-columns: repeat(3, 1fr); column-gap: 24px; row-gap: 28px; align-items: start; }
+  .cmds summary { list-style: none; cursor: pointer; font-size: 14px; color: var(--faint); padding: 6px 0; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+  .cmds summary::-webkit-details-marker { display: none; }
+  .cmds ul { list-style: none; margin: 0; padding: 0; }
+  .cmds .col { display: grid; gap: 28px; align-content: start; }
+  .cmds li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; font-size: 14.5px; line-height: 1.4; color: #D7D8DD; }
+  .cmds li kbd { font-size: 11.5px; color: var(--muted); align-self: center; }
+  .cmds li[hidden], .cmds details[hidden] { display: none; }
+  .mq-row { margin-top: 36px; }
+  .mq-row ul { list-style: none; margin: 0; padding: 0; display: flex; gap: 64px; }
+  .mq-row li { font-size: 22px; font-weight: 560; letter-spacing: -0.01em; color: #C9CAD0; white-space: nowrap; }
+  .phone { justify-self: start; width: min(100%, 360px); padding: 12px; border-radius: 40px; background: #050507; box-shadow: 0 0 0 1px rgba(255,255,255,.12), 0 40px 120px rgba(0,0,0,.6); }
+  .phone img { display: block; width: 100%; height: auto; border-radius: 28px; }
+  @media (max-width: 1023px) { .cmds { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 760px) { #commands { --h: 1; } .cmds { grid-template-columns: 1fr; } #commands .wrap { height: auto; } }
+</style>
+<main id="main">
+  <section class="hero" data-enter>
+    <div class="wrap"><div class="hero-text">
+      <div class="words">
+        <h1 data-enter><ru>Плеер для Windows, которым управляют с клавиатуры</ru><en>A Windows player you drive from the keyboard</en></h1>
+        <p class="lead" data-enter="2"><ru>Ctrl+K открывает поиск по всем командам и настройкам. Остальное делают клавиши, мышь, телефон в той же сети или ваш скрипт.</ru><en>Ctrl+K opens a search over every command and setting. Keys, the mouse, a phone on the same network or your own script do the rest.</en></p>
+        <div class="acts" data-enter="3">
+          <a class="btn lg" href="https://github.com/Piwqust/moonbow/releases/latest"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M0 2.2 6.5 1.3v6.2H0zm7.3-1L16 0v7.5H7.3zM0 8.3h6.5v6.3L0 13.7zm7.3 0H16V16l-8.7-1.2z"/></svg>{{Скачать для Windows||Download for Windows}}</a>
+          <a class="btn lg ghost" href="#commands">{{Найти команду плеера||Find a player command}}</a>
+        </div>
+        <div class="facts" data-enter="3">
+          <div><b>{{82 команды||82 commands}}</b><span>{{в поиске по Ctrl+K, у каждой можно сменить клавишу||in the Ctrl+K search, each with a key you can change}}</span></div>
+          <div><b>2×</b><span>{{скорость, пока держите кнопку мыши на видео||speed while you hold the mouse button on the video}}</span></div>
+        </div>
+      </div>
+      <div class="shot" data-enter="2"><div class="frame glow" style="aspect-ratio: 5 / 4"><img style="object-position: left top" src="%palette.jpg" alt="{{Поиск команд по Ctrl+K поверх кадра||The Ctrl+K command search over the frame}}" width="1600" height="1027"></div></div>
+    </div></div>
+  </section>
+
+  <section id="commands">
+    <div class="wrap">
+      <div class="cmd-head">
+        <div>
+          <h2><ru>Все 82 команды Moonbow</ru><en>All 82 Moonbow commands</en></h2>
+          <p class="lead"><ru>Тот же список, что в плеере по F1. Клавиши меняются в «Настройки → Управление», есть и набор клавиш YouTube.</ru><en>The same list the player shows on F1. Keys change in Settings → Controls, and there is a YouTube key set too.</en></p>
+        </div>
+        <label><input id="cmd-q" type="search" placeholder="{{Найти команду: субтитры, скорость, громкость||Find a command: subtitles, speed, volume}}" aria-label="{{Найти команду||Find a command}}" autocomplete="off"><span class="count" id="cmd-count"></span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg></label>
+      </div>
+      <!--COMMANDS-->
+      <div class="mq-row" data-moment="marquee-row" data-moment-opts='{"speed": 30}'>
+        <ul class="mo-mq__track"><li>{{Пауза||Play / pause}}</li><li>{{Следующие субтитры||Next subtitles}}</li><li>{{Скорость быстрее||Faster}}</li><li>{{Снимок кадра||Snapshot}}</li><li>{{Картинка в картинке||Picture in picture}}</li><li>{{Повтор A-B||A-B loop}}</li><li>{{Видеоскопы||Video scopes}}</li><li>{{Индикаторы звука||Audio meters}}</li><li>{{Добавить закладку||Add bookmark}}</li><li>{{Полный экран||Fullscreen}}</li></ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="split surface" id="remote">
+    <div class="wrap">
+      <div class="words">
+        <h2><ru>Пульт Moonbow на телефоне</ru><en>The Moonbow remote on your phone</en></h2>
+        <p class="lead"><ru>Включите веб-пульт, отсканируйте QR-код телефоном в той же Wi-Fi сети и введите PIN. Приложение на телефон ставить не нужно.</ru><en>Turn on the web remote, scan the QR code with a phone on the same Wi-Fi and type the PIN. Nothing to install on the phone.</en></p>
+        <ul class="points">
+          <li><b>{{Что умеет пульт||What the remote does}}</b>{{Пауза, ±10 секунд, предыдущий и следующий файл, громкость до 150 %, дорожки звука и субтитров.||Pause, ±10 seconds, previous and next file, volume up to 150%, audio and subtitle tracks.}}</li>
+          <li><b>{{Только ваша сеть||Your network only}}</b>{{Пульт отвечает на порту 8765 в локальной сети и не пускает без PIN. По умолчанию выключен.||The remote answers on port 8765 in your local network and lets no one in without the PIN. Off by default.}}</li>
+        </ul>
+      </div>
+      <div class="pic">
+        <div class="phone"><img src="%remote.jpg" alt="{{Страница пульта Moonbow на телефоне: серия, время, перемотка, кнопки, громкость и дорожки||The Moonbow remote page on a phone: the episode, time, seek bar, buttons, volume and tracks}}" width="420" height="480" loading="lazy"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="tab m2">
+    <div class="wrap">
+      <div class="words">
+        <h2><ru>Мышь, Windows и скрипты в Moonbow</ru><en>The mouse, Windows and scripts in Moonbow</en></h2>
+        <p class="lead"><ru>Каждый жест можно выключить, а для автоматизации есть именованный канал с командами в JSON.</ru><en>Every gesture can be turned off, and for automation there is a named pipe that takes commands in JSON.</en></p>
+        <div class="frame mini"><img src="%dark.jpg" alt="{{Главная медиатеки Moonbow в тёмном оформлении||The Moonbow library home in the dark look}}" width="1600" height="1027"></div>
+      </div>
+      <div class="rows">
+        <div class="r h"><span>{{Что||What}}</span><span>{{Как||How}}</span><span>{{По умолчанию||Default}}</span></div>
+        <div class="r"><span>{{Удержание||Hold}}</span><span>{{Держите кнопку мыши на видео: скорость 2×||Hold the mouse button on the video: 2× speed}}</span><span>{{вкл.||on}}</span></div>
+        <div class="r"><span>{{Края кадра||Frame edges}}</span><span>{{Двойной щелчок у края перематывает, как на YouTube||A double click near an edge seeks, as on YouTube}}</span><span>{{выкл.||off}}</span></div>
+        <div class="r"><span>{{Кнопки мыши||Mouse buttons}}</span><span>{{Средняя — полный экран, боковые — файлы||Middle for fullscreen, side buttons for files}}</span><span>{{вкл.||on}}</span></div>
+        <div class="r"><span>{{Медиаклавиши||Media keys}}</span><span>{{Плашка Windows, клавиши клавиатуры, Ctrl+Alt+Пробел из любой программы||The Windows media card, keyboard keys, Ctrl+Alt+Space from any app}}</span><span>{{частично||partly}}</span></div>
+        <div class="r"><span>{{JSON-канал||JSON pipe}}</span><span><code>\\.\pipe\moonbow-ipc</code>: status, play, pause, seek, volume, open</span><span>{{выкл.||off}}</span></div>
+        <div class="r"><span>{{Командная строка||Command line}}</span><span>{{Файлы, ссылки и magnet, --new-instance для второго окна||Files, links and magnets, --new-instance for a second window}}</span><span>—</span></div>
+        <div class="r"><span>{{Окна||Windows}}</span><span>{{Одно окно Moonbow, файлы из Проводника идут в него||One Moonbow window, files from Explorer go to it}}</span><span>{{вкл.||on}}</span></div>
+      </div>
+    </div>
+  </section>
+</main>
+<template id="close">
+  <div class="head">
+    <h2><ru>Скачайте Moonbow</ru><en>Get Moonbow</en></h2>
+    <p class="lead"><ru>Бесплатно, для Windows 10 и 11. Около 47 МБ, без прав администратора.</ru><en>Free, for Windows 10 and 11. About 47 MB, no administrator rights.</en></p>
+    <div><a class="btn lg" href="https://github.com/Piwqust/moonbow/releases/latest"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M0 2.2 6.5 1.3v6.2H0zm7.3-1L16 0v7.5H7.3zM0 8.3h6.5v6.3L0 13.7zm7.3 0H16V16l-8.7-1.2z"/></svg>{{Скачать для Windows||Download for Windows}}</a></div>
+  </div>
+  <div class="next">
+    <a class="next-link" href="@looks"><small>{{Дальше||Next}}</small><b>{{Оформление||Looks}}</b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+    <a class="next-link" href="@privacy"><small>{{Пульт и сеть||The remote and the network}}</small><b>{{Приватность||Privacy}}</b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+  </div>
+</template>

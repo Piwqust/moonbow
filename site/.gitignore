@@ -5,3 +5,5 @@ shots-raw/
 shots-raw-en/
 .shots*/
 __pycache__/
+out/
+.taste-skill/

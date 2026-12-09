@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 ROOT=${MOONBOW_ROOT:-/var/www/moonbow.angleford.co}
 ssh_opts=(-p "${MOONBOW_SSH_PORT:-22}")
 [ -n "${MOONBOW_SSH_KEY:-}" ] && ssh_opts+=(-i "$MOONBOW_SSH_KEY")
-python build.py --dist
+py -3.12 build.py --dist 2>/dev/null || python build.py --dist
 tar -C dist -czf - . | ssh "${ssh_opts[@]}" "$MOONBOW_SSH" "set -e
   rm -rf '$ROOT.new' && mkdir '$ROOT.new' && tar -C '$ROOT.new' -xzf -
   rm -rf '$ROOT.old'; [ -d '$ROOT' ] && mv '$ROOT' '$ROOT.old'; mv '$ROOT.new' '$ROOT'"

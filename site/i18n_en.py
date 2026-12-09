@@ -11,10 +11,8 @@ PAIRS = [
     ('Фильмы, сериалы, музыка, торренты и субтитры в одном окне. Бесплатно, с открытым кодом.',
      'Films, series, music, torrents and subtitles in one window. Free and open source.'),
     ('"priceCurrency":"RUB"', '"priceCurrency":"USD"'),
-    # nav
-    ('>К содержимому<', '>Skip to content<'),
-    ('aria-label="Разделы"', 'aria-label="Sections"'),
-    ('>Интерфейс<', '>Interface<'), ('>Возможности<', '>Features<'), ('>Сравнение с VLC<', '>vs VLC<'), ('>Планы<', '>Roadmap<'), ('>Вопросы<', '>Questions<'),
+    # the nav and the footer are made by build.py in each language
+    ('>Вопросы<', '>Questions<'),
     # hero
     ('Плеер для Windows, который заменит VLC', 'The Windows player that replaces VLC'),
     ('Фильмы, сериалы, музыка, торренты и&nbsp;субтитры в одном окне. Первый кадр фильма через 0,4 секунды после двойного щелчка.',
@@ -22,7 +20,6 @@ PAIRS = [
     ('Скачать для Windows', 'Download for Windows'),
     ('Windows 10 и 11 · бесплатно, GPL-3.0', 'Windows 10 and 11 · free, GPL-3.0'),
     ('title="Скопировать две команды установки через Scoop"', 'title="Copy the two Scoop install commands"'),
-    ('>Скачать</a>', '>Download</a>'),
     # modes
     ('Одно окно, которое перестраивается под файл', 'One window that rebuilds itself for every file'),
     ('aria-label="Режимы окна"', 'aria-label="Window modes"'),
@@ -61,7 +58,6 @@ PAIRS = [
     ("say(paused ? 'Пауза' : 'Играет')", "say(paused ? 'Paused' : 'Playing')"),
     ("const demo = [['громк', 0], ['субтитры', 2], ['скорость', 0], ['торрент', 0], ['колорист', 0]];",
      "const demo = [['volum', 0], ['subtitles', 1], ['speed', 0], ['torrent', 0], ['colorist', 0]];"),
-    ("b.firstChild.nodeValue = 'Скопировано';", "b.firstChild.nodeValue = 'Copied';"),
     ("const norm = s => s.toLowerCase().replace(/ё/g, 'е');", "const norm = s => s.toLowerCase();"),
     ("split(/[^a-zа-я0-9+]+/)", "split(/[^a-z0-9+]+/)"),
     # VS
@@ -102,8 +98,8 @@ PAIRS = [
      'Skip intro works even without chapters: the player compares the sound of neighbouring episodes on your PC. Anime releases and E05 names are recognised, and your audio and subtitle picks carry over to the next episode.'),
     ('Перетащите .torrent или magnet-ссылку на окно, и видео пойдёт, пока качается. На диск ничего не пишется. Для провайдеров, которые режут BitTorrent, есть SOCKS5-прокси.',
      'Drop a .torrent or a magnet link on the window and the video plays while it downloads. Nothing is written to your drive. A SOCKS5 proxy helps where the provider cuts BitTorrent.'),
-    ('Поиск в OpenSubtitles прямо из плеера, а если на вашем языке субтитров нет, плеер найдёт их сам. Стили Netflix, BBC и YouTube, двое субтитров сразу.',
-     'OpenSubtitles search inside the player, and when a video has none in your language, the player finds them by itself. Netflix, BBC and YouTube styles, two subtitle tracks at once.'),
+    ('Поиск в OpenSubtitles прямо из плеера, а если на вашем языке субтитров нет, плеер найдёт их сам. Пять стилей, от тонкой обводки до жёлтого, как на DVD, и двое субтитров сразу.',
+     'OpenSubtitles search inside the player, and when a video has none in your language, the player finds them by itself. Five styles, from a thin outline to DVD yellow, and two subtitle tracks at once.'),
     ('Синхронные тексты из .lrc и LRCLIB, караоке по словам, волна песни на полосе перемотки. Скробблинг в Last.fm и ListenBrainz, статус в Discord.',
      "Synced lyrics from .lrc files and LRCLIB, word-by-word karaoke, the song's waveform on the seek bar. Scrobbling to Last.fm and ListenBrainz, status in Discord."),
     ('Громкость по EBU R128, выравнивание без перекодирования, усиление диалогов, VU-стрелки, спектр и гониометр. Любой индикатор открывается в своём окне.',
@@ -152,8 +148,8 @@ PAIRS = [
     ('Распознавание речи прямо на компьютере, через Whisper, для видео, к которым субтитров нет нигде.', 'Speech recognition on your own PC, with Whisper, for videos that have no subtitles anywhere.'),
     ('>DLNA и Chromecast<', '>DLNA and Chromecast<'),
     ('Отправить фильм на телевизор из того же окна, где он играет.', 'Send a film to the TV from the window it plays in.'),
-    ('Все изменения по версиям: <a href="https://github.com/Piwqust/moonbow/blob/main/CHANGELOG.md">список изменений</a>. Не хватает чего-то важного? <a href="https://github.com/Piwqust/moonbow/issues">Предложите в Issues</a>.',
-     'Every change, version by version: <a href="https://github.com/Piwqust/moonbow/blob/main/CHANGELOG.md">the changelog</a>. Missing something important? <a href="https://github.com/Piwqust/moonbow/issues">Suggest it in Issues</a>.'),
+    ('<a href="@roadmap">Все планы Moonbow</a>. Все изменения по версиям: <a href="https://github.com/Piwqust/moonbow/blob/main/CHANGELOG.md">список изменений</a>. Не хватает чего-то важного? <a href="https://github.com/Piwqust/moonbow/issues">Предложите в Issues</a>.',
+     '<a href="@roadmap">The whole Moonbow roadmap</a>. Every change, version by version: <a href="https://github.com/Piwqust/moonbow/blob/main/CHANGELOG.md">the changelog</a>. Missing something important? <a href="https://github.com/Piwqust/moonbow/issues">Suggest it in Issues</a>.'),
     # questions
     ('Не нашли ответ? <a href="https://github.com/Piwqust/moonbow/issues">Спросите в Issues</a>, можно по-русски.',
      'No answer here? <a href="https://github.com/Piwqust/moonbow/issues">Ask in Issues</a>, in English or Russian.'),
@@ -181,13 +177,7 @@ PAIRS = [
     ('Как сообщить об ошибке?', 'How do I report a bug?'),
     ('Откройте issue на GitHub. В плеере «Настройки → Общие → Диагностика → Журналы и отчёты о сбоях» открывает папку с журналами: их можно приложить.',
      'Open an issue on GitHub. In the player, Settings → General → Diagnostics → Logs and crash reports opens the folder with the logs, so you can attach them.'),
-    ('>Список изменений<', '>Changelog<'),
-    # close and footer
+    # close
     ('Скачайте Moonbow', 'Get Moonbow'),
     ('Бесплатно и с открытым кодом. Без рекламы, телеметрии и учётной записи.', 'Free and open source. No ads, no telemetry, no account.'),
-    ('Плеер для Windows 10 и 11. Бесплатно, GPL-3.0.', 'A media player for Windows 10 and 11. Free, GPL-3.0.'),
-    ('aria-label="Скачать"', 'aria-label="Download"'), ('<b>Скачать</b>', '<b>Download</b>'),
-    ('>Последняя версия<', '>Latest release<'), ('>Все версии<', '>All releases<'),
-    ('aria-label="Проект"', 'aria-label="Project"'), ('<b>Проект</b>', '<b>Project</b>'),
-    ('>Исходный код<', '>Source code<'), ('>Сообщить об ошибке<', '>Report a bug<'), ('>Лицензия GPL-3.0<', '>GPL-3.0 licence<'),
 ]
