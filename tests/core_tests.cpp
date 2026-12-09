@@ -40,6 +40,7 @@
 #include "../src/setup/UpdateFeed.h"
 #include "../src/torrent/TorrentSource.h"
 #include "../src/video/ContactSheet.h"
+#include "../src/video/DisplayColor.h"
 #include "../src/video/Grade.h"
 #include "../src/video/Scopes.h"
 
@@ -5836,6 +5837,8 @@ void TestQrCode() {
     CHECK(v3.At(8, v3.size - 8));  // always-dark module
 }
 
+#include "display_color_tests.inc"
+
 struct TestCase {
     const char* name;
     void (*fn)();
@@ -5939,6 +5942,15 @@ const TestCase kTests[] = {
     {"ipc_protocol", TestIpcProtocol},
     {"qr_code", TestQrCode},
     {"config_wrong_shape", TestConfigWrongShape},
+    {"edid", TestEdid},
+    {"gamut", TestGamut},
+    {"screen_profile", TestScreenProfile},
+    {"pixel_formats", TestPixelFormats},
+    {"decide_wide_screen", TestDecideWideScreen},
+    {"decide_windows_managed", TestDecideWindowsManaged},
+    {"decide_hdr_screen", TestDecideHdrScreen},
+    {"decide_choices", TestDecideChoices},
+    {"clip_facts", TestClipFacts},
 };
 
 }  // namespace
