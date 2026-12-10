@@ -592,8 +592,11 @@ std::optional<std::string> BuildAf(const Config& c) {
         else
             f.push_back("loudnorm=I=" + Num(c.GetDouble("audio.targetLevel")) + ":TP=-1.5:LRA=11");
     }
-    if (c.GetBool("audio.loudnessAutoGain") && g_measuredLoudnessLufs) {
-        const double gain = audio::LoudnessGainDb(*g_measuredLoudnessLufs, c.GetDouble("audio.loudnessTarget"));
+    // Album: the gain of the whole album, once every song of it is measured; else the song's own.
+    const std::optional<double>& measured =
+        g_albumLoudnessLufs && c.GetString("audio.loudnessFor") == "album" ? g_albumLoudnessLufs : g_measuredLoudnessLufs;
+    if (c.GetBool("audio.loudnessAutoGain") && measured) {
+        const double gain = audio::LoudnessGainDb(*measured, c.GetDouble("audio.loudnessTarget"));
         const double rounded = std::round(gain * 100.0) / 100.0;
         if (std::abs(rounded) >= 0.05) f.push_back("volume=" + Num(rounded) + "dB");
     }
@@ -2355,6 +2358,16 @@ void BuildMedia(Builder& b) {
         .Unit(L"LUFS", L"LUFS")
         .Desc(L"Target integrated loudness level when EBU R128 auto-gain is enabled.",
               L"Целевой уровень интегральной громкости при включённом выравнивании EBU R128.")
+        .When("audio.loudnessAutoGain", "true")
+        .MpvBuild("af", BuildAf);
+    b.Pick("audio.loudnessFor", L"Loudness for", L"Громкость по",
+           {{"track", L"Track", L"Треку"}, {"album", L"Album", L"Альбому"}}, "track")
+        .Desc(L"Track brings every song to the target level. Album keeps the differences between the songs of an "
+              L"album: they get one gain, taken from the whole album once every song of it is measured. The album's "
+              L"loudness is estimated as the mean of its songs' loudness by energy, weighted by their length.",
+              L"«Трек» приводит каждую песню к целевому уровню. «Альбом» сохраняет разницу между песнями альбома: у них "
+              L"одно усиление, которое берётся по всему альбому, когда измерены все его песни. Громкость альбома "
+              L"оценивается как среднее по энергии громкости его песен с учётом их длины.")
         .When("audio.loudnessAutoGain", "true")
         .MpvBuild("af", BuildAf);
     // app/LoudnessScan.h: the row has a status line and the Measure / Stop button.

@@ -131,6 +131,27 @@ void TestLoudScanAlbum() {
     CHECK(album && LoudNear(*album, -16.0, 1e-9));
 }
 
+void TestLoudScanGain() {
+    // The gain toward the target (-16) comes from the song's loudness, or in album mode from its album's,
+    // once the album is known.
+    FreshDataDir(L"loudscan-gain");
+    Config c;
+    c.SetBool("audio.loudnessAutoGain", true);
+    auto af = [&c] { return std::string(FindOption(MpvOptions(c), "af")); };
+    auto has = [&af](const char* what) { return af().find(what) != std::string::npos; };
+    settings::SetMeasuredLoudnessLufs(-20.0, -14.0);
+    CHECK_MSG(has("volume=4dB"), "%s", af().c_str());  // the song: -16 - (-20)
+    c.SetString("audio.loudnessFor", "album");
+    CHECK_MSG(has("volume=-2dB"), "%s", af().c_str());  // the album: -16 - (-14)
+    settings::SetMeasuredLoudnessLufs(-20.0);  // a song of the album is not measured: the song's own
+    CHECK(has("volume=4dB"));
+    c.SetString("audio.loudnessFor", "track");
+    settings::SetMeasuredLoudnessLufs(-20.0, -14.0);
+    CHECK(has("volume=4dB"));
+    settings::SetMeasuredLoudnessLufs(std::nullopt);
+    CHECK(!has("volume"));
+}
+
 void TestLoudScanStore() {
     // The write policy: a timer's call waits for the 10 s, the final one does not.
     using library::LoudnessStore;

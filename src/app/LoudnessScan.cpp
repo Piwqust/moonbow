@@ -107,7 +107,10 @@ void LoudnessScan::OnResult(audio::LoudnessJobResult r) {
     if (tallyValid_) ++(lufs ? tally_.measured : tally_.failed);
     // The song that plays may just have got its value, or its album its last one.
     const Player& player = TheApp().player();
-    if (player.FileSettled() && lib::SamePath(player.LoadedPath(), job.path)) ApplyToPlayer(player.LoadedPath(), false);
+    const Config& cfg = TheApp().config();
+    if (player.FileSettled() && (lib::SamePath(player.LoadedPath(), job.path) ||
+                                 (cfg.GetBool("audio.loudnessAutoGain") && cfg.GetString("audio.loudnessFor") == "album")))
+        ApplyToPlayer(player.LoadedPath(), false);
     changed.Emit();
 }
 
@@ -161,8 +164,22 @@ void LoudnessScan::Keep(const std::wstring& path, double lufs) {
     }
 }
 
-std::optional<double> LoudnessScan::AlbumValue(const std::wstring&) {
-    return std::nullopt;
+// The songs of one album as the library groups them: the same album tag in the same folder, where a
+// "CD 2" subfolder counts as its parent (lib::AlbumFolderKey).
+std::optional<double> LoudnessScan::AlbumValue(const std::wstring& path) {
+    const auto snap = TheApp().library().Current();
+    const library::MediaItem* song = snap->FindItem(path);
+    if (!song || song->album.empty()) return std::nullopt;
+    const std::wstring folder = lib::AlbumFolderKey(*song);
+    const std::wstring album = library::SearchFold(song->album);
+    std::vector<library::AlbumTrack> tracks;
+    for (const library::MediaItem* t : snap->ItemsIn(folder, true)) {
+        if (t->kind != library::MediaKind::Audio || library::SearchFold(t->album) != album || lib::AlbumFolderKey(*t) != folder)
+            continue;
+        const library::LoudnessRecord* r = Store().Find(t->path);
+        tracks.push_back({r ? r->lufs : std::nullopt, t->duration});
+    }
+    return library::AlbumLoudness(tracks);
 }
 
 void LoudnessScan::ApplyToPlayer(const std::wstring& path, bool force) {
@@ -171,9 +188,11 @@ void LoudnessScan::ApplyToPlayer(const std::wstring& path, bool force) {
     const std::optional<double> album = AlbumValue(path);
     settings::SetMeasuredLoudnessLufs(track, album);
     if (!app.config().GetBool("audio.loudnessAutoGain")) return;
-    // The gain follows the value it is made from: it is not set again for the same one.
-    if (!force && track == applied_) return;
-    applied_ = track;
+    // The gain follows the value it is made from, the album's in album mode once it is known: it is not
+    // set again for the same one.
+    const std::optional<double> used = album && app.config().GetString("audio.loudnessFor") == "album" ? album : track;
+    if (!force && used == applied_) return;
+    applied_ = used;
     for (const auto& [name, value] : MpvOptionFor(app.config(), "audio.loudnessAutoGain")) app.player().ApplySetting(name, value);
 }
 

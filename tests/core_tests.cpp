@@ -5945,6 +5945,7 @@ const TestCase kTests[] = {
     {"loudscan_queue", TestLoudScanQueue},
     {"loudscan_stale", TestLoudScanStale},
     {"loudscan_album", TestLoudScanAlbum},
+    {"loudscan_gain", TestLoudScanGain},
     {"loudscan_store", TestLoudScanStore},
     {"music_settings", TestMusicSettings},
     {"skin_parse", TestSkinParse},
