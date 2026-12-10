@@ -6,6 +6,13 @@ The day-by-day development journal (in Russian) is in [`changelog/`](changelog/R
 ## Unreleased
 
 ### Steadier playback
+- **Measuring loudness and finding intros and credits run in a helper process.** The sound of a song is decoded by a
+  second Moonbow process at the lowest priority, so a damaged file can no longer crash or freeze the player, scanning no
+  longer takes a core from it, and the gigabytes of temporary files the scan used to write to `%TEMP%` are gone (200
+  songs: 9.1 GB before, almost nothing now; the player's own processor time for them fell from 164 s to 0.6 s). The
+  values are the same as before to 0.001 LU. A song that kills the helper twice is skipped for the rest of the session;
+  if the helper cannot start at all (security software), the player does the work itself as before. Settings →
+  Performance → **Decode in a separate process** turns it off.
 - **Moonbow notices a frozen window.** When the window stops answering for a few seconds, a report with a dump of every
   thread is written next to the crash reports (`Data\logs`), once for each freeze. If you had to end Moonbow while it
   was frozen, the next start says so and points to the report.
@@ -13,12 +20,15 @@ The day-by-day development journal (in Russian) is in [`changelog/`](changelog/R
   third start puts the settings file aside (as `settings.before-safe-<time>.json`; the last three are kept), opens with
   the defaults and tells you. The library, history and window layout are not touched. `--safe` asks for the same by hand.
 - **Pause when the sound device is disconnected** (Settings → All settings → Playback, on). Unplug the headphones or lose
-  a Bluetooth headset and Moonbow pauses and stays paused, instead of playing on, loud, from the speakers. Screens and
-  digital outputs, which go away when a screen sleeps, don't count.
+  a Bluetooth headset and Moonbow pauses and stays paused, instead of playing on, loud, from the speakers. It follows the
+  device the sound really goes to, also one chosen in the player's audio panel. Screens and digital outputs, which go
+  away when a screen sleeps, don't count.
 - **After the PC wakes up,** Moonbow redraws its windows at once, and if playback sits still it opens the sound output
   again and, if that is not enough, seeks to where it was.
 - **An internet radio comes back by itself** when its stream is cut: a short notice, then a new connection (up to five
-  times in a minute, waiting 1, 2, 4, 8 and 16 seconds); after that the stream counts as ended.
+  tries, waiting 1, 2, 4, 8 and 16 seconds, and again after a try that fails because the server is still down); after
+  that the stream counts as ended. This is for stations started from Network → Radio (My stations and Find stations);
+  any other address that ends is left alone, so a film streamed without a length never starts over.
 - **Previous, next and replay of a subtitle line:** `Shift+,`, `Shift+.` and `R`. With no subtitle track on, a notice
   says so.
 - **Tell Moonbow by hand what is a series.** Right-click a video, a folder or a show card: **This Is a Series…**, **This
