@@ -97,3 +97,15 @@
 {L"Couldn't import settings", L"Не удалось импортировать настройки"},
 {L"Registered for .torrent and magnet links", L"Связь с .torrent и magnet-ссылками настроена"},
 {L"Couldn't register torrent associations", L"Не удалось связать с .torrent и magnet-ссылками"},
+
+// --- Loudness scan of the music library (app/LoudnessScan.cpp, settings/SettingsLoudness.cpp)
+{L"Measure", L"Измерить"},
+{L"Measure Loudness", L"Измерить громкость"},
+{L"Stop Measuring Loudness", L"Остановить измерение громкости"},
+{L"Every song is measured", L"Все песни уже измерены"},
+{L"Measuring the loudness of {0} songs…", L"Измеряем громкость песен: {0}…"},
+{L"Measured the loudness of {0} songs", L"Измерена громкость песен: {0}"},
+{L"No songs to measure in the library", L"В медиатеке нет песен для измерения"},
+{L"{0} of {1} songs measured", L"Измерено песен: {0} из {1}"},
+{L"{0} could not be read", L"не удалось прочитать: {0}"},
+{L"waiting while a video plays", L"ждёт, пока идёт видео"},

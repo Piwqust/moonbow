@@ -1,0 +1,178 @@
+#include "app/LoudnessScan.h"
+
+#include "app/App.h"
+#include "app/I18n.h"
+#include "app/MainWindow.h"
+#include "app/library/LibraryCommon.h"
+#include "app/player/LiveState.h"
+#include "core/Config.h"
+#include "core/Log.h"
+#include "core/SettingsSchema.h"
+#include "ui/Controls.h"
+
+#include <cmath>
+#include <cstdio>
+
+namespace app {
+
+namespace {
+
+// What the scan does not read: a share would be pulled over the network, and a folder kept out of the
+// history is kept out of this too.
+bool LeaveOut(const std::wstring& path) {
+    return lib::OnNetwork(path) || TheApp().history().IsExcluded(path);
+}
+
+}  // namespace
+
+LoudnessScan& LoudnessScan::Get() {
+    static LoudnessScan s;
+    return s;
+}
+
+library::LoudnessStore& LoudnessScan::Store() {
+    if (!store_.Loaded()) store_.Load();
+    return store_;
+}
+
+void LoudnessScan::Start(bool automatic) {
+    App& app = TheApp();
+    if (batch_ || app.Quitting() || !app.main()) return;
+    library::LoudnessTally tally;
+    std::vector<library::LoudnessJob> jobs =
+        library::LoudnessQueue(app.library().Current()->Music(), Store(), LeaveOut, &tally);
+    tally_ = tally;
+    tallyValid_ = true;
+    if (jobs.empty()) {
+        if (!automatic) ShowToast(app.main(), Tr(L"Every song is measured"), "check_selected");
+        changed.Emit();
+        return;
+    }
+    automatic_ = automatic;
+    stopping_ = false;
+    done_ = 0;
+    total_ = jobs.size();
+    audioSeconds_ = workSeconds_ = 0;
+    began_ = std::chrono::steady_clock::now();
+    if (!automatic)
+        ShowToast(app.main(), Fmt(Tr(L"Measuring the loudness of {0} songs…"), {lib::Grouped(static_cast<long long>(total_))}),
+                  "waveform_twotone", 4000);
+    auto post = app.UiPoster();
+    batch_ = std::make_unique<audio::LoudnessBatch>(
+        std::move(jobs), videoPlaying_,
+        [post](audio::LoudnessJobResult r) { post([r = std::move(r)]() mutable { Get().OnResult(std::move(r)); }); },
+        [post](bool completed) { post([completed] { Get().OnEnd(completed); }); });
+    changed.Emit();
+}
+
+void LoudnessScan::Stop() {
+    if (!batch_ || stopping_) return;
+    stopping_ = true;
+    batch_->Stop();  // does not wait: the end comes back as OnEnd
+    changed.Emit();
+}
+
+void LoudnessScan::Shutdown() {
+    batch_.reset();
+    if (store_.Loaded()) store_.Flush();
+}
+
+void LoudnessScan::OnLibraryScanned() {
+    tallyValid_ = false;
+    changed.Emit();
+}
+
+void LoudnessScan::SetVideoPlaying(bool playing) {
+    if (playing == videoPlaying_) return;
+    videoPlaying_ = playing;
+    if (!batch_) return;
+    batch_->SetYield(playing);
+    changed.Emit();
+}
+
+void LoudnessScan::Flush(bool periodic) {
+    if (store_.Loaded()) store_.Flush(periodic);
+}
+
+void LoudnessScan::OnResult(audio::LoudnessJobResult r) {
+    const library::LoudnessJob& job = r.job;
+    std::optional<double> lufs;
+    if (r.result.ok) lufs = std::round(r.result.integratedLufs * 100.0) / 100.0;
+    Store().Put(job.path, {lufs, job.size, job.mtime});
+    ++done_;
+    audioSeconds_ += r.result.seconds;
+    workSeconds_ += r.workSeconds;
+    if (tallyValid_) ++(lufs ? tally_.measured : tally_.failed);
+    // The song that plays may just have got its value, or its album its last one.
+    const Player& player = TheApp().player();
+    if (player.FileSettled() && lib::SamePath(player.LoadedPath(), job.path)) ApplyToPlayer(player.LoadedPath(), false);
+    changed.Emit();
+}
+
+void LoudnessScan::OnEnd(bool completed) {
+    const bool stopped = stopping_;
+    batch_.reset();  // the thread has said its last word: this only joins it
+    stopping_ = false;
+    Store().Flush();
+    tallyValid_ = false;
+    const double all = std::chrono::duration<double>(std::chrono::steady_clock::now() - began_).count();
+    char line[200];
+    std::snprintf(line, sizeof line,
+                  "loudness scan: %zu of %zu songs, %.1f s of sound in %.1f s of work (%.0f x real time), %.1f s all told%s",
+                  done_, total_, audioSeconds_, workSeconds_, workSeconds_ > 0 ? audioSeconds_ / workSeconds_ : 0.0, all,
+                  stopped ? ", stopped" : "");
+    Log(line);
+    App& app = TheApp();
+    if (!app.Quitting() && app.main() && !stopped && !automatic_) {
+        if (completed)
+            ShowToast(app.main(), Fmt(Tr(L"Measured the loudness of {0} songs"), {lib::Grouped(static_cast<long long>(done_))}),
+                      "waveform_twotone");
+        else
+            ShowToast(app.main(), Tr(L"Could not scan loudness"), "info");
+    }
+    changed.Emit();
+    if (completed && automatic_) Start(true);  // songs the library found meanwhile
+}
+
+void LoudnessScan::Recount() {
+    library::LoudnessQueue(TheApp().library().Current()->Music(), Store(), LeaveOut, &tally_);
+    tallyValid_ = true;
+}
+
+std::wstring LoudnessScan::StatusText() {
+    if (!tallyValid_) Recount();
+    if (tally_.songs == 0) return Tr(L"No songs to measure in the library");
+    std::wstring text = Fmt(Tr(L"{0} of {1} songs measured"), {lib::Grouped(static_cast<long long>(tally_.measured)),
+                                                                lib::Grouped(static_cast<long long>(tally_.songs))});
+    if (tally_.failed) text += L" · " + Fmt(Tr(L"{0} could not be read"), {lib::Grouped(static_cast<long long>(tally_.failed))});
+    if (batch_ && videoPlaying_) text += std::wstring(L" · ") + Tr(L"waiting while a video plays");
+    return text;
+}
+
+void LoudnessScan::Keep(const std::wstring& path, double lufs) {
+    uint64_t size = 0;
+    int64_t mtime = 0;
+    if (!std::isfinite(lufs) || !library::FileStamp(path, &size, &mtime)) return;
+    if (Store().Put(path, {std::round(lufs * 100.0) / 100.0, size, mtime})) {
+        tallyValid_ = false;
+        changed.Emit();
+    }
+}
+
+std::optional<double> LoudnessScan::AlbumValue(const std::wstring&) {
+    return std::nullopt;
+}
+
+void LoudnessScan::ApplyToPlayer(const std::wstring& path, bool force) {
+    App& app = TheApp();
+    const std::optional<double> track = Live().StoredLoudness(path);
+    const std::optional<double> album = AlbumValue(path);
+    settings::SetMeasuredLoudnessLufs(track, album);
+    if (!app.config().GetBool("audio.loudnessAutoGain")) return;
+    // The gain follows the value it is made from: it is not set again for the same one.
+    if (!force && track == applied_) return;
+    applied_ = track;
+    for (const auto& [name, value] : MpvOptionFor(app.config(), "audio.loudnessAutoGain")) app.player().ApplySetting(name, value);
+}
+
+}  // namespace app

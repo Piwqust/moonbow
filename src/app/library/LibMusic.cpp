@@ -2,6 +2,7 @@
 // snapshot (the scanner reads and caches them): no file is opened on the UI path.
 #include "Util.h"
 #include "app/I18n.h"
+#include "app/LoudnessScan.h"
 #include "app/MainWindow.h"
 #include "app/StandInArt.h"
 #include "app/library/Pages.h"
@@ -318,6 +319,13 @@ public:
             m.push_back(MenuItem::Separator());
         }
         m.push_back(Item(L"Rescan Library", "refresh", [] { RescanLibrary(); }, !TheApp().library().Scanning()));
+        const bool measuring = LoudnessScan::Get().Running();
+        m.push_back(Item(measuring ? L"Stop Measuring Loudness" : L"Measure Loudness", "waveform_twotone",
+                         [measuring] {
+                             LoudnessScan& scan = LoudnessScan::Get();
+                             if (measuring) scan.Stop(); else scan.Start();
+                         },
+                         !LoudnessScan::Get().Stopping()));
         m.push_back(LibraryFoldersItem());
         return m;
     }

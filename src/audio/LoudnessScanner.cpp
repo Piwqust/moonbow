@@ -87,6 +87,7 @@ LoudnessResult ScanFileLoudness(const MpvApi& api, const std::wstring& path, con
     float peak = 0.0f;
     size_t framesTotal = 0;
     for (;;) {
+        if (cancel && cancel->load()) break;  // hours of sound take seconds to read: a Stop does not wait for them
         const size_t readSamples = fread(buf.data(), sizeof(int16_t), buf.size(), f);
         if (readSamples < 2) break;
         const size_t frames = readSamples / 2;
@@ -100,7 +101,8 @@ LoudnessResult ScanFileLoudness(const MpvApi& api, const std::wstring& path, con
     }
     fclose(f);
 
-    if (framesTotal == 0) return result;
+    if (framesTotal == 0 || (cancel && cancel->load())) return result;
+    result.seconds = static_cast<double>(framesTotal) / kRate;
     const float integrated = meter.Integrated();
     if (integrated <= kLoudnessNone + 1.0f) return result;
     result.ok = true;

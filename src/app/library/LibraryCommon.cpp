@@ -210,7 +210,6 @@ void SearchDebounce::Cancel() {
     timer_ = 0;
 }
 
-namespace {
 // Asking about a network path can block for the network timeout while the share is down.
 bool OnNetwork(const std::wstring& path) {
     if (PathIsUNCW(path.c_str())) return true;
@@ -220,7 +219,6 @@ bool OnNetwork(const std::wstring& path) {
     }
     return false;
 }
-}  // namespace
 
 bool MaybeExists(const std::wstring& path) {
     return OnNetwork(path) || GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES;

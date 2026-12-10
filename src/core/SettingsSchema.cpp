@@ -425,6 +425,7 @@ std::string g_coloristAuto;  // the playing video's matrix for colorist.matrix "
 double g_coloristOut = 1.0;
 double g_gradeSplit = 0;  // SetGradeSplit
 std::optional<double> g_measuredLoudnessLufs;
+std::optional<double> g_albumLoudnessLufs;
 ColorPlan g_colorPlan;  // SetColorPlan
 
 // The colorist's shaders need libplacebo's shader parameters: not on vo=gpu (legacy).
@@ -2356,6 +2357,14 @@ void BuildMedia(Builder& b) {
               L"Целевой уровень интегральной громкости при включённом выравнивании EBU R128.")
         .When("audio.loudnessAutoGain", "true")
         .MpvBuild("af", BuildAf);
+    // app/LoudnessScan.h: the row has a status line and the Measure / Stop button.
+    b.Info("audio.loudnessScan", L"Measure loudness of the music library", L"Измерить громкость медиатеки", "loudness-scan")
+        .Desc(L"Reads every song of the library once and keeps its loudness, so “Apply scanned EBU R128 loudness” "
+              L"works for all of them, not only for songs you scanned by hand. It runs in the background, waits "
+              L"while a video plays, and never changes the files.",
+              L"Читает каждую песню медиатеки один раз и запоминает её громкость, чтобы «Применять измеренную "
+              L"громкость EBU R128» работало для всех песен, а не только для тех, что вы измерили вручную. "
+              L"Работает в фоне, ждёт, пока идёт видео, и не меняет файлы.");
 
     b.Sec("effects", L"Effects", L"Эффекты");
     b.Toggle("audio.eq", L"Equalizer", L"Эквалайзер", false)
@@ -3410,8 +3419,9 @@ const std::string& ColoristView() {
     return g_coloristView;
 }
 
-void SetMeasuredLoudnessLufs(std::optional<double> lufs) {
+void SetMeasuredLoudnessLufs(std::optional<double> lufs, std::optional<double> album) {
     g_measuredLoudnessLufs = lufs;
+    g_albumLoudnessLufs = album;
 }
 
 void SetColorPlan(const ColorPlan& plan) {

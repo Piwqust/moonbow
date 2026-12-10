@@ -1,4 +1,5 @@
 #include "app/player/LiveState.h"
+#include "app/LoudnessScan.h"
 
 #include "Trace.h"
 #include "Util.h"
@@ -972,23 +973,15 @@ void LiveState::BeginFile(bool loaded) {
     const bool all = on && FileSettingsAll();
     fileOpen_ = on;
     fileOpts_ = {};
-    std::optional<double> storedLufs;
     if (!filePath_.empty() && !ExcludedFromMemory(filePath_)) {
         if (const library::FileOptions* f = Store().Find(filePath_)) {
-            storedLufs = f->loudnessLufs;
             if (on) {
                 fileOpts_ = *f;
                 if (loaded) Store().Touch(filePath_);  // least recently used goes first; saved with the next write
             }
         }
     }
-    if (loaded) {
-        settings::SetMeasuredLoudnessLufs(storedLufs);
-        if (Cfg().GetBool("audio.loudnessAutoGain")) {
-            for (const auto& [name, value] : MpvOptionFor(Cfg(), "audio.loudnessAutoGain"))
-                p.ApplySetting(name, value);
-        }
-    }
+    if (loaded) LoudnessScan::Get().ApplyToPlayer(filePath_);
     // Only a choice the user makes from now on changes the stored tracks: a sidecar that is gone
     // stays remembered, mpv's pick in its place is not the user's.
     for (int k = 0; k < 3; ++k) {
@@ -1176,18 +1169,15 @@ void LiveState::LeaveFile() {
 
 std::optional<double> LiveState::StoredLoudness(const std::wstring& path) {
     if (path.empty() || ExcludedFromMemory(path)) return std::nullopt;
+    if (const library::LoudnessRecord* r = LoudnessScan::Get().Store().Find(path); r && r->lufs) return r->lufs;
+    // Measured before loudness.json kept them.
     if (const library::FileOptions* f = Store().Find(path)) return f->loudnessLufs;
     return std::nullopt;
 }
 
 void LiveState::SaveLoudness(const std::wstring& path, double lufs) {
-    if (path.empty() || ExcludedFromMemory(path) || !std::isfinite(lufs)) return;
-    library::FileOptions o;
-    if (const library::FileOptions* f = Store().Find(path)) o = *f;
-    o.loudnessLufs = std::round(lufs * 100.0) / 100.0;
-    Store().Put(path, o);
-    ScheduleSave();
-    if (_wcsicmp(path.c_str(), filePath_.c_str()) == 0) fileOpts_.loudnessLufs = o.loudnessLufs;
+    if (path.empty() || ExcludedFromMemory(path)) return;
+    LoudnessScan::Get().Keep(path, lufs);
 }
 
 void LiveState::FlushFileSettings() {
