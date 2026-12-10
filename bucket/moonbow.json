@@ -1,12 +1,12 @@
 {
-    "version":  "0.4.0",
+    "version":  "0.6.0",
     "description":  "A fast, quiet video and music player for Windows, built on mpv.",
     "homepage":  "https://moonbow.angleford.co",
     "license":  "GPL-3.0-or-later",
     "architecture":  {
                          "64bit":  {
-                                       "url":  "https://github.com/Piwqust/moonbow/releases/download/v0.4.0/Moonbow-windows-x64.zip",
-                                       "hash":  "ba4098cf96d8c1eef37de8c996a40169720dbd95a1a1487ce0e8f7aca7c74f70"
+                                       "url":  "https://github.com/Piwqust/moonbow/releases/download/v0.6.0/Moonbow-windows-x64.zip",
+                                       "hash":  "9989f3002cd75873da9a50f382757826d3c891fe73d10e0460a9ee6d833b1947"
                                    }
                      },
     "pre_install":  [
