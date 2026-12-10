@@ -56,6 +56,10 @@ void LoudnessBatch::Run() {
         }
         const auto began = std::chrono::steady_clock::now();
         LoudnessJobResult out{job, ScanFileLoudness(api, job.path, &stop_), 0};
+        // Not every failure is the file's: the first song of a process sometimes fails to start (seen about
+        // one run in three). Once more before it is kept as not measurable; not after a long wait.
+        if (!out.result.ok && !stop_ && std::chrono::steady_clock::now() - began < std::chrono::seconds(30))
+            out.result = ScanFileLoudness(api, job.path, &stop_);
         const auto worked = std::chrono::steady_clock::now() - began;
         if (stop_) {  // cut short: no result
             completed = false;

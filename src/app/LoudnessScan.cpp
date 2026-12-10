@@ -23,6 +23,8 @@ bool LeaveOut(const std::wstring& path) {
     return lib::OnNetwork(path) || TheApp().history().IsExcluded(path);
 }
 
+std::chrono::steady_clock::time_point g_stopAt;  // for the log: how long the thread takes to end after a Stop
+
 }  // namespace
 
 LoudnessScan& LoudnessScan::Get() {
@@ -68,6 +70,7 @@ void LoudnessScan::Start(bool automatic) {
 void LoudnessScan::Stop() {
     if (!batch_ || stopping_) return;
     stopping_ = true;
+    g_stopAt = std::chrono::steady_clock::now();
     batch_->Stop();  // does not wait: the end comes back as OnEnd
     changed.Emit();
 }
@@ -120,12 +123,15 @@ void LoudnessScan::OnEnd(bool completed) {
     stopping_ = false;
     Store().Flush();
     tallyValid_ = false;
-    const double all = std::chrono::duration<double>(std::chrono::steady_clock::now() - began_).count();
-    char line[200];
+    const auto now = std::chrono::steady_clock::now();
+    char tail[64] = "";
+    if (stopped) std::snprintf(tail, sizeof tail, ", stopped %lld ms after Stop",
+                               static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(now - g_stopAt).count()));
+    char line[240];
     std::snprintf(line, sizeof line,
                   "loudness scan: %zu of %zu songs, %.1f s of sound in %.1f s of work (%.0f x real time), %.1f s all told%s",
-                  done_, total_, audioSeconds_, workSeconds_, workSeconds_ > 0 ? audioSeconds_ / workSeconds_ : 0.0, all,
-                  stopped ? ", stopped" : "");
+                  done_, total_, audioSeconds_, workSeconds_, workSeconds_ > 0 ? audioSeconds_ / workSeconds_ : 0.0,
+                  std::chrono::duration<double>(now - began_).count(), tail);
     Log(line);
     App& app = TheApp();
     if (!app.Quitting() && app.main() && !stopped && !automatic_) {
