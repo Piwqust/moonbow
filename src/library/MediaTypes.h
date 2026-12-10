@@ -86,6 +86,10 @@ bool IsReleaseTag(std::wstring_view word);
 // Card title of an episode file: "S01E02 · Pilot", "S01E02 · Show" when the name has no episode
 // title, or empty when the name is not an episode.
 std::wstring EpisodeLabel(std::wstring_view name);
+// The same for the file `path` (whose name is `name`): when the user has spoken about it or its folder
+// (SeriesOverrideOf) the label follows ParseEpisodePath, so a card never says S01E02 where the library
+// has put the file elsewhere (or nowhere).
+std::wstring EpisodeLabelFor(std::wstring_view path, std::wstring_view name);
 // Season of a folder name: "Season 2", "S02", "Сезон 2", "2 сезон", "Show.Season.2", "Show S01 1080p"
 // -> 2 / 1, with the text before the marker in *show ("Show", may be empty). -1 when the name is
 // not a season.
@@ -96,17 +100,26 @@ int ParseSeasonFolder(std::wstring_view name, std::wstring* show);
 // folder, or the file's folder.
 bool ParseEpisodePath(std::wstring_view path, EpisodeInfo* out);
 
-// The user's word about a folder (the library's "Series settings"), which ParseEpisodePath follows
-// before reading names: its videos are episodes of `show`, season `season` (the episode number
-// from the name, else the first number in it), or with `notSeries` films. Thread-safe.
+// The user's word about a folder or one file ("This is a series" / "This is not a series" in the
+// library's menus), which ParseEpisodePath follows before reading names: the videos of the folder (or
+// the file) are episodes of `show`, season `season` (the episode number from the name, else the first
+// number in it; a single file with no number is episode 1), or with `notSeries` films. A file's word
+// beats its folder's, which beats the names. Thread-safe; saved by SeriesOverrides.h.
 struct SeriesOverride {
     std::wstring show;
     int season = 1;
     bool notSeries = false;
+    bool file = false;  // about one file, not a folder: only tells the two apart when they are saved
 };
-void SetSeriesOverride(const std::wstring& folder, const SeriesOverride* o);  // null removes it
-bool SeriesOverrideFor(std::wstring_view folder, SeriesOverride* out);
-std::vector<std::pair<std::wstring, SeriesOverride>> SeriesOverrides();  // folder paths as given
+// Most words kept: a person types these by hand, so the limit only stops a runaway file.
+constexpr size_t kMaxSeriesOverrides = 5000;
+// null removes it; false when `o` is new and the limit is reached (nothing changes then).
+bool SetSeriesOverride(const std::wstring& path, const SeriesOverride* o);
+bool SeriesOverrideFor(std::wstring_view path, SeriesOverride* out);  // exactly this file or folder
+bool SeriesOverrideOf(std::wstring_view file, SeriesOverride* out);   // the file's own word, else its folder's
+std::vector<std::pair<std::wstring, SeriesOverride>> SeriesOverrides();  // by path
+// Changes with every word set or removed: what a page grouped by ParseEpisodePath is stale after.
+uint64_t SeriesOverrideRevision();
 
 // How well a subtitle file name fits a video (letters and digits only, case-insensitive): 100 same
 // name, 90 the subtitle adds a suffix ("Show_E01_English"), 70 the video adds one, 60 same

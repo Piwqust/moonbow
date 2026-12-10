@@ -19,6 +19,7 @@
 #include "../src/library/MediaLibrary.h"
 #include "../src/library/MediaTypes.h"
 #include "../src/library/Playlists.h"
+#include "../src/library/SeriesOverrides.h"
 #include "../src/library/TagReader.h"
 #include "../src/library/Thumbnails.h"
 #include "../src/app/player/Episodes.h"
@@ -5936,6 +5937,7 @@ void TestQrCode() {
 
 #include "display_color_tests.inc"
 #include "radio_tests.inc"
+#include "series_override_tests.inc"
 #include "audiofocus_tests.inc"
 #include "stability_tests.inc"
 
@@ -6060,6 +6062,12 @@ const TestCase kTests[] = {
     {"decide_choices", TestDecideChoices},
     {"clip_facts", TestClipFacts},
     {"radio_directory", TestRadioDirectory},
+    {"series_word_precedence", TestSeriesWordPrecedence},
+    {"series_word_keys", TestSeriesWordKeys},
+    {"series_word_groups", TestSeriesWordGroups},
+    {"series_word_labels", TestSeriesWordLabels},
+    {"series_word_store", TestSeriesWordStore},
+    {"series_word_hostile", TestSeriesWordHostile},
     {"audio_focus", TestAudioFocus},
     {"hang_detector", TestHangDetector},
     {"safe_start", TestSafeStart},

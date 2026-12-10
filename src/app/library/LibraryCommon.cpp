@@ -259,7 +259,7 @@ std::wstring MediaTitle(const std::wstring& path, const library::MediaItem* item
     if (item) {
         if (item->kind == library::MediaKind::Audio) return item->DisplayTitle();
         // Episodes read "S01E02 · Pilot" instead of the raw "Show.Name.S01E02.Pilot.1080p".
-        if (std::wstring ep = library::EpisodeLabel(item->name); !ep.empty()) return ep;
+        if (std::wstring ep = library::EpisodeLabelFor(item->path, item->name); !ep.empty()) return ep;
         return item->name;
     }
     // Outside the library: a stored title unless it is just the file name (mpv's default title).
@@ -618,24 +618,29 @@ std::vector<MenuItem> AddToPlaylistMenu(SharedQueue items) {
     return out;
 }
 
-// "Series Settings…" only where the question can come up: an episode, a folder already set, or
-// a folder of its own (not a library root) with several videos. A film among films never asks it.
-namespace {
-bool MaySeries(const std::wstring& path) {
-    library::EpisodeInfo ep;
-    if (library::ParseEpisodePath(path, &ep)) return true;
-    const std::wstring folder = library::ParentFolder(path);
-    if (library::SeriesOverrideFor(folder, nullptr)) return true;
+// The series items only where the question can come up: an episode, a word already said about it, or a
+// folder of its own (not a library root) with several videos. A film among films never asks it.
+void AddSeriesItems(std::vector<MenuItem>& m, const std::wstring& path, bool folder) {
     const auto snap = TheApp().library().Current();
-    if (!snap) return false;
-    for (const std::wstring& root : snap->roots)
-        if (SamePath(root, folder)) return false;
+    const std::wstring dir = folder ? path : library::ParentFolder(path);
+    bool episode = !folder && library::ParseEpisodePath(path, nullptr);  // a folder: any video of it
     int videos = 0;
-    for (const library::MediaItem* it : snap->ItemsIn(folder, false))
-        if (it->kind == library::MediaKind::Video && ++videos > 1) return true;
-    return false;
+    bool inRoot = false;
+    if (snap) {
+        for (const library::MediaItem* it : snap->ItemsIn(dir, false))
+            if (it->kind == library::MediaKind::Video) {
+                ++videos;
+                if (folder && !episode) episode = library::ParseEpisodePath(it->path, nullptr);
+            }
+        for (const std::wstring& root : snap->roots) inRoot = inRoot || SamePath(root, dir);
+    }
+    const bool told = library::SeriesOverrideFor(path, nullptr);  // about this very file or folder
+    const bool folderTold = !folder && library::SeriesOverrideFor(dir, nullptr);
+    if (!told && !folderTold && !episode && (videos < 2 || inRoot)) return;
+    m.push_back(Item(L"This Is a Series…", "tv", [path, folder] { ShowSeriesDialog(path, folder); }));
+    if (episode) m.push_back(Item(L"This Is Not a Series", "video", [path, folder] { MarkNotSeries({path}, folder); }));
+    if (told) m.push_back(Item(L"Back to Automatic", "replay", [path] { ForgetSeries({path}); }));
 }
-}  // namespace
 
 std::vector<MenuItem> MediaMenu(const std::wstring& path, SharedQueue queue, int index,
                                 const std::wstring& queueName, bool goToFolder) {
@@ -668,8 +673,7 @@ std::vector<MenuItem> MediaMenu(const std::wstring& path, SharedQueue queue, int
                 TheApp().libraryChanged.Emit();
             }));
         }
-        if (!IsUrl(path) && MaySeries(path))
-            m.push_back(Item(L"Series Settings…", "tv", [path] { ShowSeriesDialog(path); }));
+        if (!IsUrl(path)) AddSeriesItems(m, path, false);
         // TMDB posters (Settings › Privacy): fix a wrong match or go back to the file's thumbnail.
         const library::MediaItem* item = TheApp().library().Current()->FindItem(path);
         if (net::online::MetadataToggle() && !IsUrl(path) && !(item && item->damaged)) {  // a damaged file is no film

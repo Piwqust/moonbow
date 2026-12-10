@@ -34,10 +34,14 @@ void ShowAddSubtitlesDialog(const std::wstring& folderOrPlaylist = {});
 void ShowOnlineSubtitlesDialog(const std::wstring& videoPath = {});
 // TMDB: pick another movie or series for a library video ("Find another match").
 void ShowMetadataMatchDialog(const std::wstring& videoPath);
-// "Series Settings…": what the folder of `videoPath` is, when its names don't say it
-// (library::SeriesOverride). LoadSeriesOverrides reads them at startup, before the library groups.
-void ShowSeriesDialog(const std::wstring& videoPath);
-void LoadSeriesOverrides();
+// "This Is a Series…": what a video (or a folder, `folder`) is when its names don't say it
+// (library::SeriesOverride). The one-click answers: each of `paths` (files, or folders) a film, or the
+// person's word on them forgotten. All of them are saved at once and the pages group again.
+void ShowSeriesDialog(const std::wstring& path, bool folder);
+void MarkNotSeries(const std::vector<std::wstring>& paths, bool folder);
+void ForgetSeries(const std::vector<std::wstring>& paths);
+// The --automation verb "series" (tools/dev/command.ps1); false when the arguments make no sense.
+bool RunSeriesTestCommand(const std::wstring& args, std::wstring* reply);
 void ShowMediaInfoDialog();
 // Version, libmpv/FFmpeg versions and licences; over `host` (Settings) or the main window.
 void ShowAboutDialog(ui::Host* host = nullptr);

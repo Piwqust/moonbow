@@ -20,6 +20,7 @@
 #include "core/Log.h"
 #include "core/Paths.h"
 #include "library/MediaTypes.h"
+#include "library/SeriesOverrides.h"
 #include "ui/Theme.h"
 #include "app/I18n.h"
 #include "app/MainWindow.h"
@@ -557,7 +558,7 @@ int App::Run(HINSTANCE instance, std::vector<std::wstring> args) {
     if (UiValue("onboarded") != "1" && config_.IsDefault("general.language"))
         config_.SetString("general.language", PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_RUSSIAN ? "ru" : "en");
     LoadKeyBindings();
-    LoadSeriesOverrides();  // before the library groups its shows
+    library::LoadSeriesOverrides();  // before the library groups its shows
     ApplyLanguage();
     ApplyTheme();
     Skins::Get().Start(config_);
@@ -2262,6 +2263,13 @@ bool App::AutomationCommand(const std::wstring& command, std::string* reply) {
         main_->onDropFiles({warg});
         r = "drop " + arg;
         return true;
+    }
+
+    if (verb == "series") {  // the library's series words without the dialog: list | clear <path> | set {json}
+        std::wstring out;
+        const bool ok = RunSeriesTestCommand(warg, &out);
+        r = ok ? WideToUtf8(out) : "usage: series list | series clear <path> | series set {\"path\":...,\"file\":true,\"show\":...,\"season\":2}";
+        return ok;
     }
 
     if (verb == "open" || verb == "queue") {

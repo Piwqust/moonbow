@@ -8,6 +8,7 @@
 #include <cwctype>
 #include <initializer_list>
 #include <mutex>
+#include <unordered_map>
 #include <vector>
 
 namespace library {
@@ -312,15 +313,28 @@ bool ParseEpisode(std::wstring_view name, EpisodeInfo* out) {
     return false;
 }
 
-std::wstring EpisodeLabel(std::wstring_view name) {
-    EpisodeInfo ep;
-    if (!ParseEpisode(name, &ep)) return {};
+namespace {
+
+std::wstring LabelOf(const EpisodeInfo& ep) {
     wchar_t code[32];
     swprintf_s(code, L"S%02dE%02d", ep.season, ep.episode);
     std::wstring out = code;
     const std::wstring& rest = ep.title.empty() ? ep.show : ep.title;
     if (!rest.empty()) out += L" · " + rest;
     return out;
+}
+
+}  // namespace
+
+std::wstring EpisodeLabel(std::wstring_view name) {
+    EpisodeInfo ep;
+    return ParseEpisode(name, &ep) ? LabelOf(ep) : std::wstring();
+}
+
+std::wstring EpisodeLabelFor(std::wstring_view path, std::wstring_view name) {
+    if (!SeriesOverrideOf(path, nullptr)) return EpisodeLabel(name);
+    EpisodeInfo ep;
+    return ParseEpisodePath(path, &ep) ? LabelOf(ep) : std::wstring();
 }
 
 namespace {
@@ -470,47 +484,63 @@ int ParseSeasonFolder(std::wstring_view name, std::wstring* show) {
 
 namespace {
 
+struct Spoken {
+    std::wstring path;  // normalized, as the user's file or folder was named
+    SeriesOverride o;
+};
 std::mutex g_overridesMutex;
-std::vector<std::pair<std::wstring, SeriesOverride>> g_overrides;  // folder as given, by PathKey below
-std::vector<std::wstring> g_overrideKeys;
+std::unordered_map<std::wstring, Spoken> g_overrides;  // by PathKey: a file and a folder never share one
+uint64_t g_overridesRevision = 0;
 
 }  // namespace
 
-void SetSeriesOverride(const std::wstring& folder, const SeriesOverride* o) {
-    const std::wstring key = PathKey(folder);
+bool SetSeriesOverride(const std::wstring& path, const SeriesOverride* o) {
+    const std::wstring key = PathKey(path);
     std::lock_guard lock(g_overridesMutex);
-    for (size_t i = 0; i < g_overrideKeys.size(); ++i)
-        if (g_overrideKeys[i] == key) {
-            g_overrideKeys.erase(g_overrideKeys.begin() + static_cast<std::ptrdiff_t>(i));
-            g_overrides.erase(g_overrides.begin() + static_cast<std::ptrdiff_t>(i));
-            break;
-        }
-    if (!o) return;
-    g_overrideKeys.push_back(key);
-    g_overrides.push_back({folder, *o});
+    if (!o) {
+        if (g_overrides.erase(key)) ++g_overridesRevision;
+        return true;
+    }
+    if (g_overrides.size() >= kMaxSeriesOverrides && !g_overrides.count(key)) return false;
+    g_overrides[key] = {NormalizePath(path), *o};
+    ++g_overridesRevision;
+    return true;
 }
 
-bool SeriesOverrideFor(std::wstring_view folder, SeriesOverride* out) {
+bool SeriesOverrideFor(std::wstring_view path, SeriesOverride* out) {
     std::lock_guard lock(g_overridesMutex);
-    if (g_overrideKeys.empty()) return false;
-    const std::wstring key = PathKey(folder);
-    for (size_t i = 0; i < g_overrideKeys.size(); ++i)
-        if (g_overrideKeys[i] == key) {
-            if (out) *out = g_overrides[i].second;
-            return true;
-        }
-    return false;
+    if (g_overrides.empty()) return false;  // the common case costs nothing per file
+    const auto it = g_overrides.find(PathKey(path));
+    if (it == g_overrides.end()) return false;
+    if (out) *out = it->second.o;
+    return true;
+}
+
+bool SeriesOverrideOf(std::wstring_view file, SeriesOverride* out) {
+    return SeriesOverrideFor(file, out) || SeriesOverrideFor(ParentFolder(file), out);
 }
 
 std::vector<std::pair<std::wstring, SeriesOverride>> SeriesOverrides() {
     std::lock_guard lock(g_overridesMutex);
-    return g_overrides;
+    std::vector<const decltype(g_overrides)::value_type*> sorted;  // by key, which is already upper case
+    sorted.reserve(g_overrides.size());
+    for (const auto& entry : g_overrides) sorted.push_back(&entry);
+    std::sort(sorted.begin(), sorted.end(), [](const auto* a, const auto* b) { return a->first < b->first; });
+    std::vector<std::pair<std::wstring, SeriesOverride>> all;
+    all.reserve(sorted.size());
+    for (const auto* entry : sorted) all.emplace_back(entry->second.path, entry->second.o);
+    return all;
+}
+
+uint64_t SeriesOverrideRevision() {
+    std::lock_guard lock(g_overridesMutex);
+    return g_overridesRevision;
 }
 
 bool ParseEpisodePath(std::wstring_view path, EpisodeInfo* out) {
     const std::wstring stem = StemOf(path);
     const std::wstring folder = ParentFolder(path);
-    if (SeriesOverride o; SeriesOverrideFor(folder, &o)) {
+    if (SeriesOverride o; SeriesOverrideOf(path, &o)) {
         if (o.notSeries) return false;
         // The name's own number (S01E05, "- 05", E05, "05 Title"), else its first number.
         EpisodeInfo ep;
@@ -518,7 +548,11 @@ bool ParseEpisodePath(std::wstring_view path, EpisodeInfo* out) {
             int number = -1;
             for (const std::wstring_view w : Words(stem))
                 if ((number = NumberWord(w, 4)) > 0) break;
-            if (number <= 0) return false;
+            // A folder's unnumbered files stay films (trailers, extras); a file the user named is an episode.
+            if (number <= 0) {
+                if (!o.file) return false;
+                number = 1;
+            }
             ep.episode = number;
         }
         ep.show = o.show.empty() ? ShowName(FileNameOf(folder)) : o.show;

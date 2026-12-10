@@ -230,9 +230,11 @@ std::unique_ptr<LibraryView> MakeFolderPage(const Route& route, bool compact);
 std::unique_ptr<LibraryView> MakeVideosPage(const Route& route, bool compact);
 // The "Movies / Shows / Folders" tabs above a Videos page (`current` = 0..2); remembers the tab.
 void AddVideoTabs(ui::Widget* toolbar, int current);
-// The snapshot's shows and the videos that aren't episodes, grouped once per snapshot.
+// The snapshot's shows and the videos that aren't episodes, grouped once per snapshot (and again
+// when the person's series words change).
 struct ShowIndex {
     std::shared_ptr<const library::Snapshot> snap;
+    uint64_t overrides = 0;  // library::SeriesOverrideRevision() it was grouped under
     std::vector<library::Show> shows;
     std::vector<const library::MediaItem*> movies;
 };

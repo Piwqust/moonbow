@@ -2,6 +2,7 @@
 // Folders is the folder browser in Views.cpp.
 #include "ui/Host.h"
 #include "Util.h"
+#include "app/Dialogs.h"
 #include "app/I18n.h"
 #include "app/library/Pages.h"
 #include "library/MediaTypes.h"
@@ -9,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <set>
 
 namespace app::lib {
 
@@ -214,11 +216,20 @@ protected:
         const std::wstring key = target.path.substr(wcslen(kShowPrefix));
         std::vector<QueueItem> q;
         std::wstring name, folder;
+        std::vector<std::wstring> files, told;  // the episodes; those of them (and their folders) the person has spoken about
+        std::set<std::wstring> seenFolders;
         for (const library::Show& s : ShowsOf(snap_).shows)
             if (s.key == key) {
                 name = s.name;
                 folder = s.folder;
-                for (const library::Episode& e : s.episodes) q.push_back(MakeQueueItem(e.item->path, {}, e.item->duration));
+                for (const library::Episode& e : s.episodes) {
+                    q.push_back(MakeQueueItem(e.item->path, {}, e.item->duration));
+                    files.push_back(e.item->path);
+                    if (library::SeriesOverrideFor(e.item->path, nullptr)) told.push_back(e.item->path);
+                    const std::wstring parent = library::ParentFolder(e.item->path);
+                    if (seenFolders.insert(library::PathKey(parent)).second && library::SeriesOverrideFor(parent, nullptr))
+                        told.push_back(parent);
+                }
             }
         const SharedQueue shared = ShareQueue(std::move(q));
         std::vector<MenuItem> m;
@@ -226,6 +237,9 @@ protected:
         m.push_back(Item(L"Play All", "playback", [shared, name] { PlayQueue(*shared, 0, name); }, !shared->empty()));
         m.push_back(Item(L"Add to Queue", "queue", [shared] { AddToQueue(*shared); }, !shared->empty()));
         m.push_back(MenuItem::Separator());
+        // A show found by mistake: its episodes become films. Words about its files and folders go back to the names.
+        m.push_back(Item(L"This Is Not a Series", "video", [files] { MarkNotSeries(files, false); }, !files.empty()));
+        if (!told.empty()) m.push_back(Item(L"Back to Automatic", "replay", [told] { ForgetSeries(told); }));
         m.push_back(Item(L"Show in File Explorer", "open", [folder] {
             ui::Host::ShellOpen(nullptr, L"open", folder.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
         }));
@@ -350,8 +364,9 @@ int NextUpOf(const library::Show& show, const std::function<bool(const std::wstr
 
 const ShowIndex& ShowsOf(const std::shared_ptr<const library::Snapshot>& snap) {
     static ShowIndex cache;  // UI thread only
-    if (cache.snap != snap) {
+    if (cache.snap != snap || cache.overrides != library::SeriesOverrideRevision()) {
         cache.snap = snap;
+        cache.overrides = library::SeriesOverrideRevision();
         cache.movies.clear();
         cache.shows = snap ? library::GroupShows(snap->Videos(), &cache.movies) : std::vector<library::Show>{};
     }
