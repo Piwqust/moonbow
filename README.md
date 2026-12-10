@@ -25,14 +25,15 @@ than VLC on the same PC ([measurement](qa/perf/compare)).
 
 ## What is inside
 
-- **Playback.** Every format mpv plays, hardware decoding, HDR, 4K, gapless music and crossfade, A-B loops,
-  picture in picture, separate windows.
+- **Playback.** Every format mpv plays, hardware decoding, HDR, 4K, gapless music and crossfade, A-B loops (saved as
+  MP4 or GIF), picture in picture, separate windows, skipping intros and credits, color that fits your screen.
 - **Library.** Films, series by season with Continue Watching, music by album and artist, a live folder watcher,
   covers in Explorer for audio files.
 - **Torrents.** Add a `.torrent` or a magnet link and it plays: nothing is written to your drive. A SOCKS5 proxy
   for providers that cut BitTorrent.
 - **Subtitles.** Search and download from OpenSubtitles, five styles (Standard, Shadow, Box, Yellow, Classic), dual subtitles.
-- **Music.** Synced lyrics from `.lrc` files and LRCLIB, word-by-word karaoke, a waveform seek bar, Last.fm scrobbling.
+- **Music.** Synced lyrics from `.lrc` files and LRCLIB, word-by-word karaoke, a waveform seek bar, Last.fm scrobbling,
+  an internet radio directory.
 - **Sound.** EBU R128 loudness meters, non-destructive loudness normalisation, dialogue boost, VU meters, spectrum,
   goniometer.
 - **Colorist.** Waveform, parade, vectorscope, histogram and CIE scopes; false colour, zebras, frame guides,

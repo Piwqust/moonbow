@@ -18,6 +18,16 @@ The day-by-day development journal (in Russian) is in [`changelog/`](changelog/R
 - **Start videos in a small window** (Settings → Video): each video that starts plays in the small window above the
   others (picture in picture). Starting in fullscreen, when it is on, comes first.
 
+### Radio and other apps' sound
+- **Find internet radio stations.** Network → Radio → **Find stations** lists the most voted stations of the
+  radio-browser.info directory and searches it by name, country and genre. **Play** starts a station, **Save** adds it
+  to My stations. It is off until you turn it on (Settings → Privacy → Find internet radio stations, or the button on
+  the page); nothing is asked before the page opens, and no station logos are loaded.
+- **Pause when another app plays sound** (Settings → All settings → Playback, off by default). A call, a video in a
+  browser or any other sound from another program pauses Moonbow after a second, and it plays on again two seconds
+  after the sound stops. Whatever you do yourself (play, pause, seek, open, stop) wins: Moonbow never fights it and
+  never resumes what you paused.
+
 ### Color that follows your screen
 - **The picture's colors now fit the screen it is on.** Moonbow reads what Windows knows about the monitor (the colors it
   can show, whether Windows manages its color, whether HDR is on, the bit depth of the link) when it starts, when you
