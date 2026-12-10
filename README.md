@@ -34,8 +34,8 @@ than VLC on the same PC ([measurement](qa/perf/compare)).
 - **Subtitles.** Search and download from OpenSubtitles, five styles (Standard, Shadow, Box, Yellow, Classic), dual subtitles.
 - **Music.** Synced lyrics from `.lrc` files and LRCLIB, word-by-word karaoke, a waveform seek bar, Last.fm scrobbling,
   an internet radio directory.
-- **Sound.** EBU R128 loudness meters, non-destructive loudness normalisation, dialogue boost, VU meters, spectrum,
-  goniometer.
+- **Sound.** EBU R128 loudness meters, non-destructive loudness normalisation (measured once for the whole music
+  library, by track or by album), dialogue boost, VU meters, spectrum, goniometer, a pause while another app plays sound.
 - **Colorist.** Waveform, parade, vectorscope, histogram and CIE scopes; false colour, zebras, frame guides,
   colour wheels, curves and `.cube` LUTs, before / after.
 - **Control.** The Ctrl+K command search, a phone remote over Wi-Fi (QR code and PIN), global media keys,

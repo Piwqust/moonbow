@@ -18,7 +18,14 @@ The day-by-day development journal (in Russian) is in [`changelog/`](changelog/R
 - **Start videos in a small window** (Settings → Video): each video that starts plays in the small window above the
   others (picture in picture). Starting in fullscreen, when it is on, comes first.
 
-### Radio and other apps' sound
+### Radio, loudness and other apps' sound
+- **Measure the loudness of your whole music library.** Settings → Audio → **Measure loudness of the music library**
+  (or **Measure Loudness** in the ⋯ menu of the Music page) reads each song once, in the background, and keeps the
+  result beside the song's size and date, without touching your files. Only new or changed songs are read again. It
+  waits while a video plays and stops at once when you press Stop. With **Apply scanned EBU R128 loudness** on, every
+  measured song now plays at your target level, not only the ones you scanned by hand. **Measure new songs
+  automatically** (All settings, off) keeps up with new music after each library scan, and **Loudness for: Album**
+  keeps the volume steps between the songs of an album by giving them one gain.
 - **Find internet radio stations.** Network → Radio → **Find stations** lists the most voted stations of the
   radio-browser.info directory and searches it by name, country and genre. **Play** starts a station, **Save** adds it
   to My stations. It is off until you turn it on (Settings → Privacy → Find internet radio stations, or the button on
