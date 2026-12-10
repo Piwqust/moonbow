@@ -5,6 +5,19 @@ The day-by-day development journal (in Russian) is in [`changelog/`](changelog/R
 
 ## Unreleased
 
+### Skipping, clips and a small window
+- **Skip credits finds the credits by sound.** Like the intro, an episode without chapters is compared with its
+  neighbour on this computer: the music they share at the end is the credits. **Skip credits** jumps over them, or goes
+  on to the next episode when they run to the end, and the next-episode card comes up as they start. The setting is now
+  **Settings → Playback → Find intros and credits by sound**.
+- **Skip intros and credits by itself** (Settings → Playback, off by default). The jump the button makes happens as
+  soon as an intro or the credits start, once in each episode; going back to watch an intro again is left alone.
+- **Save the A-B loop as an MP4 or a GIF**, not only as a copy of the packets. The file type in the save dialog picks
+  it: MP4 (H.264 and AAC, at most 1080 high), an animated GIF (480 wide, 15 frames a second, up to 60 seconds) or the
+  original packets in Matroska as before. An HDR picture is tone-mapped to SDR first, and the colors match the video.
+- **Start videos in a small window** (Settings → Video): each video that starts plays in the small window above the
+  others (picture in picture). Starting in fullscreen, when it is on, comes first.
+
 ### Color that follows your screen
 - **The picture's colors now fit the screen it is on.** Moonbow reads what Windows knows about the monitor (the colors it
   can show, whether Windows manages its color, whether HDR is on, the bit depth of the link) when it starts, when you
