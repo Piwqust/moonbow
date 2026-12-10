@@ -244,6 +244,10 @@ Entry ShowEntry(const library::Show& show, const std::function<bool(const std::w
 Route ShowRoute(const library::Show& show);
 std::unique_ptr<LibraryView> MakeMusicPage(const Route& route, bool compact);
 std::unique_ptr<LibraryView> MakeNetworkPage(const Route& route, bool compact);
+// Network › Radio › Find stations (the directory on the network), and the "My stations | Find
+// stations" tabs above it and above the saved list (`current` = 0 or 1).
+std::unique_ptr<LibraryView> MakeRadioPage(const Route& route);
+void AddRadioTabs(ui::Widget* toolbar, int current);
 std::unique_ptr<LibraryView> MakePlaylistsPage(const Route& route, bool compact);
 std::unique_ptr<LibraryView> MakeRecentPage(const Route& route, bool compact);
 // "" lists the torrents; a hash shows that torrent's files.

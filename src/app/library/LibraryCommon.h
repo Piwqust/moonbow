@@ -58,7 +58,7 @@ std::wstring AlbumRouteArg(const library::MediaItem& m);
 // 20 000 songs takes a few hundred milliseconds to rebuild. Clearing the box applies at once.
 class SearchDebounce {
 public:
-    SearchDebounce() = default;
+    explicit SearchDebounce(unsigned delayMs = 150) : delay_(delayMs) {}  // a search on the network waits longer
     SearchDebounce(const SearchDebounce&) = delete;
     SearchDebounce& operator=(const SearchDebounce&) = delete;
     ~SearchDebounce() { Cancel(); }
@@ -66,6 +66,7 @@ public:
     void Cancel();
 
 private:
+    unsigned delay_;
     ui::Host* host_ = nullptr;
     UINT_PTR timer_ = 0;
 };

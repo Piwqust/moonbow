@@ -108,9 +108,9 @@ bool On() {
     return app::TheApp().config().GetBool("privacy.radioDirectory");
 }
 
-void Search(const RadioQuery& query, std::function<void(bool, std::vector<RadioStation>)> done) {
+void Search(const RadioQuery& query, std::function<void(bool, std::vector<RadioStation>, bool)> done) {
     Get(RadioSearchPath(query), 600, [done = std::move(done)](bool ok, const json::Value& doc) {
-        done(ok, ok ? ParseRadioStations(doc) : std::vector<RadioStation>{});
+        done(ok, ok ? ParseRadioStations(doc) : std::vector<RadioStation>{}, ok && doc.size() >= static_cast<size_t>(kRadioPage));
     });
 }
 

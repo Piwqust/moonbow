@@ -15,7 +15,9 @@ namespace net::radio {
 
 bool On();  // privacy.radioDirectory
 
-void Search(const RadioQuery& query, std::function<void(bool ok, std::vector<RadioStation> stations)> done);
+// `more`: the answer was a full page, so asking again with the next offset may bring more stations
+// (the stations the list drops as unplayable still count towards a full page).
+void Search(const RadioQuery& query, std::function<void(bool ok, std::vector<RadioStation> stations, bool more)> done);
 void Countries(std::function<void(bool ok, std::vector<RadioCountry> countries)> done);
 void Tags(std::function<void(bool ok, std::vector<RadioTag> tags)> done);
 
