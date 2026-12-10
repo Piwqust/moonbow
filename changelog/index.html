@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Журнал изменений Moonbow</title>
-<meta name="description" content="Что происходило с плеером Moonbow (до 25 октября Lumen) с 17 октября по 10 декабря 2026: 61 глава, по одной на раунд правок, с рисунком к каждой.">
+<meta name="description" content="Что происходило с плеером Moonbow (до 25 октября Lumen) с 17 октября по 10 декабря 2026: 62 главы, по одной на раунд правок, с рисунком к каждой.">
 <meta name="color-scheme" content="dark light">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Crect width='18' height='18' rx='4' fill='%230E0E0E'/%3E%3Cpath d='M7 5.5v7l5.5-3.5z' fill='%23EDEDED'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -397,7 +397,7 @@ h2.t:focus { outline: none; }
 <div class="wrap">
   <header class="top">
     <span class="mark"><svg viewBox="0 0 24 12" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2.5 11.5a9.5 9.5 0 0 1 19 0"/><path d="M5.5 11.5a6.5 6.5 0 0 1 13 0"/><path d="M8.5 11.5a3.5 3.5 0 0 1 7 0"/></g></svg>Moonbow</span>
-    <span>17.10 → 10.12.2026 · 61 глава</span>
+    <span>17.10 → 10.12.2026 · 62 главы</span>
   </header>
 
   <section class="hero grid" id="now" aria-labelledby="h1">
@@ -433,6 +433,56 @@ h2.t:focus { outline: none; }
 </div>
 
 <main id="chapters" class="wrap" tabindex="-1">
+<article class="ch grid" id="ch-62" data-n="62" data-topic="features" data-date="10.12" aria-labelledby="t62">
+  <div class="meta"><span class="num">62</span><span class="date">10.12.2026</span><span class="tag">Новое</span><span class="state">в main, 10.12</span></div>
+  <div class="body">
+    <h2 class="t" id="t62" tabindex="-1">Титры по звуку, клипы в MP4 и GIF, видео в маленьком окне</h2>
+    <p class="say">Раунд «чего нет у конкурентов»: то, что Netflix, Plex и PotPlayer делают привычно, а Moonbow ещё не умел. Всё считается на этом компьютере, ничего не уходит в сеть и не качается.</p>
+    <ul>
+      <li>Поиск заставки по звуку (<code>IntroFinder</code>) научился искать и <b>титры</b>: хвост серии (последние 3–10 минут) сравнивается с хвостом соседней, общий кусок от 20 до 300 секунд и есть титры. «Пропустить титры» перепрыгивает их, а если они идут до конца файла, включает следующую серию; карточка «Следующая серия» появляется, когда титры начались. Старые записи в <code>intros.json</code> сохраняются, титры у них дочитываются один раз.</li>
+      <li><b>Пропускать самому</b> (<code>playback.autoSkip</code>, выключено): тот же прыжок, что у кнопки, как только заставка или титры начались, один раз в каждой серии; возврат назад к заставке не пропускается второй раз.</li>
+      <li><b>Отрезок A–B как MP4 или GIF</b>, а не только копия потока: тип файла в диалоге выбирает формат. MP4: H.264 + AAC, не выше 1080, BT.709. GIF: 480 по ширине, 15 кадров в секунду, палитра из самого клипа, до 60 секунд. HDR сначала приводится к SDR (<code>zscale</code> + <code>tonemap</code>). Встроенный кодировщик libmpv уже умеет всё это, ничего не докладывалось.</li>
+      <li><b>Видео в маленьком окне</b> (<code>video.startPip</code>): каждое видео идёт в окне «картинка в картинке»; запуск на весь экран, если включён, главнее.</li>
+    </ul>
+    <dl class="figs">
+      <div><dd>0,1 с</dd><dt>точность найденных титров: 199,9–245,1 против 200–245</dt></div>
+      <div><dd>0 кодов</dd><dt>отклонение цвета MP4 от исходника на 7 эталонных полосах</dt></div>
+      <div><dd>≤ 2 кодов</dd><dt>то же у GIF с палитрой из клипа</dt></div>
+    </dl>
+    <p class="src">Коммиты: <code>721ef12</code>, <code>ad40b89</code>, <code>c812239</code>, <code>ce05d20</code>, <code>3a8de21</code></p>
+  </div>
+  <figure class="plate">
+    <div class="frame">
+      <svg class="ill" data-keys="330,66;396,154;92,232" viewBox="0 0 480 300" role="img" aria-label="Две соседние серии с общим куском звука в конце: он отмечен как титры, над ним кнопка «Пропустить титры»; ниже три карточки: MP4, GIF и маленькое окно">
+        <rect class="cd" x="24" y="40" width="432" height="48" rx="6"/>
+        <text class="tm" x="36" y="68">S01E03</text>
+        <rect class="dp" x="96" y="54" width="348" height="20" rx="3"/>
+        <rect class="ac" x="318" y="54" width="112" height="20" rx="3"/>
+        <text class="tk" x="336" y="68">титры</text>
+        <rect class="cd" x="24" y="96" width="432" height="48" rx="6"/>
+        <text class="tm" x="36" y="124">S01E04</text>
+        <rect class="dp" x="96" y="110" width="348" height="20" rx="3"/>
+        <rect class="ac" x="338" y="110" width="98" height="20" rx="3"/>
+        <text class="tk" x="360" y="124">титры</text>
+        <rect class="ac" x="340" y="152" width="112" height="28" rx="4"/>
+        <text class="tk" x="352" y="170">Пропустить титры</text>
+
+        <rect class="cd" x="24" y="196" width="136" height="76" rx="6"/>
+        <text class="tm" x="40" y="220">A–B → MP4</text>
+        <text class="t" x="40" y="244">H.264 + AAC, 1080</text>
+        <rect class="cd" x="172" y="196" width="136" height="76" rx="6"/>
+        <text class="tm" x="188" y="220">A–B → GIF</text>
+        <text class="t" x="188" y="244">480 px, 15 к/с</text>
+        <rect class="cd" x="320" y="196" width="136" height="76" rx="6"/>
+        <text class="tm" x="336" y="220">картинка в картинке</text>
+        <rect class="dp" x="388" y="232" width="52" height="30" rx="3"/>
+      </svg>
+    </div>
+    <ol class="keys"><li data-k="1">Общая музыка в конце двух серий: плеер считает её титрами, ничего не отправляя в сеть</li><li data-k="2">Кнопка стоит над найденным куском; «сам» делает тот же прыжок без нажатия</li><li data-k="3">Клип сохраняется в MP4 или GIF, цвета проверены по эталонным полосам</li></ol>
+    <figcaption>Рис. 62. Титры по звуку, клипы в MP4 и GIF, видео в маленьком окне</figcaption>
+  </figure>
+</article>
+
 <article class="ch grid wide" id="ch-61" data-n="61" data-topic="features" data-date="10.12" aria-labelledby="t61">
   <div class="meta"><span class="num">61</span><span class="date">10.12.2026</span><span class="tag">Новое</span><span class="state">в main, 10.12</span></div>
   <div class="body">
