@@ -82,6 +82,11 @@
 #   prop <name>           reply: <name>=<value>, an mpv property read as a string
 #                         (prop hwdec-current, prop vf, prop frame-drop-count); fails until
 #                         the player has started
+#   sim <what>            make what a test cannot cause by itself happen (stability-check.ps1):
+#     audio-lost <form factor> (the sound output went away: 3 headphones, 9 a screen),
+#     resume (the PC woke from sleep), gpu-lost (the next Present fails as a removed device),
+#     display (WM_DISPLAYCHANGE: a screen came, went or changed)
+#   hang <ms>             block the UI thread for that long (the hang watch's test)
 param([Parameter(Mandatory = $true)][int]$ProcessId, [Parameter(Mandatory = $true)][string]$Command,
       [int]$TimeoutMs = 10000, [switch]$Quiet)
 Add-Type @"

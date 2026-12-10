@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <mutex>
 #include <thread>
+#include <utility>
 
 namespace gfx {
 
@@ -48,6 +49,12 @@ public:
     // through Generation() and rebuild themselves.
     bool RecreateDevice();
     uint32_t Generation() const { return generation_; }
+    // --automation ("sim gpu-lost"): the next Present of a surface is taken as DXGI_ERROR_DEVICE_REMOVED, so the whole
+    // recovery runs: the surface is dropped, the device and all that stands on it are made again, every window
+    // rebuilds its swap chain. A test cannot make a driver reset a real device without blinking the person's screens.
+    // UI thread only.
+    void SimulateLossForTests() { simulatedLoss_ = true; }
+    bool TakeSimulatedLoss() { return std::exchange(simulatedLoss_, false); }
 
     ID3D11Device* D3D() const { return d3d_.Get(); }
     IDXGIFactory2* Dxgi() const { return dxgi_.Get(); }
@@ -75,6 +82,7 @@ private:
     ComPtr<ID3D11Device> hardwareDevice_, warpDevice_;
     bool usingHardware_ = false;
     uint32_t generation_ = 0;
+    bool simulatedLoss_ = false;  // UI thread
 
     ComPtr<ID2D1Factory6> d2dFactory_;
     ComPtr<IDWriteFactory5> dwrite_;

@@ -1,6 +1,7 @@
 import collections
 import pathlib
 import re
+import sys
 
 root = pathlib.Path(__file__).resolve().parent.parent / "src"
 order = [l.split('"')[1] for l in (root / "app/I18n.cpp").read_text(encoding="utf-8").splitlines()
@@ -18,3 +19,4 @@ for k, v in d.items():
         n += 1
         print(repr(k), v)
 print("conflicts:", n, "keys:", len(d))
+sys.exit(1 if n else 0)  # CI (.github/workflows/moonbow-ci.yml) runs it

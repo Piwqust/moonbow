@@ -10,6 +10,10 @@
 #             pause, a screen's sound does not, nor does anything while the setting is off
 #   resume    the PC wakes ("sim resume") while playback is said to sit still (MOONBOW_TEST_RESUME_STALL): the
 #             sound output is opened again, then a seek to the same place, and playback goes on
+#   gpu       the graphics device is lost three times ("sim gpu-lost": the next Present fails as a removed device
+#             would): it is made again, the window is drawn as before (compared with a screenshot), playback goes
+#             on; and a display change ("sim display", WM_DISPLAYCHANGE) leaves the colour plan and the picture alone
+#             (Not covered: a real driver reset, and the video window, which mpv draws with a device of its own.)
 #
 # Usage: powershell -File tools\dev\stability-check.ps1 [-Exe build\Moonbow.exe] [-Work $env:TEMP\mb-stability]
 # Prints PASS/FAIL per check; the exit code is the number of failures.
@@ -182,6 +186,68 @@ try {
   Check 'and playback goes on' ((IsPlaying) -and $p1 -gt $p0 + 2) ('{0:N1} -> {1:N1} s' -f $p0, $p1)
   Stop-Process -Id $d -Force -ErrorAction SilentlyContinue
   Wait-Process -Id $d -Timeout 10 -ErrorAction SilentlyContinue
+
+  # ---- the graphics device and the screen ------------------------------------------------------------
+  # "sim gpu-lost" makes the next Present fail as a removed device would: the surface is dropped, the device
+  # and everything on it is made again, the windows rebuild their swap chains. Three times in a row. The
+  # window is compared with a screenshot (PrintWindow, DirectComposition included) from before.
+  Add-Type -AssemblyName System.Drawing
+  function PicStats([string]$a, [string]$b) {
+    $shrink = { param($path) $img = [System.Drawing.Image]::FromFile($path); $bmp = New-Object System.Drawing.Bitmap $img, 48, 27; $img.Dispose(); $bmp }
+    $x = & $shrink $a; $y = & $shrink $b
+    $sum = 0.0; $lum = New-Object System.Collections.Generic.List[double]
+    for ($i = 0; $i -lt 27; $i++) { for ($j = 0; $j -lt 48; $j++) {
+      $p = $x.GetPixel($j, $i); $q = $y.GetPixel($j, $i)
+      $sum += [math]::Abs($p.R - $q.R) + [math]::Abs($p.G - $q.G) + [math]::Abs($p.B - $q.B)
+      $lum.Add(0.3 * $q.R + 0.59 * $q.G + 0.11 * $q.B)
+    } }
+    $x.Dispose(); $y.Dispose()
+    $mean = ($lum | Measure-Object -Average).Average
+    $var = ($lum | ForEach-Object { ($_ - $mean) * ($_ - $mean) } | Measure-Object -Average).Average
+    [pscustomobject]@{ Diff = $sum / (48 * 27 * 3); Spread = [math]::Sqrt($var) }
+  }
+  $data5 = "$Work\data-gpu"
+  $g = Launch $data5 @{} -Fresh
+  Cmd $g 'wait-idle' 40000 | Out-Null
+  $null = Cmd $g "open $clip"
+  $null = WaitFor { ((Cmd $g 'state' 8000) -join "`n") -match 'file=1' } 20000
+  $null = Cmd $g 'action playback.play_pause'   # paused: the picture holds still
+  $null = Cmd $g 'wait-idle' 20000
+  $gpuLog = { Get-Content -Raw "$data5\logs\moonbow.log" -ErrorAction SilentlyContinue }
+  $shot = { param($n) $null = & "$here\capture.ps1" -ProcessId $g -Out "$Work\gpu-$n.png"; "$Work\gpu-$n.png" }
+  $before = & $shot 'before'
+  $lost0 = ([regex]::Matches((& $gpuLog), 'gpu: device lost')).Count
+  $made0 = ([regex]::Matches((& $gpuLog), 'gpu: .*, \d+ MB, vendor')).Count
+  for ($round = 1; $round -le 3; $round++) {
+    $null = Cmd $g 'sim gpu-lost'
+    $lostSeen = WaitFor { ([regex]::Matches((& $gpuLog), 'gpu: device lost')).Count -ge $lost0 + $round } 8000
+    $madeSeen = WaitFor { ([regex]::Matches((& $gpuLog), 'gpu: .*, \d+ MB, vendor')).Count -ge $made0 + $round } 8000
+    Check "loss $round of 3: the device is lost and made again" ($lostSeen -and $madeSeen)
+    $null = Cmd $g 'wait-idle' 20000
+    $st = PicStats $before (& $shot "after$round")
+    Check "loss ${round}: the window is drawn again as it was" ($st.Diff -lt 8 -and $st.Spread -gt 4) ('difference {0:N1}, spread {1:N1}' -f $st.Diff, $st.Spread)
+  }
+  $null = Cmd $g 'action playback.play_pause'
+  $q0 = (Cmd $g 'prop time-pos' 8000 | Where-Object { $_ -like 'time-pos=*' } | Select-Object -First 1) -replace 'time-pos=', ''
+  Start-Sleep -Seconds 2
+  $q1 = (Cmd $g 'prop time-pos' 8000 | Where-Object { $_ -like 'time-pos=*' } | Select-Object -First 1) -replace 'time-pos=', ''
+  Check 'after the losses playback goes on' ([double]$q1 -gt [double]$q0 + 1) ('{0} -> {1} s' -f $q0, $q1)
+
+  # "sim display" is a WM_DISPLAYCHANGE: a screen came, went or changed its mode (HDR switched, a profile).
+  $null = Cmd $g 'action playback.play_pause'
+  $null = Cmd $g 'wait-idle' 20000
+  $plan0 = (Cmd $g 'color') -join "`n"
+  $null = Cmd $g 'sim display'
+  Check 'a display change is noted in the log' (WaitFor { (& $gpuLog) -match 'display change: 1920x1080' } 5000)
+  $null = Cmd $g 'wait-idle' 20000
+  $plan1 = (Cmd $g 'color') -join "`n"
+  $reads = { param($t) [int][regex]::Match($t, 'screenReads=(\d+)').Groups[1].Value }
+  Check 'the colour code read the screen again' ((& $reads $plan1) -gt (& $reads $plan0)) ('{0} -> {1}' -f (& $reads $plan0), (& $reads $plan1))
+  Check 'and the colour plan is the same afterwards' (($plan0 -replace 'screenReads=\d+', '') -eq ($plan1 -replace 'screenReads=\d+', ''))
+  $st = PicStats $before (& $shot 'display')
+  Check 'and the window looks the same' ($st.Diff -lt 8 -and $st.Spread -gt 4) ('difference {0:N1}, spread {1:N1}' -f $st.Diff, $st.Spread)
+  Stop-Process -Id $g -Force -ErrorAction SilentlyContinue
+  Wait-Process -Id $g -Timeout 10 -ErrorAction SilentlyContinue
 } finally {
   foreach ($id in $started) { Stop-Process -Id $id -Force -ErrorAction SilentlyContinue }
 }

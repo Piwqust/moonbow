@@ -76,6 +76,32 @@ def text_seeds():
         shutil.copy(os.path.join(ROOT, "res", "skins", name), os.path.join(SEEDS, "skin", name))
 
 
+def store_seeds():
+    """The radio directory's answers (as radio-browser.info sends them) and a loudness.json."""
+    write("radio/stations.json", j([
+        {"stationuuid": "9617a958-0601-11e8-ae97-52543be04c81", "name": "Jazz FM", "url": "http://jazz.example/live",
+         "url_resolved": "https://jazz.example/live.mp3", "codec": "MP3", "bitrate": 128, "country": "The United Kingdom",
+         "countrycode": "GB", "tags": "jazz,smooth jazz", "votes": 12345, "lastcheckok": 1},
+        {"stationuuid": "", "name": "Радио Тест", "url": "mms://old.example/x", "url_resolved": "", "codec": "AAC+",
+         "bitrate": 0, "country": "Россия", "countrycode": "RU", "tags": "", "votes": -3},
+        {"name": "No address", "url": "", "url_resolved": ""}, 42, None]))
+    write("radio/countries.json", j([{"name": "Germany", "iso_3166_1": "DE", "stationcount": 3011},
+                                     {"name": "The United States Of America", "iso_3166_1": "US", "stationcount": 5100},
+                                     {"name": "", "iso_3166_1": "", "stationcount": -1}, "x"]))
+    write("radio/tags.json", j([{"name": "pop", "stationcount": 8000, "iso_3166_1": None}, {"name": "", "stationcount": 1},
+                                {"name": "a&b=c d", "stationcount": "many"}]))
+    write("radio/servers.json", j([{"ip": "1.2.3.4", "name": "de1.api.radio-browser.info"},
+                                   {"ip": "::1", "name": "de1.api.radio-browser.info"},
+                                   {"ip": "5.6.7.8", "name": "evil.example"}, {"name": 7}]))
+    write("loudness/store.json", j({"version": 1, "files": [
+        {"path": "C:\\Music\\a.flac", "lufs": -9.4, "size": 12345678, "mtime": 1700000000},
+        {"path": "C:\\Music\\b.mp3", "size": 10, "mtime": 5},
+        {"path": "\\\\nas\\share\\c.ogg", "lufs": -23.0, "size": 99, "mtime": 1}]}))
+    write("loudness/hostile.json", j({"version": 1, "files": [
+        {"path": "", "lufs": 1e999}, {"path": "C:\\x", "lufs": "loud", "size": -5, "mtime": "now"},
+        {"path": "C:\\y", "lufs": -1e308, "size": 18446744073709551615, "mtime": 9223372036854775807}, [], 7, None]}))
+
+
 def crafted_seeds():
     """Inputs of past audits: odd digits in a tag, lyrics that were quadratic, a playlist of local schemes."""
     def frame(fid, text):
@@ -133,6 +159,7 @@ def media_seeds():
 
 if __name__ == "__main__":
     text_seeds()
+    store_seeds()
     crafted_seeds()
     media_seeds()
     for d in sorted(os.listdir(SEEDS)):

@@ -21,6 +21,18 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # Four checks of the sources that need no build and run in seconds; each exits non-zero on a finding:
+      # a setting nothing reads, an icon the code names but IconData.inc lacks, a colour that is right only
+      # on an assumed background, one English string with two Russian translations.
+      - name: Static checks (settings, icons, colours, strings)
+        shell: pwsh
+        run: |
+          foreach ($check in 'tools/dev/check-settings.py', 'tools/dev/check-icons.py', 'tools/dev/check-colors.py', 'qa/i18n_check.py') {
+            Write-Host "== $check"
+            python $check
+            if ($LASTEXITCODE -ne 0) { throw "$check found problems" }
+          }
+
       # The same libmpv build the releases ship (THIRD_PARTY_NOTICES.md).
       - name: Cache libmpv
         id: libmpv

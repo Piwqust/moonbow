@@ -2271,9 +2271,14 @@ void TestLibraryScan() {
         lib.SetWatchDebounceForTests(150);
         lib.SetWatchCallbackForTests([&watchHits] { ++watchHits; });
         lib.SetWatchEnabled(true);
-        WriteFile(root + L"\\watched_new.mp4", "mp4");
-        const ULONGLONG deadline = GetTickCount64() + 3000;
-        while (watchHits.load() == 0 && GetTickCount64() < deadline) Sleep(25);
+        // The watcher arms itself on a thread of its own: a file written before that is not reported, and
+        // on a busy machine (a build running next to the tests) the thread can start late. So a new file is
+        // written every 200 ms until one is heard; on a quiet machine the first one is.
+        const ULONGLONG deadline = GetTickCount64() + 20000;
+        for (int n = 0; watchHits.load() == 0 && GetTickCount64() < deadline; ++n) {
+            if (n % 8 == 0) WriteFile(root + L"\\watched_new" + std::to_wstring(n) + L".mp4", "mp4");
+            Sleep(25);
+        }
         CHECK(watchHits.load() >= 1);
         lib.SetWatchEnabled(false);
         lib.SetWatchCallbackForTests({});

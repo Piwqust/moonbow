@@ -369,6 +369,7 @@ bool Surface::End(bool now) {
     HRESULT hr = gpu.Ctx()->EndDraw();
     gpu.Ctx()->SetTarget(nullptr);
     if (SUCCEEDED(hr)) hr = swap_->Present(now ? 0 : 1, 0);
+    if (gpu.TakeSimulatedLoss()) hr = DXGI_ERROR_DEVICE_REMOVED;
     if (hr == D2DERR_RECREATE_TARGET || hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET) {
         Drop();
         gpu.RecreateDevice();

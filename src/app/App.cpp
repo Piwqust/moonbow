@@ -2114,7 +2114,18 @@ bool App::AutomationCommand(const std::wstring& command, std::string* reply) {
             r = "simulated";
             return true;
         }
-        r = "usage: sim audio-lost <form factor> | sim resume";
+        if (arg == "gpu-lost" && main_) {  // the next frame's Present fails as a removed device would
+            gfx::Gpu::Get().SimulateLossForTests();
+            main_->RequestRender();
+            r = "simulated";
+            return true;
+        }
+        if (arg == "display" && main_) {  // a screen came, went or changed its mode
+            SendMessageW(main_->Hwnd(), WM_DISPLAYCHANGE, 32, MAKELPARAM(1920, 1080));
+            r = "simulated";
+            return true;
+        }
+        r = "usage: sim audio-lost <form factor> | sim resume | sim gpu-lost | sim display";
         return false;
     }
 

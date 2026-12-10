@@ -1,6 +1,6 @@
 // Fuzz targets for the parsers that read bytes Moonbow does not control: tags inside media files,
-// JSON (data files and the online services' answers), .lrc, skins, ASS subtitle text, .m3u and
-// episode file names. Build and run with tests\fuzz\build-fuzz.bat.
+// JSON (data files and the online services' answers), .lrc, skins, ASS subtitle text, .m3u, episode
+// file names, the radio directory's answers and loudness.json. Build and run with tests\fuzz\build-fuzz.bat.
 //
 // Each target has libFuzzer's shape. Built with /fsanitize=address,fuzzer (needs Visual Studio's
 // C++ AddressSanitizer component) the same targets run coverage-guided, the target picked by
@@ -14,9 +14,12 @@
 #include "../../src/app/player/Lyrics.h"
 #include "../../src/core/Json.h"
 #include "../../src/core/Skin.h"
+#include "../../src/core/Paths.h"
+#include "../../src/library/LoudnessStore.h"
 #include "../../src/library/Playlists.h"
 #include "../../src/library/TagReader.h"
 #include "../../src/net/OnlineData.h"
+#include "../../src/net/RadioData.h"
 
 #include <windows.h>
 
@@ -104,14 +107,63 @@ void FuzzEpisode(const uint8_t* d, size_t n) {
     app::episodes::IsNext(name, L"C:\\Media\\Show S01E02.mkv");
 }
 
+// The station directory's answers come from a server that is not ours, and its request path is built from
+// text the person types.
+void FuzzRadio(const uint8_t* d, size_t n) {
+    if (const std::optional<json::Value> v = json::Parse(Text(d, n))) {
+        net::ParseRadioStations(*v);
+        net::ParseRadioCountries(*v);
+        net::ParseRadioTags(*v);
+        net::ParseRadioServers(*v);
+    }
+    net::RadioQuery q;
+    q.text = Wide(d, n);
+    q.tag = Wide(d, n / 2);
+    q.countryCode = Wide(d, std::min<size_t>(n, 3));
+    q.offset = n ? static_cast<int>(d[0]) * 997 - 5000 : 0;
+    net::RadioSearchPath(q);
+    net::RadioServers servers;
+    servers.Set({Wide(d, n / 3), Wide(d + n / 3, n - n / 3)}, n);
+    servers.Current();
+    servers.Failed();
+    servers.Failed();
+    servers.Worked();
+}
+
+// loudness.json, read from a data folder that is not the person's (an edited, truncated or damaged file).
+void FuzzLoudness(const uint8_t* d, size_t n) {
+    static const bool once = [] {
+        wchar_t tmp[MAX_PATH];
+        GetTempPathW(MAX_PATH, tmp);
+        const std::wstring dir = std::wstring(tmp) + L"moonbow-fuzz-data-" + std::to_wstring(GetCurrentProcessId());
+        CreateDirectoryW(dir.c_str(), nullptr);
+        SetDataDirForTests(dir);
+        return true;
+    }();
+    (void)once;
+    {
+        std::ofstream f(DataFilePath(L"loudness.json"), std::ios::binary | std::ios::trunc);
+        f.write(reinterpret_cast<const char*>(d), static_cast<std::streamsize>(n));
+    }
+    library::LoudnessStore store;
+    store.Load();
+    store.Find(L"C:\\Music\\a.flac");
+    library::LoudnessRecord r;
+    r.lufs = -12.5;
+    r.size = 1234;
+    r.mtime = 99;
+    store.Put(L"C:\\Music\\new.flac", r);
+    store.Save();
+}
+
 struct Target {
     const char* name;
     void (*fn)(const uint8_t*, size_t);
 };
 
 constexpr Target kTargets[] = {
-    {"tags", FuzzTags}, {"json", FuzzJson}, {"lyrics", FuzzLyrics}, {"skin", FuzzSkin},
-    {"m3u", FuzzM3u},   {"episode", FuzzEpisode},
+    {"tags", FuzzTags}, {"json", FuzzJson},       {"lyrics", FuzzLyrics},     {"skin", FuzzSkin},
+    {"m3u", FuzzM3u},   {"episode", FuzzEpisode}, {"radio", FuzzRadio},       {"loudness", FuzzLoudness},
 };
 
 const Target* Find(const char* name) {

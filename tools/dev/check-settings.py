@@ -51,3 +51,4 @@ for key, chain in items:
 for k in unused:
     print(k)
 print(f"{len(unused)} of {len(items)} settings have no reader", file=sys.stderr)
+sys.exit(1 if unused else 0)  # CI (.github/workflows/moonbow-ci.yml) runs it

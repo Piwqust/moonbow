@@ -14,6 +14,7 @@
 #include "app/player/PlayerView.h"
 #include "app/player/ScreenColor.h"
 #include "app/player/SeekPreview.h"
+#include "core/Log.h"
 #include "library/MediaTypes.h"
 
 #include <shlwapi.h>
@@ -721,6 +722,7 @@ bool MainWindow::HandleMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT* result) 
             return false;
         case WM_DISPLAYCHANGE:
             // HDR or automatic colour management switched, a profile changed, a screen came or went.
+            Log("display change: " + std::to_string(LOWORD(lp)) + "x" + std::to_string(HIWORD(lp)) + ", " + std::to_string(wp) + " bits");
             Post([] { ScreenColor::Get().Refresh(); });
             return false;
         case WM_ACTIVATEAPP:
