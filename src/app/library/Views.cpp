@@ -764,8 +764,10 @@ std::vector<MenuItem> Page::FolderMenu(const std::wstring& folder, library::Medi
     MenuItem pl = Item(L"Add to Playlist", "playlist", nullptr, !q->empty());
     if (!q->empty()) pl.submenu = AddToPlaylistMenu(q);
     m.push_back(std::move(pl));
-    if (kind == library::MediaKind::Video)
+    if (kind == library::MediaKind::Video) {
         m.push_back(Item(L"Add Subtitles…", "subtitles", [folder] { ShowAddSubtitlesDialog(folder); }, !q->empty()));
+        AddSeriesItems(m, folder, true);
+    }
     m.push_back(MenuItem::Separator());
     m.push_back(Item(L"Show in File Explorer", "open", [folder] { ui::Host::ShellOpen(nullptr, L"open", folder.c_str(), nullptr, nullptr, SW_SHOWNORMAL); }));
     const auto& roots = TheApp().library().Roots();
@@ -955,6 +957,7 @@ public:
             m.push_back(Item(L"Play All", "playback", [q, name] { PlayQueue(*q, 0, name); }, !q->empty()));
             m.push_back(Item(L"Show in File Explorer", "open",
                              [path] { ui::Host::ShellOpen(nullptr, L"open", path.c_str(), nullptr, nullptr, SW_SHOWNORMAL); }));
+            if (kind_ == library::MediaKind::Video) AddSeriesItems(m, path, true);
             m.push_back(MenuItem::Separator());
         }
         m.push_back(Item(L"Rescan Library", "refresh", [] { RescanLibrary(); }, !TheApp().library().Scanning()));
@@ -1071,7 +1074,10 @@ protected:
         std::vector<const library::MediaItem*> rest;
         for (const library::MediaItem* m : items) {
             library::EpisodeInfo info;
-            if (library::ParseEpisode(m->name, &info))
+            // Where the person has spoken the library's own reading decides, as on the Shows tab.
+            const bool episode = library::SeriesOverrideOf(m->path, nullptr) ? library::ParseEpisodePath(m->path, &info)
+                                                                             : library::ParseEpisode(m->name, &info);
+            if (episode)
                 eps.push_back({m, info, library::SearchFold(info.show)});
             else
                 rest.push_back(m);

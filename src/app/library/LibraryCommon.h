@@ -120,6 +120,10 @@ ui::MenuItem Item(const wchar_t* label, const char* icon, std::function<void()> 
 // "Library Folders…" for the pages' "More" menus: Settings › Library, where roots are listed.
 ui::MenuItem LibraryFoldersItem();
 
+// "This Is a Series…", "This Is Not a Series" and "Back to Automatic" for a video or a folder, each
+// only where it changes something and where the question can come up (see the .cpp).
+void AddSeriesItems(std::vector<ui::MenuItem>& menu, const std::wstring& path, bool folder);
+
 // Standard menu for media files (Play, Play next, Add to queue, Add to playlist, Watched,
 // Favorite, Show in Explorer, Go to folder). `queue`/`index` are what "Play" starts.
 std::vector<ui::MenuItem> MediaMenu(const std::wstring& path, SharedQueue queue, int index,
