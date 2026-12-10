@@ -103,7 +103,7 @@ private:
     void Update();
     NextEpisodeCard* card_;
     int kind_ = 0;  // episodes::ChapterKind
-    double skipTo_ = -1;  // the end of an intro found by sound; -1: skip by chapters
+    double skipTo_ = -1;  // the end of an intro or credits found by sound; -1: skip by chapters
     bool wanted_ = false;
     ScopedConnection playerConn_, langConn_;
 };

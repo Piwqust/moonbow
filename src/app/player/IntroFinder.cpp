@@ -33,6 +33,9 @@ namespace {
 constexpr double kScanSeconds = 600;  // the intro is in the first 10 minutes...
 constexpr double kScanShare = 0.45;   // ...and in the first half: shared end credits are not it
 constexpr double kScanAtLeast = 180;  // short episodes: their first three minutes all the same
+// The credits are the same way round: in the last 10 minutes and the last half (the shared opening
+// is not them). They run longer than an intro, so the shared stretch may be too.
+constexpr double kCreditsMin = 20, kCreditsMax = 300;
 constexpr size_t kMaxEntries = 4000;
 constexpr double kHealthyMs = 10000;  // playback without a stall before a scan starts
 
@@ -45,12 +48,21 @@ bool OnNetwork(std::wstring_view p) {
     return GetDriveTypeW(root) == DRIVE_REMOTE;
 }
 
+enum class Kind { Intro, Credits };
+
+struct Result {
+    bool done = false;  // compared with a neighbour: found or not
+    bool found = false;
+    Range range;
+};
+
 struct Entry {
     std::wstring path;
     uint64_t size = 0;
-    bool found = false;
     bool persist = true;
-    Range range;
+    Result intro, credits;
+    Result& Of(Kind k) { return k == Kind::Intro ? intro : credits; }
+    const Result& Of(Kind k) const { return k == Kind::Intro ? intro : credits; }
 };
 
 uint64_t FileSize(const std::wstring& path) {
@@ -90,14 +102,21 @@ public:
                 Entry e;
                 e.path = v.GetWString("path");
                 e.size = static_cast<uint64_t>(v.GetNumber("size"));
-                e.found = !v.GetBool("none");
-                e.range = {v.GetNumber("start"), v.GetNumber("end")};
-                if (!e.path.empty() && (!e.found || e.range.end > e.range.start))
-                    store_[library::PathKey(e.path)] = std::move(e);
+                // A kind that was never compared has neither key. Files written before the credits
+                // existed carry the intro's keys only: their credits get looked at once.
+                auto read = [&v](Result& r, const char* none, const char* start, const char* end) {
+                    if (!v.Find(none) && !v.Find(start)) return;
+                    r.found = !v.GetBool(none);
+                    r.range = {v.GetNumber(start), v.GetNumber(end)};
+                    r.done = !r.found || r.range.end > r.range.start;
+                };
+                read(e.intro, "none", "start", "end");
+                read(e.credits, "cnone", "cstart", "cend");
+                if (!e.path.empty()) store_[library::PathKey(e.path)] = std::move(e);
             }
     }
 
-    std::optional<Range> Find(const std::wstring& path) {
+    std::optional<Range> Find(const std::wstring& path, Kind kind) {
         const std::wstring key = library::PathKey(path);
         std::lock_guard lock(mu_);
         if (const auto it = store_.find(key); it != store_.end()) {
@@ -106,14 +125,14 @@ public:
                 checked_.insert(key);
                 if (it->second.size != FileSize(path)) {
                     store_.erase(it);
-                    Request(path, key);
+                    Request(path, key, kind);
                     return std::nullopt;
                 }
             }
-            if (it->second.found) return it->second.range;
-            return std::nullopt;
+            const Result& r = it->second.Of(kind);
+            if (r.done) return r.found ? std::optional<Range>(r.range) : std::nullopt;
         }
-        Request(path, key);
+        Request(path, key, kind);
         return std::nullopt;
     }
 
@@ -135,6 +154,13 @@ private:
     struct Job {
         std::wstring path;
         bool persist = true;
+        Kind kind = Kind::Intro;
+    };
+
+    // A fingerprint and where it starts in its file: the opening's at 0, the credits' late.
+    struct Timed {
+        std::shared_ptr<audio::intro::Print> print;
+        double offset = 0;
     };
 
     // The playing episode has run two minutes without a stall, or is paused: the scan won't hold
@@ -150,11 +176,11 @@ private:
     }
 
     // UI thread, mu_ held: queue a comparison with a neighbouring episode, once a session.
-    void Request(const std::wstring& path, const std::wstring& key) {
+    void Request(const std::wstring& path, const std::wstring& key, Kind kind) {
         if (!GoodTimeToScan(key) || OnNetwork(path)) return;
-        if (!asked_.insert(key).second) return;
+        if (!asked_.insert(key + (kind == Kind::Intro ? L"|intro" : L"|credits")).second) return;
         const bool persist = TheApp().config().GetBool("privacy.saveHistory") && !TheApp().history().IsExcluded(path);
-        jobs_.push_back({path, persist});
+        jobs_.push_back({path, persist, kind});
         if (!worker_.joinable()) worker_ = std::thread([this] { Run(); });
         wake_.notify_all();
     }
@@ -190,28 +216,36 @@ private:
                     break;
                 }
         if (b.empty()) return;
-        Trace("intro: compare");
-        const std::shared_ptr<audio::intro::Print> pa = PrintOf(a), pb = pa ? PrintOf(b) : nullptr;
-        if (!pa || !pb) return;  // unreadable, or quitting: asked again next session
-        const audio::intro::Shared s = audio::intro::FindShared(*pa, *pb);
+        const char* what = job.kind == Kind::Intro ? "intro" : "credits";
+        Trace(job.kind == Kind::Intro ? "intro: compare" : "credits: compare");
+        const Timed pa = PrintOf(a, job.kind), pb = pa.print ? PrintOf(b, job.kind) : Timed{};
+        if (!pa.print || !pb.print) return;  // unreadable, or quitting: asked again next session
+        const audio::intro::Shared s = job.kind == Kind::Intro
+                                           ? audio::intro::FindShared(*pa.print, *pb.print)
+                                           : audio::intro::FindShared(*pa.print, *pb.print, kCreditsMin, kCreditsMax);
+        // Times in the file: a credits print starts partway into it.
+        const Range ra{s.startA + pa.offset, s.endA + pa.offset}, rb{s.startB + pb.offset, s.endB + pb.offset};
         char line[200];
-        snprintf(line, sizeof line, "intro: %.1f-%.1f s (and %.1f-%.1f s in the neighbour)", s.startA, s.endA, s.startB,
-                 s.endB);
-        Log(s.Length() > 0 ? line : "intro: none shared with the neighbour");
+        snprintf(line, sizeof line, "%s: %.1f-%.1f s (and %.1f-%.1f s in the neighbour)", what, ra.start, ra.end,
+                 rb.start, rb.end);
+        Log(s.Length() > 0 ? std::string(line) : std::string(what) + ": none shared with the neighbour");
         {
             std::lock_guard lock(mu_);
-            Put(a, s.Length() > 0, {s.startA, s.endA}, job.persist);
-            if (s.Length() > 0) Put(b, true, {s.startB, s.endB}, job.persist);
+            Put(a, job.kind, s.Length() > 0, ra, job.persist);
+            if (s.Length() > 0) Put(b, job.kind, true, rb, job.persist);
         }
         if (job.persist) Save();
     }
 
-    void Put(const std::wstring& path, bool found, Range r, bool persist) {  // mu_ held
-        if (store_.size() >= kMaxEntries) store_.erase(store_.begin());
-        Entry e{path, FileSize(path), found, persist, r};
+    void Put(const std::wstring& path, Kind kind, bool found, Range r, bool persist) {  // mu_ held
         const std::wstring key = library::PathKey(path);
+        if (store_.size() >= kMaxEntries && !store_.count(key)) store_.erase(store_.begin());
+        const uint64_t size = FileSize(path);
+        Entry& e = store_[key];
+        if (e.path.empty() || e.size != size) e = Entry{path, size, persist, {}, {}};  // a replaced file: start over
+        e.persist = persist;
+        e.Of(kind) = {true, found, r};
         checked_.insert(key);
-        store_[key] = std::move(e);
     }
 
     void Save() {
@@ -223,12 +257,17 @@ private:
                 json::Value v = json::Value::MakeObject();
                 v.Set("path", json::ToUtf8(e.path));
                 v.Set("size", e.size);
-                if (e.found) {
-                    v.Set("start", std::round(e.range.start * 10) / 10);
-                    v.Set("end", std::round(e.range.end * 10) / 10);
-                } else {
-                    v.Set("none", true);
-                }
+                auto write = [&v](const Result& r, const char* none, const char* start, const char* end) {
+                    if (!r.done) return;
+                    if (r.found) {
+                        v.Set(start, std::round(r.range.start * 10) / 10);
+                        v.Set(end, std::round(r.range.end * 10) / 10);
+                    } else {
+                        v.Set(none, true);
+                    }
+                };
+                write(e.intro, "none", "start", "end");
+                write(e.credits, "cnone", "cstart", "cend");
                 files.Push(std::move(v));
             }
         }
@@ -239,21 +278,23 @@ private:
     }
 
     // Worker: a file's print, from the last few made or decoded now.
-    std::shared_ptr<audio::intro::Print> PrintOf(const std::wstring& path) {
-        const std::wstring key = library::PathKey(path);
-        for (const auto& [k, p] : prints_)
-            if (k == key) return p;
-        std::vector<int16_t> pcm = Decode(path);
-        if (pcm.empty()) return nullptr;
-        auto print = std::make_shared<audio::intro::Print>(audio::intro::Fingerprint(pcm.data(), pcm.size()));
-        prints_.push_back({key, print});
-        if (prints_.size() > 3) prints_.pop_front();
-        return print;
+    Timed PrintOf(const std::wstring& path, Kind kind) {
+        const std::wstring key = library::PathKey(path) + (kind == Kind::Intro ? L"|intro" : L"|credits");
+        for (const auto& [k, t] : prints_)
+            if (k == key) return t;
+        double offset = 0;
+        std::vector<int16_t> pcm = Decode(path, kind, &offset);
+        if (pcm.empty()) return {};
+        Timed t{std::make_shared<audio::intro::Print>(audio::intro::Fingerprint(pcm.data(), pcm.size())), offset};
+        prints_.push_back({key, t});
+        if (prints_.size() > 6) prints_.pop_front();
+        return t;
     }
 
-    // Worker: the opening minutes as mono 16-bit samples at the print's rate, decoded by a helper
-    // mpv faster than real time (as audio/TrackWave does for songs).
-    std::vector<int16_t> Decode(const std::wstring& path) {
+    // Worker: the opening minutes (or the last ones, for the credits) as mono 16-bit samples at the
+    // print's rate, decoded by a helper mpv faster than real time (as audio/TrackWave does for
+    // songs). `offset` is where those samples start in the file.
+    std::vector<int16_t> Decode(const std::wstring& path, Kind kind, double* offset) {
         const MpvApi& api = TheApp().player().Api();
         mpv_handle* h = api.mpv_create ? api.mpv_create() : nullptr;
         if (!h) return {};
@@ -271,7 +312,9 @@ private:
         opt("audio-format", "s16");
         opt("audio-channels", "mono");
         opt("audio-samplerate", std::to_string(audio::intro::kRate));
-        opt("end", std::to_string(static_cast<int>(kScanSeconds)));
+        // A negative start counts from the end; a file shorter than that starts at 0.
+        if (kind == Kind::Intro) opt("end", std::to_string(static_cast<int>(kScanSeconds)));
+        else opt("start", "-" + std::to_string(static_cast<int>(kScanSeconds)));
         bool ok = api.mpv_initialize(h) >= 0;
         if (ok) {
             const std::string file = WideToUtf8(library::LongPath(path));
@@ -282,7 +325,10 @@ private:
         const ULONGLONG deadline = GetTickCount64() + 120000;
         while (ok) {
             const mpv_event* ev = api.mpv_wait_event(h, 0.2);
-            if (ev->event_id == MPV_EVENT_FILE_LOADED) api.mpv_get_property(h, "duration", MPV_FORMAT_DOUBLE, &duration);
+            if (ev->event_id == MPV_EVENT_FILE_LOADED) {
+                api.mpv_get_property(h, "duration", MPV_FORMAT_DOUBLE, &duration);
+                if (kind == Kind::Credits && duration <= 0) ok = false;  // no length: no "last minutes"
+            }
             if (ev->event_id == MPV_EVENT_END_FILE) {
                 const auto* end = static_cast<const mpv_event_end_file*>(ev->data);
                 ok = end && end->reason == MPV_END_FILE_REASON_EOF;
@@ -302,12 +348,17 @@ private:
                 while ((got = fread(buf, sizeof(int16_t), 32768, f)) > 0) samples.insert(samples.end(), buf, buf + got);
                 fclose(f);
             }
-            // Only the first part of the episode: end credits are shared too, and longer.
+            // Only the first part of the episode for the intro (the end credits are shared too, and
+            // longer), only the last part for the credits (the opening is shared too).
             if (duration > 0) {
                 const double seconds = std::min(kScanSeconds, std::max(duration * kScanShare, kScanAtLeast));
                 const size_t keep = static_cast<size_t>(seconds * audio::intro::kRate);
-                if (samples.size() > keep) samples.resize(keep);
+                if (samples.size() > keep) {
+                    if (kind == Kind::Intro) samples.resize(keep);
+                    else samples.erase(samples.begin(), samples.end() - static_cast<std::ptrdiff_t>(keep));
+                }
             }
+            if (kind == Kind::Credits) *offset = audio::intro::TailStart(duration, samples.size());
         }
         DeleteFileW(pcm.c_str());
         return samples;
@@ -323,7 +374,7 @@ private:
     std::set<std::wstring> asked_, checked_;    // this session: compared / size verified
     std::wstring watched_;                      // GoodTimeToScan: the file and since when
     double healthySince_ = 0;
-    std::deque<std::pair<std::wstring, std::shared_ptr<audio::intro::Print>>> prints_;  // worker only
+    std::deque<std::pair<std::wstring, Timed>> prints_;  // worker only
 };
 
 std::unique_ptr<Finder> g_finder;
@@ -352,10 +403,22 @@ void Clear() {
     else DeleteFileW(DataFilePath(L"intros.json").c_str());
 }
 
-std::optional<Range> Find(const std::wstring& path) {
+namespace {
+
+std::optional<Range> FindKind(const std::wstring& path, Kind kind) {
     if (!g_finder || !On() || path.empty() || path.find(L"://") != std::wstring::npos) return std::nullopt;
     if (!episodes::Parse(path).Valid()) return std::nullopt;
-    return TheFinder().Find(path);
+    return TheFinder().Find(path, kind);
+}
+
+}  // namespace
+
+std::optional<Range> Find(const std::wstring& path) {
+    return FindKind(path, Kind::Intro);
+}
+
+std::optional<Range> FindCredits(const std::wstring& path) {
+    return FindKind(path, Kind::Credits);
 }
 
 }  // namespace app::intros

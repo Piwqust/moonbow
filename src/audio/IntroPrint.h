@@ -83,6 +83,11 @@ inline Print Fingerprint(const int16_t* samples, size_t n) {
     return p;
 }
 
+// A print of an episode's last minutes starts this far into its file (0 when all of it was read).
+inline double TailStart(double duration, size_t samples) {
+    return std::max(0.0, duration - static_cast<double>(samples) / kRate);
+}
+
 struct Shared {
     double startA = 0, endA = 0;  // seconds in the first print
     double startB = 0, endB = 0;  // and in the second

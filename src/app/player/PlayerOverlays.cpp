@@ -518,6 +518,10 @@ void NextEpisodeCard::Update() {
             const Chapter& c = s.chapters[static_cast<size_t>(s.chapter)];
             credits = c.time > s.duration * 0.5 && episodes::KindOf(c.title) == episodes::ChapterKind::Credits;
         }
+        // No credits chapter: the credits found by sound (IntroFinder.h).
+        if (!credits && !song_ && s.hasVideo)
+            if (const std::optional<intros::Range> r = intros::FindCredits(s.path))
+                credits = r->start > s.duration * 0.5 && s.position >= r->start && s.position < r->end;
         want = left <= (song_ ? 10 : 30) || credits;
     }
     SetWanted(want);
@@ -731,11 +735,16 @@ SkipChapterButton::SkipChapterButton(NextEpisodeCard* card) : Button(L"", Button
     visible = false;
     id = "skip-chapter";
     onClick = [this] {
-        if (skipTo_ >= 0) {  // an intro found by sound
-            TheApp().player().SeekAbsolute(skipTo_, true);
+        const PlayerState& s = PS();
+        if (skipTo_ >= 0) {  // an intro or credits found by sound
+            // Credits that run to the end of the file: the next episode, when there is one.
+            if (kind_ == static_cast<int>(episodes::ChapterKind::Credits) && skipTo_ >= s.duration - 10 && card_ &&
+                card_->HasNext())
+                card_->PlayNext();
+            else
+                TheApp().player().SeekAbsolute(std::min(skipTo_, std::max(0.0, s.duration - 0.5)), true);
             return;
         }
-        const PlayerState& s = PS();
         if (s.chapter < 0 || s.chapter >= static_cast<int64_t>(s.chapters.size())) return;
         const size_t next = static_cast<size_t>(s.chapter) + 1;
         if (next < s.chapters.size())
@@ -769,6 +778,17 @@ void SkipChapterButton::Update() {
             if (const std::optional<intros::Range> r = intros::Find(s.path);
                 r && s.position >= r->start - 0.5 && s.position < r->end - 3) {
                 k = static_cast<int>(episodes::ChapterKind::Intro);
+                skipTo_ = r->end;
+            }
+    }
+    // The same for the credits, until 3 s before they end.
+    if (k == 0 && s.fileLoaded && !s.eof && s.hasVideo) {
+        bool creditsChapter = false;
+        for (const Chapter& c : s.chapters) creditsChapter |= episodes::KindOf(c.title) == episodes::ChapterKind::Credits;
+        if (!creditsChapter)
+            if (const std::optional<intros::Range> r = intros::FindCredits(s.path);
+                r && s.position >= r->start - 0.5 && s.position < r->end - 3) {
+                k = static_cast<int>(episodes::ChapterKind::Credits);
                 skipTo_ = r->end;
             }
     }

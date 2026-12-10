@@ -1901,6 +1901,45 @@ void TestIntroPrint() {
     CHECK(FindShared(Fingerprint(e.data(), e.size()), Fingerprint(f.data(), f.size())).Length() == 0);
 }
 
+// The end credits by sound: prints of the last 150 s of two episodes of different lengths, the
+// shared song in the middle of them and a preview after it; the times map back into the files.
+void TestCreditsPrint() {
+    using namespace audio::intro;
+    auto join = [](std::initializer_list<std::vector<int16_t>> parts) {
+        std::vector<int16_t> out;
+        for (const auto& p : parts) out.insert(out.end(), p.begin(), p.end());
+        return out;
+    };
+    const int rate = kRate;
+    const std::vector<int16_t> song = Tones(77, 60);
+    std::vector<int16_t> songB = song;
+    uint32_t n = 11;
+    for (int16_t& v : songB) {
+        n = n * 1103515245u + 12345u;
+        v = static_cast<int16_t>(v * 0.7 + static_cast<int>((n >> 16) % 500) - 250);
+    }
+    const std::vector<int16_t> a = join({Tones(1, 120), song, Tones(2, 20)});    // 200 s, song at 120..180
+    const std::vector<int16_t> b = join({Tones(3, 100), songB, Tones(4, 30)});   // 190 s, song at 100..160
+    auto tail = [rate](const std::vector<int16_t>& v) {
+        return std::vector<int16_t>(v.end() - 150 * rate, v.end());
+    };
+    const std::vector<int16_t> ta = tail(a), tb = tail(b);
+    const double offA = TailStart(200, ta.size()), offB = TailStart(190, tb.size());
+    CHECK(std::abs(offA - 50) < 0.01 && std::abs(offB - 40) < 0.01);
+    CHECK(TailStart(100, static_cast<size_t>(150 * rate)) == 0);  // a short file: the whole of it
+    const Shared s = FindShared(Fingerprint(ta.data(), ta.size()), Fingerprint(tb.data(), tb.size()), 20, 300);
+    CHECK_MSG(std::abs(s.startA + offA - 120) < 1.0 && std::abs(s.endA + offA - 180) < 1.5,
+              ("A " + std::to_string(s.startA + offA) + ".." + std::to_string(s.endA + offA)).c_str());
+    CHECK_MSG(std::abs(s.startB + offB - 100) < 1.0 && std::abs(s.endB + offB - 160) < 1.5,
+              ("B " + std::to_string(s.startB + offB) + ".." + std::to_string(s.endB + offB)).c_str());
+    // An 18 s sting at the end is not credits (the minimum is 20 s)...
+    const std::vector<int16_t> sting = Tones(88, 18);
+    const std::vector<int16_t> c = join({Tones(5, 100), sting}), d = join({Tones(6, 120), sting});
+    CHECK(FindShared(Fingerprint(c.data(), c.size()), Fingerprint(d.data(), d.size()), 20, 300).Length() == 0);
+    // ...but is long enough for the intro's minimum of 15 s.
+    CHECK(FindShared(Fingerprint(c.data(), c.size()), Fingerprint(d.data(), d.size())).Length() > 0);
+}
+
 // Episodes numbered without a season (anime releases, "E05"), and names that must stay films.
 void TestAbsoluteEpisodes() {
     library::EpisodeInfo ep;
@@ -5873,6 +5912,7 @@ const TestCase kTests[] = {
     {"absolute_episodes", TestAbsoluteEpisodes},
     {"series_overrides", TestSeriesOverrides},
     {"intro_print", TestIntroPrint},
+    {"credits_print", TestCreditsPrint},
     {"player_episodes", TestPlayerEpisodes},
     {"library_scan", TestLibraryScan},
     {"library_metadata", TestLibraryMetadata},
