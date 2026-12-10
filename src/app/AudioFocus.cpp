@@ -148,13 +148,21 @@ public:
     explicit Watcher(TestMode test)
         : test_(std::move(test)), wake_(CreateEventW(nullptr, FALSE, FALSE, nullptr)), thread_([this] { Run(); }) {}
     ~Watcher() {
-        quit_ = true;
-        SetEvent(wake_);
-        thread_.join();
+        Stop(INFINITE);
         CloseHandle(wake_);
     }
     Watcher(const Watcher&) = delete;
     Watcher& operator=(const Watcher&) = delete;
+
+    // False if the thread is still inside the audio service after `ms`.
+    bool Stop(DWORD ms) {
+        quit_ = true;
+        SetEvent(wake_);
+        if (!thread_.joinable()) return true;
+        if (WaitForSingleObject(thread_.native_handle(), ms) != WAIT_OBJECT_0) return false;
+        thread_.join();
+        return true;
+    }
 
     // Moonbow plays or holds a pause: look at the sessions; otherwise sleep until asked again.
     void Look(bool on) {
@@ -266,6 +274,8 @@ void InitAudioFocus() {
 }
 
 void ShutdownAudioFocus() {
+    // A hung audio service must not keep Moonbow open: the thread is left to the end of the process.
+    if (g_watcher && !g_watcher->Stop(2000)) g_watcher.release();
     g_watcher.reset();
     g_hold = {};
 }

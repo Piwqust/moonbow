@@ -99,9 +99,9 @@ function Send([int]$procId, [string]$text) {
 function Paused([int]$procId) { (Send $procId 'state').Reply -match '(?m)^paused=1' }
 function Playing([int]$procId) { $r = (Send $procId 'state').Reply; ($r -match '(?m)^file=1') -and ($r -match '(?m)^paused=0') }
 # The time (Unix ms) at which the condition was first seen, or $null after `ms`.
-function WaitFor([scriptblock]$cond, [int]$ms) {
-  $until = (NowMs) + $ms
-  while ((NowMs) -lt $until) { if (& $cond) { return NowMs }; Start-Sleep -Milliseconds 40 }
+function WaitFor([scriptblock]$probe, [int]$ms) {  # not $cond: Holds' block reads its own $cond by dynamic scope
+  $deadline = (NowMs) + $ms
+  while ((NowMs) -lt $deadline) { if (& $probe) { return NowMs }; Start-Sleep -Milliseconds 40 }
   $null
 }
 function Holds([scriptblock]$cond, [int]$ms) { $null -eq (WaitFor { -not (& $cond) } $ms) }  # true all through `ms`
@@ -180,8 +180,8 @@ try {
 
   $null = Send $m 'set playback.pauseOnAudioFocus false'
   $s = PlayOther $zero8
-  $null = StampOf $s 'end' 15000
-  Check 'with the setting off nothing happens' (Holds { Playing $m } 3000)
+  $null = StampOf $s 'start' 15000
+  Check 'with the setting off nothing happens' (Holds { Playing $m } 5000)
   Settle $s
   $null = Send $m 'set playback.pauseOnAudioFocus true'
   $s = PlayOther $zero8
@@ -195,12 +195,12 @@ try {
   # --- the meter: silence and a very quiet tone do not count, a tone above -54 dBFS does ------
   $m = Launch 'meter' 'b'
   $s = PlayOther $zero8
-  $null = StampOf $s 'end' 15000
-  Check 'a silent stream does not count (meter)' (Holds { Playing $m } 3000)
+  $null = StampOf $s 'start' 15000
+  Check 'a silent stream does not count (meter)' (Holds { Playing $m } 5000)
   Settle $s
   $s = PlayOther $tone60
-  $null = StampOf $s 'end' 15000
-  Check 'a tone at -60 dBFS is below the threshold' (Holds { Playing $m } 3000)
+  $null = StampOf $s 'start' 15000
+  Check 'a tone at -60 dBFS is below the threshold' (Holds { Playing $m } 4000)
   Settle $s
   $s = PlayOther $tone50
   $t0 = StampOf $s 'start' 15000
