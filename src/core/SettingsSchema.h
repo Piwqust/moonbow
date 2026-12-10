@@ -217,6 +217,15 @@ struct ColorPlan {
 };
 void SetColorPlan(const ColorPlan& plan);
 const ColorPlan& CurrentColorPlan();
+// What the person set in the picture on top of the colour plan, for the colour report: each slider of Settings >
+// Video > Picture that is not 0 (id "hue", "saturation", "contrast", "brightness", "gamma"; value -100..100), and
+// the colorist's grade ("grade") or input LUT ("lut") while they run (value 0). A leftover hue of +4 (7 degrees)
+// turned every green yellow for weeks, and nothing said so.
+struct PictureChange {
+    std::string id;
+    int value = 0;
+};
+std::vector<PictureChange> PictureChanges(const Config& c);
 // Scanned EBU R128 integrated loudness (LUFS) for the playing file, and of its album when every song of it is
 // measured; BuildAf adjusts toward audio.loudnessTarget by the one audio.loudnessFor names.
 void SetMeasuredLoudnessLufs(std::optional<double> lufs, std::optional<double> album = std::nullopt);

@@ -3487,6 +3487,17 @@ const ColorPlan& CurrentColorPlan() {
     return g_colorPlan;
 }
 
+std::vector<PictureChange> PictureChanges(const Config& c) {
+    std::vector<PictureChange> out;
+    for (const char* id : {"hue", "saturation", "contrast", "brightness", "gamma"}) {
+        const int v = static_cast<int>(std::lround(c.GetDouble(std::string("video.") + id)));
+        if (v != 0) out.push_back({id, v});
+    }
+    if (GradeActive(c)) out.push_back({"grade", 0});
+    if (BuildLut(c)) out.push_back({"lut", 0});
+    return out;
+}
+
 grade::Grade GradeOf(const Config& c) {
     grade::Grade g;
     g.lift = grade::ParseWheel(c.GetString("colorist.gradeLift"));

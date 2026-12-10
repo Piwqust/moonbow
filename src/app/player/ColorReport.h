@@ -30,7 +30,7 @@ private:
 
     std::function<void()> repaint_;
     bool shown_ = false, dirty_ = true;
-    std::vector<Line> file_, screen_;
+    std::vector<Line> file_, screen_, picture_;
     std::wstring result_;
     float builtWidth_ = 0, labelW_ = 0, valueW_ = 0, height_ = 0, resultH_ = 0;
     ScopedConnection changedConn_, languageConn_;

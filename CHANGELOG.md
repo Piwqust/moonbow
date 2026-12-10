@@ -3,6 +3,13 @@
 What changes for the person using Moonbow, newest first. The release notes on GitHub are taken from here.
 The day-by-day development journal (in Russian) is in [`changelog/`](changelog/README.md).
 
+## Unreleased
+
+### Color
+- **The color report lists your own picture settings.** Hue, saturation, contrast, brightness and gamma that are not at
+  zero, and the colorist's grade or input LUT while they run, show in the report under "Your picture settings" and in
+  its last line. A hue left at +4 (7 degrees) turns every green yellow, and nothing used to say so.
+
 ## 0.6.0 (2026-12-10)
 
 ### Steadier playback

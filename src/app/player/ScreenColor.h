@@ -33,7 +33,8 @@ public:
     // What the colour report shows (app/player/ColorReport), in the interface language.
     struct Report {
         std::vector<Row> file, screen;
-        std::wstring result;  // the decision in one line
+        std::vector<Row> picture;  // what the person set in the picture on top (hue, saturation, the grade...)
+        std::wstring result;       // the decision in one line
     };
     Report Describe() const;
     // The plan as text, for the test command ("color"): the screen, the file, the route and the options set.
@@ -69,7 +70,7 @@ private:
     bool profileMissing_ = false;  // the file chosen in Settings is not there
     bool profileFailed_ = false;   // the profile built from the screen could not be written
     uint64_t paramsObserver_ = 0;
-    uint64_t configToken_ = 0;
+    uint64_t configToken_ = 0, gradeToken_ = 0;
     unsigned reads_ = 0;  // how many times the screen was read: the test command shows it
 };
 

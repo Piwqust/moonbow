@@ -696,6 +696,22 @@ def app_checks(exe, roles, scratch):
             ph = app.plan()
             check(sec, f"{title}: HDR file on an SDR screen is tone mapped and described", ph.get("toneMapped") == "1" and "1000" in ph.get("file.HDR data", "") and "MaxCLL 1000" in ph.get("file.HDR data", ""),
                   f"toneMapped {ph.get('toneMapped')} HDR data {ph.get('file.HDR data')!r}; result: {ph.get('result')!r}")
+        # The person's own picture settings are on top of the plan and must show in the report: a leftover hue of +4
+        # (7 degrees) once turned every green yellow, and nothing said so.
+        app.open(clips["m709"][0])
+        p = app.plan()
+        check(sec, "no picture settings: the report lists none", not any(k.startswith("picture.") for k in p) and "picture settings" not in p.get("result", ""),
+              f"picture rows {[k for k in p if k.startswith('picture.')]}")
+        app.cmd("set video.hue 4")
+        app.cmd("set video.saturation -10")
+        app.idle()
+        p = app.plan()
+        check(sec, "hue +4 and saturation -10 are listed in the report", p.get("picture.Hue") == "+4" and p.get("picture.Saturation") == "−10"
+              and "hue +4, saturation −10" in p.get("result", ""), f"rows {p.get('picture.Hue')!r} {p.get('picture.Saturation')!r}; result: {p.get('result')!r}")
+        app.cmd("set video.hue 0")
+        app.cmd("set video.saturation 0")
+        app.idle()
+        check(sec, "back at 0 they are gone", not any(k.startswith("picture.") for k in app.plan()), "")
     finally:
         app.close()
     return live

@@ -139,9 +139,11 @@ void ScreenColor::Start() {
     paramsObserver_ = Mpv().Observe("video-params", MPV_FORMAT_STRING, [this](const mpv_event_property& e) { OnVideoParams(e); });
     configToken_ = Cfg().Subscribe("video.", [this](const std::string& key) {
         if (key == "video.colorMode" || key == "video.displayGamma" || key == "video.colorProfile" || key == "video.iccIntent" ||
-            key == "video.hdr")
-            Update(false);
+            key == "video.hdr" || key == "video.hue" || key == "video.saturation" || key == "video.contrast" ||
+            key == "video.brightness" || key == "video.gamma")
+            Update(false);  // the last five change nothing in the plan, but the report lists them
     });
+    gradeToken_ = Cfg().Subscribe("colorist.", [this](const std::string&) { Update(false); });
     Update(true);
 }
 
@@ -358,6 +360,23 @@ ScreenColor::Report ScreenColor::Describe() const {
         r.screen.push_back({Tr(L"Link to the screen"), link});
     }
 
+    // --- the person's own picture settings, on top of everything above ---
+    std::wstring changes;  // "hue +4, saturation −10" for the decision's sentence
+    for (const settings::PictureChange& c : settings::PictureChanges(Cfg())) {
+        std::wstring label = c.id == "hue"          ? Tr(L"Hue")
+                             : c.id == "saturation" ? Tr(L"Saturation")
+                             : c.id == "contrast"   ? Tr(L"Contrast")
+                             : c.id == "brightness" ? Tr(L"Brightness")
+                             : c.id == "gamma"      ? Tr(L"Gamma")
+                             : c.id == "grade"      ? Tr(L"Colorist grade")
+                                                    : Tr(L"Input LUT");
+        const bool slider = c.id != "grade" && c.id != "lut";
+        const std::wstring value = !slider ? std::wstring(Tr(L"On")) : (c.value > 0 ? L"+" : L"−") + std::to_wstring(std::abs(c.value));
+        r.picture.push_back({label, value});
+        CharLowerBuffW(label.data(), 1);
+        changes += (changes.empty() ? L"" : L", ") + label + (slider ? L" " + value : L"");
+    }
+
     // --- the decision ---
     if (!clip_.video) {
         r.result = Tr(L"Nothing is playing.");
@@ -389,6 +408,7 @@ ScreenColor::Report ScreenColor::Describe() const {
     }
     if (plan_.toneMapped) r.result += L" " + std::wstring(Tr(L"The file is HDR, but HDR is off in Windows, so it is converted to SDR."));
     if (profileMissing_) r.result += L" " + std::wstring(Tr(L"The profile file you chose was not found."));
+    if (!changes.empty()) r.result += L" " + Fmt(Tr(L"Your picture settings change the colors: {0}."), {changes});
     return r;
 }
 

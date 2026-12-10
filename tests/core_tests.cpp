@@ -989,6 +989,32 @@ void TestConfigMergedChoices() {
     }
 }
 
+// The colour report lists what the person set in the picture on top of the colour plan.
+void TestPictureChanges() {
+    FreshDataDir(L"picture-changes");
+    Config c;
+    CHECK(settings::PictureChanges(c).empty());
+    c.SetDouble("video.hue", 4);
+    auto p = settings::PictureChanges(c);
+    CHECK(p.size() == 1 && p[0].id == "hue" && p[0].value == 4);
+    c.SetDouble("video.saturation", -10);
+    c.SetDouble("video.gamma", 3);
+    p = settings::PictureChanges(c);
+    CHECK(p.size() == 3 && p[1].id == "saturation" && p[1].value == -10 && p[2].id == "gamma" && p[2].value == 3);
+    c.SetDouble("video.hue", 0);
+    c.SetDouble("video.saturation", 0);
+    c.SetDouble("video.gamma", 0);
+    CHECK(settings::PictureChanges(c).empty());
+    // An input LUT counts while the colorist's tools and grade are on; a neutral grade changes nothing.
+    c.SetString("colorist.lut", "C:\\luts\\film.cube");
+    CHECK(settings::PictureChanges(c).empty());
+    c.SetBool("colorist.enabled", true);
+    p = settings::PictureChanges(c);
+    CHECK(p.size() == 1 && p[0].id == "lut");
+    c.SetBool("colorist.gradeOn", false);
+    CHECK(settings::PictureChanges(c).empty());
+}
+
 void TestConfigMpv() {
     FreshDataDir(L"config-mpv");
     Config c;
@@ -5962,6 +5988,7 @@ const TestCase kTests[] = {
     {"config_persistence", TestConfigPersistence},
     {"config_merged_choices", TestConfigMergedChoices},
     {"config_mpv", TestConfigMpv},
+    {"picture_changes", TestPictureChanges},
     {"audio_subtitle_options", TestAudioSubtitleOptions},
     {"copy_old_data_dir", TestCopyOldDataDir},
     {"corrupt_backup", TestCorruptBackup},

@@ -2481,6 +2481,7 @@ bool App::AutomationCommand(const std::wstring& command, std::string* reply) {
         r = ScreenColor::Get().DebugText();
         for (const auto& row : ScreenColor::Get().Describe().file) r += "file." + WideToUtf8(row.label) + "=" + WideToUtf8(row.value) + "\n";
         for (const auto& row : ScreenColor::Get().Describe().screen) r += "screen." + WideToUtf8(row.label) + "=" + WideToUtf8(row.value) + "\n";
+        for (const auto& row : ScreenColor::Get().Describe().picture) r += "picture." + WideToUtf8(row.label) + "=" + WideToUtf8(row.value) + "\n";
         r += "result=" + WideToUtf8(ScreenColor::Get().Describe().result) + "\n";
         return true;
     }

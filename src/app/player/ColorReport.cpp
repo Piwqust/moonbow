@@ -41,7 +41,7 @@ void ColorReportOverlay::Rebuild(float width) {
     const ScreenColor::Report r = ScreenColor::Get().Describe();
     gfx::Text& t = gfx::Text::Get();
     labelW_ = 0;
-    for (const auto* rows : {&r.file, &r.screen})
+    for (const auto* rows : {&r.file, &r.screen, &r.picture})
         for (const ScreenColor::Row& row : *rows) labelW_ = std::max(labelW_, t.Measure(row.label, TextStyle::Small).width);
     labelW_ = std::min(labelW_, 150.0f);
     valueW_ = width - 2 * kPad - labelW_ - 12;
@@ -53,10 +53,11 @@ void ColorReportOverlay::Rebuild(float width) {
     };
     fill(r.file, file_);
     fill(r.screen, screen_);
+    fill(r.picture, picture_);
     result_ = r.result;
     resultH_ = result_.empty() ? 0 : t.Measure(result_, TextStyle::Small, width - 2 * kPad, gfx::kTextWrap).height;
     height_ = kPad * 2 + kLine + 4 + resultH_ + (resultH_ > 0 ? kGap + 4 : 0);
-    for (const auto* lines : {&file_, &screen_}) {
+    for (const auto* lines : {&file_, &screen_, &picture_}) {
         if (lines->empty()) continue;
         height_ += kLine + 2;  // the section's title
         for (const Line& l : *lines) height_ += l.height;
@@ -107,6 +108,7 @@ void ColorReportOverlay::Paint(Painter& p, const Rect& video, const Rect& avoid)
     };
     section(Tr(L"This file"), file_);
     section(Tr(L"This screen"), screen_);
+    section(Tr(L"Your picture settings"), picture_);
     if (!result_.empty() && cy + 5 + resultH_ <= bottom + kPad / 2) {
         p.Fill({box.x + kPad, cy, box.w - 2 * kPad, 1}, P().line);
         cy += 5;
