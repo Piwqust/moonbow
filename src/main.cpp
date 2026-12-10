@@ -6,6 +6,7 @@
 #include "app/I18n.h"
 #include "app/Gallery.h"
 #include "app/MainWindow.h"
+#include "app/StartGuard.h"
 #include "core/Log.h"
 #include "core/Paths.h"
 #include "gfx/Gpu.h"
@@ -200,6 +201,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     // Always, also with --new-instance: two writers on one data folder wipe each other's saves.
     if (!gallery) ClaimDataDir();
     if (!gallery) OpenLog(net::AppVersion());
+    // Two starts in a row that did not get as far as a window make this one a safe start (app/StartGuard.h).
+    if (!gallery) app::BeginStart(args);
     if (ui::Host::Automation())
         for (const std::wstring& a : args)
             if (a == L"--crash-test" || a == L"--crash-test-terminate") app::CrashForTest(a == L"--crash-test-terminate");
@@ -217,6 +220,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
         code = gallery ? app::RunGallery() : app::App::Get().Run(instance, files);
     }
     OleUninitialize();
+    app::EndStart();  // closing normally is not a failed start
     if (mutex) CloseHandle(mutex);
     Trace("close: wWinMain returns");
     Log("exit");

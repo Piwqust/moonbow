@@ -136,12 +136,14 @@ void InstallCrashHandler(const std::wstring& version) {
 #endif
 }
 
-std::wstring TakeCrashNotice() {
-    const std::wstring dir = LogDir();
-    if (dir.empty()) return {};
-    std::vector<std::wstring> reports;  // "crash-YYYYMMDD-HHMMSS": sorting by name is sorting by time
+namespace {
+
+// Keeps the newest kKeep "<prefix>-YYYYMMDD-HHMMSS" reports (.txt and .dmp) in `dir`; sorting by name is
+// sorting by time.
+void PruneReports(const std::wstring& dir, const wchar_t* prefix) {
+    std::vector<std::wstring> reports;
     WIN32_FIND_DATAW fd;
-    HANDLE find = FindFirstFileW((dir + L"\\crash-*.txt").c_str(), &fd);
+    HANDLE find = FindFirstFileW((dir + L"\\" + prefix + L"-*.txt").c_str(), &fd);
     if (find != INVALID_HANDLE_VALUE) {
         do reports.emplace_back(fd.cFileName, wcslen(fd.cFileName) - 4);
         while (FindNextFileW(find, &fd));
@@ -152,8 +154,11 @@ std::wstring TakeCrashNotice() {
         DeleteFileW((dir + L"\\" + reports[i] + L".txt").c_str());
         DeleteFileW((dir + L"\\" + reports[i] + L".dmp").c_str());
     }
+}
 
-    const std::wstring marker = dir + L"\\crashed";
+// The .txt that the marker file names, once; the marker goes.
+std::wstring TakeMarked(const std::wstring& dir, const wchar_t* markerName) {
+    const std::wstring marker = dir + L"\\" + markerName;
     FILE* f = nullptr;
     if (_wfopen_s(&f, marker.c_str(), L"rb") != 0 || !f) return {};
     char name[40] = {};
@@ -162,6 +167,53 @@ std::wstring TakeCrashNotice() {
     DeleteFileW(marker.c_str());
     std::wstring wide(name, name + strlen(name));  // ASCII by construction
     return wide.empty() ? std::wstring() : dir + L"\\" + wide + L".txt";
+}
+
+}  // namespace
+
+std::wstring TakeCrashNotice() {
+    const std::wstring dir = LogDir();
+    if (dir.empty()) return {};
+    PruneReports(dir, L"crash");
+    PruneReports(dir, L"hang");
+    return TakeMarked(dir, L"crashed");
+}
+
+std::wstring TakeHangNotice() {
+    const std::wstring dir = LogDir();
+    return dir.empty() ? std::wstring() : TakeMarked(dir, L"hung");
+}
+
+void WriteHangReport(double seconds, unsigned long uiThread) {
+    if (!g_dir[0]) return;
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    wchar_t name[40];
+    swprintf_s(name, L"hang-%04u%02u%02u-%02u%02u%02u", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
+    const std::wstring base = std::wstring(g_dir) + L"\\" + name;
+    HANDLE f = CreateFileW((base + L".dmp").c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (f != INVALID_HANDLE_VALUE) {
+        MiniDumpWriteDump(GetCurrentProcess(), GetCurrentProcessId(), f,
+                          static_cast<MINIDUMP_TYPE>(MiniDumpWithThreadInfo | MiniDumpWithUnloadedModules), nullptr,
+                          nullptr, nullptr);
+        CloseHandle(f);
+    }
+    char text[512];
+    snprintf(text, sizeof text,
+             "Moonbow %ls stopped responding.\r\n"
+             "The window did not answer for at least %.0f s; its thread is %lu.\r\n"
+             "The .dmp file next to this one has the stacks of every thread: the window's thread shows what it "
+             "was stuck in. Open it in WinDbg with Moonbow.pdb of this build.\r\n",
+             g_version, seconds, uiThread);
+    WriteText((base + L".txt").c_str(), text);
+    char marker[40];
+    snprintf(marker, sizeof marker, "%ls", name);
+    WriteText((std::wstring(g_dir) + L"\\hung").c_str(), marker);
+    PruneReports(g_dir, L"hang");
+}
+
+void ClearHangMarker() {
+    if (g_dir[0]) DeleteFileW((std::wstring(g_dir) + L"\\hung").c_str());
 }
 
 void CrashForTest(bool terminate) {

@@ -20,4 +20,14 @@ std::wstring TakeCrashNotice();
 // --crash-test (--automation only): crash on purpose, through std::terminate when `terminate`.
 void CrashForTest(bool terminate);
 
+// A frozen window leaves no crash behind, so HangWatch calls this once the window has not answered for
+// `seconds`: hang-<time>.dmp (the stacks of every thread; the window's thread `uiThread` shows what it is
+// stuck in) and hang-<time>.txt next to the crash reports, and a marker that says the session is hung.
+// Any thread but the frozen one; not from the crash handler.
+void WriteHangReport(double seconds, unsigned long uiThread);
+// The window answered again: the hang was a pause, not the end of the session.
+void ClearHangMarker();
+// The .txt of a hang that the previous session ended in (it was closed while frozen), once, or empty.
+std::wstring TakeHangNotice();
+
 }  // namespace app

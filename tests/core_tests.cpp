@@ -25,6 +25,7 @@
 #include "../src/app/player/SubStyle.h"
 #include "../src/app/PlayQueue.h"
 #include "../src/app/AudioFocus.h"
+#include "../src/app/Stability.h"
 #include "../src/audio/CrossfadeMath.h"
 #include "../src/audio/LoopbackSupport.h"
 #include "../src/audio/Spectrum.h"
@@ -5930,6 +5931,7 @@ void TestQrCode() {
 #include "display_color_tests.inc"
 #include "radio_tests.inc"
 #include "audiofocus_tests.inc"
+#include "stability_tests.inc"
 
 struct TestCase {
     const char* name;
@@ -6053,6 +6055,8 @@ const TestCase kTests[] = {
     {"clip_facts", TestClipFacts},
     {"radio_directory", TestRadioDirectory},
     {"audio_focus", TestAudioFocus},
+    {"hang_detector", TestHangDetector},
+    {"safe_start", TestSafeStart},
 };
 
 }  // namespace

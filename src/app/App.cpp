@@ -5,6 +5,8 @@
 #include "Util.h"
 #include "app/Actions.h"
 #include "app/CrashReport.h"
+#include "app/HangWatch.h"
+#include "app/StartGuard.h"
 #include "app/Dialogs.h"
 #include "app/player/ControlBar.h"
 #include "app/player/Colorist.h"
@@ -688,7 +690,19 @@ int App::Run(HINSTANCE instance, std::vector<std::wstring> args) {
         Log("the previous session crashed: " + json::ToUtf8(crash));
         ShowToast(main_.get(), Tr(L"Moonbow crashed last time."), "info", 10000, Tr(L"Show report"),
                   [] { RunSettingsAction("open-logs-folder"); });
+    } else if (const std::wstring hung = TakeHangNotice(); !hung.empty()) {
+        Log("the previous session ended while it did not respond: " + json::ToUtf8(hung));
+        ShowToast(main_.get(), Tr(L"Moonbow stopped responding last time."), "info", 10000, Tr(L"Show report"),
+                  [] { RunSettingsAction("open-logs-folder"); });
     }
+    if (const std::wstring aside = TakeSafeStartNotice(); !aside.empty())
+        ShowToast(main_.get(),
+                  Fmt(Tr(L"Moonbow did not start twice, so it started with its default settings. Your settings are kept as {0}."),
+                      {aside}),
+                  "info", 20000, Tr(L"Show folder"), [] { RunSettingsAction("open-data-folder"); });
+    // A start that got this far is a start: forget the mark that StartGuard made.
+    main_->StartTimer(8000, [] { EndStart(); });
+    StartHangWatch(main_->Hwnd());
     if (UiValue("onboarded") != "1") {
         app::ShowOnboarding([this] {
             SetUiValue("onboarded", "1");
@@ -1665,6 +1679,7 @@ void App::BeginQuit() {
     // The separate windows close with the app and open again next time.
     CloseDetachedWindows();
     quitting_ = true;
+    StopHangWatch();  // a window that is being closed answers nothing
     LoudnessScan::Get().Stop();
     ipc_.Stop();
     webRemote_.Stop();
@@ -2046,6 +2061,13 @@ bool App::AutomationCommand(const std::wstring& command, std::string* reply) {
         ShowPlayer(false);
         Navigate(Route{section, path});
         r = "route " + arg;
+        return true;
+    }
+
+    if (verb == "hang") {
+        // hang <ms>: the window's thread stops for that long (the hang watch's test)
+        Sleep(static_cast<DWORD>(std::clamp(atoi(arg.c_str()), 0, 120000)));
+        r = "back";
         return true;
     }
 
