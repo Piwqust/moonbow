@@ -776,7 +776,7 @@ void SkipChapterButton::Update() {
         for (const Chapter& c : s.chapters) introChapter |= episodes::KindOf(c.title) == episodes::ChapterKind::Intro;
         if (!introChapter)
             if (const std::optional<intros::Range> r = intros::Find(s.path);
-                r && s.position >= r->start - 0.5 && s.position < r->end - 3) {
+                r && r->start < s.duration * 0.5 && s.position >= r->start - 0.5 && s.position < r->end - 3) {
                 k = static_cast<int>(episodes::ChapterKind::Intro);
                 skipTo_ = r->end;
             }
@@ -787,7 +787,7 @@ void SkipChapterButton::Update() {
         for (const Chapter& c : s.chapters) creditsChapter |= episodes::KindOf(c.title) == episodes::ChapterKind::Credits;
         if (!creditsChapter)
             if (const std::optional<intros::Range> r = intros::FindCredits(s.path);
-                r && s.position >= r->start - 0.5 && s.position < r->end - 3) {
+                r && r->start > s.duration * 0.5 && s.position >= r->start - 0.5 && s.position < r->end - 3) {
                 k = static_cast<int>(episodes::ChapterKind::Credits);
                 skipTo_ = r->end;
             }
