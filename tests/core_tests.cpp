@@ -6003,6 +6003,7 @@ const TestCase kTests[] = {
     {"worker_frames", TestWorkerFrames},
     {"worker_bad_frames", TestWorkerBadFrames},
     {"worker_deadline", TestWorkerDeadline},
+    {"worker_job_length", TestWorkerJobLength},
     {"worker_strikes", TestWorkerStrikes},
     {"worker_fault_match", TestWorkerFaultMatch},
     {"music_settings", TestMusicSettings},

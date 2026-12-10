@@ -103,9 +103,11 @@ std::vector<uint8_t> Fingerprint(const MpvApi& api, const PrintJob& job) {
 
 int RunWorker(const std::vector<std::wstring>& args) {
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
-    // The whole process in background mode: low CPU priority, and low disk and memory priority too, which a
-    // thread's mode would not give to mpv's own threads.
+    // The whole process in background mode: low disk and memory priority for mpv's own threads too, which a
+    // thread's mode would not give them. Windows sets the CPU class back to Normal on the way in, so the
+    // lowest one is set after it (the disk and memory priority stay).
     SetPriorityClass(GetCurrentProcess(), PROCESS_MODE_BACKGROUND_BEGIN);
+    SetPriorityClass(GetCurrentProcess(), IDLE_PRIORITY_CLASS);
     PrepareDumps();
     SetUnhandledExceptionFilter(OnCrash);
     std::set_terminate(RaiseAbort);

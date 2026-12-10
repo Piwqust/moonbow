@@ -177,6 +177,16 @@ void TestWorkerDeadline() {
     CHECK(wk::DeadlineMs(600) < wk::DeadlineMs(601));  // longer sound, longer limit, up to the cap
 }
 
+void TestWorkerJobLength() {
+    // The scan queue hands the song's length on: it sets the worker's time limit.
+    const library::MediaItem song = LoudSong(L"C:\\Music\\a.flac", 100, 1000, 187.5);
+    const library::LoudnessStore store;
+    const std::vector<library::LoudnessJob> jobs =
+        library::LoudnessQueue({&song}, store, [](const std::wstring&) { return false; });
+    CHECK(jobs.size() == 1 && jobs[0].seconds == 187.5);
+    CHECK(wk::DeadlineMs(jobs[0].seconds) == 45000 + 18750);
+}
+
 void TestWorkerStrikes() {
     wk::Strikes s;
     CHECK(!s.Banned(L"C:\\Music\\bad.flac"));

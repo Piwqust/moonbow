@@ -5,6 +5,7 @@
 
 #include <windows.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <functional>
 
@@ -28,7 +29,15 @@ inline Io PipeTransfer(HANDLE pipe, bool write, void* data, DWORD size, ULONGLON
             result = Io::Closed;  // the other end is gone
             break;
         }
-        while (WaitForSingleObject(event, 25) != WAIT_OBJECT_0) {
+        for (;;) {
+            // Without a `cancelled` to ask, sleep until the end: an idle worker must not wake 40 times a second.
+            DWORD slice = INFINITE;
+            if (deadline) {
+                const ULONGLONG now = GetTickCount64();
+                slice = deadline > now ? static_cast<DWORD>(std::min<ULONGLONG>(deadline - now, 0x7FFFFFFF)) : 0;
+            }
+            if (cancelled) slice = std::min<DWORD>(slice, 25);
+            if (WaitForSingleObject(event, slice) == WAIT_OBJECT_0) break;
             const bool stop = cancelled && cancelled();
             if (!stop && !(deadline && GetTickCount64() >= deadline)) continue;
             DWORD ignored = 0;
