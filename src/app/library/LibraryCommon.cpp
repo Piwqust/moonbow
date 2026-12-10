@@ -639,7 +639,7 @@ void AddSeriesItems(std::vector<MenuItem>& m, const std::wstring& path, bool fol
     if (!told && !folderTold && !episode && (videos < 2 || inRoot)) return;
     m.push_back(Item(L"This Is a Series…", "tv", [path, folder] { ShowSeriesDialog(path, folder); }));
     if (episode) m.push_back(Item(L"This Is Not a Series", "video", [path, folder] { MarkNotSeries({path}, folder); }));
-    if (told) m.push_back(Item(L"Back to Automatic", "refresh", [path] { ForgetSeries({path}); }));
+    if (told) m.push_back(Item(L"Back to Automatic", "replay", [path] { ForgetSeries({path}); }));
 }
 
 std::vector<MenuItem> MediaMenu(const std::wstring& path, SharedQueue queue, int index,

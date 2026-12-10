@@ -521,13 +521,14 @@ bool SeriesOverrideOf(std::wstring_view file, SeriesOverride* out) {
 }
 
 std::vector<std::pair<std::wstring, SeriesOverride>> SeriesOverrides() {
+    std::lock_guard lock(g_overridesMutex);
+    std::vector<const decltype(g_overrides)::value_type*> sorted;  // by key, which is already upper case
+    sorted.reserve(g_overrides.size());
+    for (const auto& entry : g_overrides) sorted.push_back(&entry);
+    std::sort(sorted.begin(), sorted.end(), [](const auto* a, const auto* b) { return a->first < b->first; });
     std::vector<std::pair<std::wstring, SeriesOverride>> all;
-    {
-        std::lock_guard lock(g_overridesMutex);
-        all.reserve(g_overrides.size());
-        for (const auto& [key, s] : g_overrides) all.emplace_back(s.path, s.o);
-    }
-    std::sort(all.begin(), all.end(), [](const auto& a, const auto& b) { return PathKey(a.first) < PathKey(b.first); });
+    all.reserve(sorted.size());
+    for (const auto* entry : sorted) all.emplace_back(entry->second.path, entry->second.o);
     return all;
 }
 

@@ -88,6 +88,12 @@ void ShowSeriesDialog(const std::wstring& path, bool folder) {
     season->width = Length::Px(120);
     season->height = Length::Px(37);
     season->SetText(std::to_wstring(std::max(start.season, 0)));
+    season->onChange = [season](const std::wstring& t) {  // a season is one or two digits, not "a2"
+        std::wstring digits;
+        for (wchar_t c : t)
+            if (c >= L'0' && c <= L'9' && digits.size() < 2) digits.push_back(c);
+        if (digits != t) season->SetText(digits);
+    };
 
     f->Footer()->Add<DButton>(Tr(L"Cancel"), BtnStyle::Neutral)->onClick = [f] { f->Close(); };
     f->Footer()->Add<Spacer>();

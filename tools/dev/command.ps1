@@ -58,6 +58,11 @@
 #                         parade vectorscope histogram frameinfo; list replies "<id> open|closed|unavailable"
 #   panel <name>          open the player's side panel on a tab (switches to the player screen):
 #     tracks (= audio) subtitles settings queue chapters bookmarks speed; panel close
+#   series list           the library's series words (the menus' "This Is a Series…" and "This Is Not a
+#                         Series"), one per line: file|folder, path, show and season or "not a series"
+#   series set {json}     a word without the dialog: {"path":"D:\\x\\a.mkv","file":true,"show":"X","season":2}
+#                         (file:false = the folder at path; "notSeries":true = films); saved like the dialog's
+#   series clear <path>   back to automatic for that file or folder
 #   open <path|url>       play a file, folder, playlist or URL (no dialog); fails if missing
 #   queue <path|url>      append to the queue without playing
 #   drop <path>           as if the file or folder was dropped on the main window

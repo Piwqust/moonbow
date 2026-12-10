@@ -239,7 +239,7 @@ protected:
         m.push_back(MenuItem::Separator());
         // A show found by mistake: its episodes become films. Words about its files and folders go back to the names.
         m.push_back(Item(L"This Is Not a Series", "video", [files] { MarkNotSeries(files, false); }, !files.empty()));
-        if (!told.empty()) m.push_back(Item(L"Back to Automatic", "refresh", [told] { ForgetSeries(told); }));
+        if (!told.empty()) m.push_back(Item(L"Back to Automatic", "replay", [told] { ForgetSeries(told); }));
         m.push_back(Item(L"Show in File Explorer", "open", [folder] {
             ui::Host::ShellOpen(nullptr, L"open", folder.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
         }));
