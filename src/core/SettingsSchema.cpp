@@ -2365,6 +2365,11 @@ void BuildMedia(Builder& b) {
               L"Читает каждую песню медиатеки один раз и запоминает её громкость, чтобы «Применять измеренную "
               L"громкость EBU R128» работало для всех песен, а не только для тех, что вы измерили вручную. "
               L"Работает в фоне, ждёт, пока идёт видео, и не меняет файлы.");
+    b.Toggle("audio.loudnessScanNew", L"Measure new songs automatically", L"Измерять новые песни автоматически", false)
+        .Desc(L"After each library scan, the songs that have no loudness yet are measured in the background, as the "
+              L"button above does.",
+              L"После каждого сканирования медиатеки песни без измеренной громкости измеряются в фоне, как по кнопке "
+              L"выше.");
 
     b.Sec("effects", L"Effects", L"Эффекты");
     b.Toggle("audio.eq", L"Equalizer", L"Эквалайзер", false)

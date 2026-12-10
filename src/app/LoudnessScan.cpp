@@ -80,6 +80,8 @@ void LoudnessScan::Shutdown() {
 void LoudnessScan::OnLibraryScanned() {
     tallyValid_ = false;
     changed.Emit();
+    // Once the tags are read: the songs' lengths decide which are measured.
+    if (!batch_ && TheApp().config().GetBool("audio.loudnessScanNew") && TheApp().library().Current()->complete) Start(true);
 }
 
 void LoudnessScan::SetVideoPlaying(bool playing) {
