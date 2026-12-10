@@ -18,6 +18,7 @@ enum class Action : int {
     VolumeUp, VolumeDown, Mute, CycleAudio, AudioDelayUp, AudioDelayDown,
     // Subtitles
     CycleSubtitles, ToggleSubtitles, SubtitleDelayUp, SubtitleDelayDown, SubtitleBigger, SubtitleSmaller,
+    SubtitlePrevLine, SubtitleNextLine, SubtitleReplayLine,
     // Video
     Fullscreen, ExitFullscreen, HideUI, PictureInPicture, Snapshot, Record, ZoomIn, ZoomOut, ZoomReset,
     CycleAspect, Rotate, Deinterlace, ToggleStats, ToggleColorReport,

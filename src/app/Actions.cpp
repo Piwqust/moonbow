@@ -75,6 +75,9 @@ const std::vector<ActionInfo>& Table() {
         {Action::SubtitleDelayDown, "subtitles.delay_down", L"Subtitle delay −50 ms", L"Subtitles", {{'G', kShift}}},
         {Action::SubtitleBigger, "subtitles.bigger", L"Bigger subtitles", L"Subtitles", {{VK_OEM_PLUS, kAlt}}},
         {Action::SubtitleSmaller, "subtitles.smaller", L"Smaller subtitles", L"Subtitles", {{VK_OEM_MINUS, kAlt}}},
+        {Action::SubtitlePrevLine, "subtitles.prev_line", L"Previous subtitle line", L"Subtitles", {{VK_OEM_COMMA, kShift}}},
+        {Action::SubtitleNextLine, "subtitles.next_line", L"Next subtitle line", L"Subtitles", {{VK_OEM_PERIOD, kShift}}},
+        {Action::SubtitleReplayLine, "subtitles.replay_line", L"Replay subtitle line", L"Subtitles", {{'R', kNone}}},
         {Action::Fullscreen, "video.fullscreen", L"Fullscreen", L"Video", {{'F', kNone}, {VK_RETURN, kAlt}, {VK_F11, kNone}}},
         {Action::ExitFullscreen, "video.exit_fullscreen", L"Exit fullscreen", L"Video", {{VK_ESCAPE, kNone}}},
         {Action::HideUI, "video.hide_ui", L"Hide UI", L"Video", {{VK_OEM_5, kCtrl}}},
@@ -775,6 +778,9 @@ bool Enabled(Action a) {
         }
         case Action::NextChapter:
         case Action::PreviousChapter: return !s.chapters.empty();
+        case Action::SubtitlePrevLine:
+        case Action::SubtitleNextLine:
+        case Action::SubtitleReplayLine: return s.fileLoaded && s.seekable;
         case Action::JumpTo0: case Action::JumpTo10: case Action::JumpTo20: case Action::JumpTo30:
         case Action::JumpTo40: case Action::JumpTo50: case Action::JumpTo60: case Action::JumpTo70:
         case Action::JumpTo80: case Action::JumpTo90: return s.fileLoaded && s.seekable && s.duration > 0;
@@ -940,6 +946,20 @@ void Run(Action a) {
         }
         case Action::SubtitleBigger: p.Command({"add", "sub-scale", "0.1"}); break;
         case Action::SubtitleSmaller: p.Command({"add", "sub-scale", "-0.1"}); break;
+        case Action::SubtitlePrevLine:
+        case Action::SubtitleNextLine:
+        case Action::SubtitleReplayLine: {
+            // mpv's sub-seek says nothing when no subtitle track is on. For subtitles inside the video it finds
+            // only lines already shown or just ahead; a separate .srt or .ass file is known whole.
+            const bool anySub = std::any_of(s.tracks.begin(), s.tracks.end(),
+                                            [](const Track& t) { return t.type == L"sub" && t.selected; });
+            if (!anySub) {
+                Toast(Tr(L"No subtitle track is on"), "subtitles");
+                break;
+            }
+            p.Command({"sub-seek", a == Action::SubtitlePrevLine ? "-1" : a == Action::SubtitleNextLine ? "1" : "0"});
+            break;
+        }
         case Action::Fullscreen:
             if (!w) break;
             if (!app.PlayerShown() && s.fileLoaded) app.ShowPlayer(true);
