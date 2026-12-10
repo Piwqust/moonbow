@@ -197,6 +197,9 @@ public:
     // `work` runs on a worker thread, the function it returns on the UI thread (not while closing).
     // `work` must not touch the app. UI thread only, once the main window exists.
     void RunInBackground(std::function<std::function<void()>()> work);
+    // Any thread, between the window's creation and the end of the message loop: `fn` runs on the UI
+    // thread, unless the app is closing. For threads that outlive one job (RunInBackground is one).
+    void PostToUi(std::function<void()> fn);
     void SaveWindowPlacement();
     // Writes the stores that changed. `periodic` (the 3 s timer): while a file plays, History only
     // every 30 s, as its position changes all the time.

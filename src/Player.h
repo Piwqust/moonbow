@@ -159,6 +159,9 @@ public:
     // The Stop command: pauses at 0:00 but keeps the resume point where the user stopped (mpv's
     // watch-later is written now and then left alone) until playback, a seek or another file.
     void StopAtStart();
+    // +1 for every play, pause, seek, open and stop, whoever asked (keys, buttons, remote): a feature that
+    // pauses playback for a while (app/AudioFocus) resumes it only if this did not change meanwhile.
+    uint32_t Touches() const { return touches_; }
     bool HoldsResumePoint() const { return holdResume_; }
     double StopPosition() const { return holdResume_ ? stopPos_ : 0; }  // where Play will continue
     // The file to play when the current one ends, kept in mpv's playlist so mpv prefetches it
@@ -326,6 +329,7 @@ private:
     int64_t xfEntry_ = 0;
     bool signalTap_ = false;
     unsigned tapListeners_ = 0;
+    uint32_t touches_ = 0;     // Touches()
     bool holdResume_ = false;  // StopAtStart
     double stopPos_ = 0;       // the position Stop left
 };

@@ -24,6 +24,7 @@
 #include "app/Shell.h"
 #include "app/Skins.h"
 #include "app/SettingsActions.h"
+#include "app/AudioFocus.h"
 #include "app/DiscordPresence.h"
 #include "app/player/IntroFinder.h"
 #include "app/Scrobbler.h"
@@ -478,6 +479,15 @@ void App::RunInBackground(std::function<std::function<void()>()> work) {
     }).detach();
 }
 
+void App::PostToUi(std::function<void()> fn) {
+    if (quitting_ || !main_) return;
+    {
+        std::lock_guard lock(mailbox_->mutex);
+        mailbox_->done.push_back(std::move(fn));
+    }
+    PostMessageW(main_->Hwnd(), kWorkerMessage, 0, 0);
+}
+
 void App::OnWorkerDone() {
     std::vector<std::function<void()>> done;
     {
@@ -656,6 +666,7 @@ int App::Run(HINSTANCE instance, std::vector<std::wstring> args) {
     InitDialogs();
     InitScrobbler();
     InitDiscordPresence();
+    InitAudioFocus();
     intros::Init();
     // Data files that could not be parsed were kept as *.corrupt-<time>.json (core/Paths.h).
     if (std::vector<std::wstring> bad = TakeCorruptFileNotices(); !bad.empty()) {
@@ -704,6 +715,7 @@ int App::Run(HINSTANCE instance, std::vector<std::wstring> args) {
     }
     Trace("close: message loop ended");
     ShutdownDiscordPresence();
+    ShutdownAudioFocus();
     intros::Shutdown();
     Updater::Get().OnExit();  // a downloaded update installs now, once this process has ended
     FlushStores();

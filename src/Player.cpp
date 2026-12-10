@@ -766,6 +766,7 @@ void Player::Unobserve(uint64_t id) {
 }
 
 void Player::Open(const std::wstring& path) {
+    ++touches_;
     CancelCrossfade();
     if (beforeLeave) beforeLeave();
     settledSerial_ = 0;
@@ -814,6 +815,7 @@ bool Player::IsMusic(const std::wstring& path) {
 }
 
 void Player::Stop() {
+    ++touches_;
     CancelCrossfade();
     if (beforeLeave) beforeLeave();
     settledSerial_ = 0;
@@ -876,6 +878,7 @@ std::string Player::CopyBackHwdec(const std::string& hwdec) {
 }
 
 void Player::TogglePause() {
+    ++touches_;
     if (!state_.fileLoaded) return;
     // Play after Stop continues where Stop was pressed: Stop shows 0:00 but loses nothing.
     if (holdResume_ && state_.paused && stopPos_ >= 1) {
@@ -888,6 +891,7 @@ void Player::TogglePause() {
 }
 
 void Player::SetPause(bool paused) {
+    ++touches_;
     SetProperty("pause", paused);
 }
 
@@ -901,6 +905,7 @@ void Player::StopAtStart() {
 }
 
 void Player::SeekAbsolute(double seconds, bool exact) {
+    ++touches_;
     if (!state_.fileLoaded) return;
     holdResume_ = false;
     CancelCrossfade();
@@ -909,6 +914,7 @@ void Player::SeekAbsolute(double seconds, bool exact) {
 }
 
 void Player::SeekRelative(double seconds) {
+    ++touches_;
     if (!state_.fileLoaded) return;
     holdResume_ = false;
     CancelCrossfade();
@@ -919,6 +925,7 @@ void Player::SeekRelative(double seconds) {
 }
 
 void Player::SeekChapter(int delta) {
+    ++touches_;
     if (!state_.fileLoaded || state_.chapters.empty()) return;
     holdResume_ = false;
     CancelCrossfade();
@@ -927,6 +934,7 @@ void Player::SeekChapter(int delta) {
 }
 
 void Player::FrameStep(bool back) {
+    ++touches_;
     if (!state_.fileLoaded) return;
     CancelCrossfade();
     Cmd({back ? "frame-back-step" : "frame-step"});
