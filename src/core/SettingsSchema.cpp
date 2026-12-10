@@ -1462,6 +1462,14 @@ void BuildMedia(Builder& b) {
         .Desc(L"Pauses for calls, a video in a browser and other sound from other apps, and continues when it stops.",
               L"Ставит на паузу на время звонков, видео в браузере и другого звука из других приложений "
               L"и продолжает, когда он стихнет.");  // app/AudioFocus
+    b.Toggle("playback.pauseOnDeviceLoss", L"Pause when the sound device is disconnected",
+             L"Пауза, когда звуковое устройство отключено", true)
+        .Desc(L"When headphones are unplugged or a Bluetooth headset drops, the sound would go on from the speakers. "
+              L"Moonbow pauses instead, and stays paused. Screens and digital outputs, which go when the screen sleeps, "
+              L"are left out.",
+              L"Когда отключаются наушники или пропадает Bluetooth-гарнитура, звук продолжился бы из колонок. "
+              L"Moonbow вместо этого ставит на паузу и ждёт вас. Мониторы и цифровые выходы, которые пропадают, когда "
+              L"экран засыпает, не считаются.");  // app/AudioDevice
 
     b.Sec("tracks", L"Tracks", L"Дорожки");
     b.Pick("playback.videoQuality", L"Preferred video quality", L"Предпочтительное качество",

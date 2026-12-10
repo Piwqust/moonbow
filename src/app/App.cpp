@@ -4,6 +4,7 @@
 #include "Trace.h"
 #include "Util.h"
 #include "app/Actions.h"
+#include "app/AudioDevice.h"
 #include "app/CrashReport.h"
 #include "app/HangWatch.h"
 #include "app/StartGuard.h"
@@ -666,6 +667,7 @@ int App::Run(HINSTANCE instance, std::vector<std::wstring> args) {
     InitScrobbler();
     InitDiscordPresence();
     InitAudioFocus();
+    InitAudioDevice();
     intros::Init();
     // Data files that could not be parsed were kept as *.corrupt-<time>.json (core/Paths.h).
     if (std::vector<std::wstring> bad = TakeCorruptFileNotices(); !bad.empty()) {
@@ -727,6 +729,7 @@ int App::Run(HINSTANCE instance, std::vector<std::wstring> args) {
     Trace("close: message loop ended");
     ShutdownDiscordPresence();
     ShutdownAudioFocus();
+    ShutdownAudioDevice();
     intros::Shutdown();
     Updater::Get().OnExit();  // a downloaded update installs now, once this process has ended
     LoudnessScan::Get().Shutdown();
@@ -916,6 +919,41 @@ bool App::ReconnectLiveStream() {
         PlayByItself([this, index] { PlayIndex(index, false); });
     });
     return true;
+}
+
+// A PC that wakes up often has a new sound device and sometimes a new graphics context; mpv and the swap chains
+// recover by themselves nearly always. The pictures are asked to draw at once, so a lost device shows now, not at
+// the next change. If playback then sits still (the position does not move, nothing is buffering), mpv is asked to
+// open the sound output again, and if that does not help either, to seek to where it is.
+void App::OnResumeFromSleep() {
+    const ULONGLONG now = GetTickCount64();
+    if (now - lastResume_ < 3000) return;  // RESUMEAUTOMATIC and RESUMESUSPEND both come
+    lastResume_ = now;
+    Log("resume from sleep");
+    for (Host* h : Host::All())
+        if (h->Hwnd()) InvalidateRect(h->Hwnd(), nullptr, FALSE);
+    const PlayerState& s = player_.State();
+    if (main_ && s.fileLoaded && !s.paused && !s.eof) CheckStalled(s.position, s.loadSerial, 1);
+}
+
+void App::CheckStalled(double from, uint64_t serial, int attempt) {
+    if (stallTimer_) main_->CancelTimer(stallTimer_);
+    stallTimer_ = main_->StartTimer(attempt == 1 ? 3000 : 4000, [this, from, serial, attempt] {
+        stallTimer_ = 0;
+        const PlayerState& s = player_.State();
+        if (!s.fileLoaded || s.paused || s.eof || s.loadSerial != serial) return;
+        // MOONBOW_TEST_RESUME_STALL: a test cannot make a real stall, so it says there is one.
+        const bool forced = Host::Automation() && GetEnvironmentVariableW(L"MOONBOW_TEST_RESUME_STALL", nullptr, 0) > 0;
+        if (!forced && (std::abs(s.position - from) > 0.3 || player_.GetPropertyString("paused-for-cache") == "yes")) return;
+        if (attempt == 1) {
+            Log("resume from sleep: playback sits still, opening the sound output again");
+            player_.Command({"ao-reload"});
+            CheckStalled(s.position, serial, 2);
+        } else {
+            Log("resume from sleep: still sitting, seeking to where it is");
+            player_.Command({"seek", std::to_string(s.position), "absolute+exact"});
+        }
+    });
 }
 
 void App::ApplyWindowOptions() {
@@ -2062,6 +2100,22 @@ bool App::AutomationCommand(const std::wstring& command, std::string* reply) {
         Navigate(Route{section, path});
         r = "route " + arg;
         return true;
+    }
+
+    if (verb == "sim") {
+        // sim audio-lost <form factor> | sim resume: what a test cannot cause by itself
+        if (arg.rfind("audio-lost", 0) == 0) {
+            SimulateAudioDeviceLoss(atoi(arg.c_str() + 10));
+            r = "simulated";
+            return true;
+        }
+        if (arg == "resume" && main_) {
+            SendMessageW(main_->Hwnd(), WM_POWERBROADCAST, PBT_APMRESUMEAUTOMATIC, 0);
+            r = "simulated";
+            return true;
+        }
+        r = "usage: sim audio-lost <form factor> | sim resume";
+        return false;
     }
 
     if (verb == "hang") {

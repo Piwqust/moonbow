@@ -692,6 +692,7 @@ bool MainWindow::HandleMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT* result) 
         case WM_POWERBROADCAST:
             // On battery or back on power, energy saver on or off: the picture preset may change.
             if (wp == PBT_APMPOWERSTATUSCHANGE || wp == PBT_POWERSETTINGCHANGE) TheApp().UpdatePowerSaving();
+            if (wp == PBT_APMRESUMEAUTOMATIC || wp == PBT_APMRESUMESUSPEND) TheApp().OnResumeFromSleep();
             return false;
         case WM_SETTINGCHANGE:
             // Windows switched apps between light and dark: the System theme follows it.

@@ -139,6 +139,7 @@
 {L"Moonbow did not start twice, so it started with its default settings. Your settings are kept as {0}.",
  L"Moonbow дважды не запустился, поэтому открылся с настройками по умолчанию. Ваши настройки сохранены как {0}."},
 {L"Show folder", L"Показать папку"},
+{L"Paused: the audio device was disconnected", L"Пауза: звуковое устройство отключено"},
 {L"Exit fullscreen", L"Выйти из полноэкранного режима"},
 {L"Next aspect ratio", L"Следующее соотношение сторон"},
 {L"Close media", L"Закрыть файл"},

@@ -41,6 +41,34 @@ void TestHangDetector() {
     }
 }
 
+void TestAudioDeviceLoss() {
+    using audiodevice::IsTheOutput;
+    using audiodevice::PausesOnLoss;
+
+    // The default device is the output; another device going away is none of our business.
+    CHECK(IsTheOutput(L"A", L"", L"A", L"", 0));
+    CHECK(!IsTheOutput(L"B", L"", L"A", L"", 0));
+    CHECK(!IsTheOutput(L"", L"", L"", L"", 0));  // an empty id is never anything
+    // Windows may tell the new default before the old one's loss: the previous default counts for a moment.
+    CHECK(IsTheOutput(L"A", L"", L"B", L"A", 500));
+    CHECK(IsTheOutput(L"A", L"", L"B", L"A", audiodevice::kOrderSlackMs - 1));
+    CHECK(!IsTheOutput(L"A", L"", L"B", L"A", audiodevice::kOrderSlackMs));  // later: the person switched away from it
+    CHECK(!IsTheOutput(L"A", L"", L"B", L"", 0));
+    // A device chosen in audio.device is the output whatever the default is.
+    CHECK(IsTheOutput(L"P", L"P", L"A", L"", 0));
+    CHECK(!IsTheOutput(L"A", L"P", L"A", L"", 0));
+
+    // What pauses: headphones, a headset, speakers, an unknown output; not a screen or a digital out
+    // (they go when the screen sleeps).
+    for (int f : {audiodevice::Speakers, audiodevice::LineLevel, audiodevice::Headphones, audiodevice::Headset,
+                  audiodevice::Unknown, audiodevice::RemoteNetwork})
+        CHECK(PausesOnLoss(true, true, f));
+    for (int f : {audiodevice::Spdif, audiodevice::DisplayDigital, audiodevice::UnknownDigital})
+        CHECK(!PausesOnLoss(true, true, f));
+    CHECK(!PausesOnLoss(false, true, audiodevice::Headphones));  // the setting is off
+    CHECK(!PausesOnLoss(true, false, audiodevice::Headphones));  // nothing plays: nothing to pause
+}
+
 void TestSafeStart() {
     using app::stability::DecideStart;
     using app::stability::ParseStartCount;

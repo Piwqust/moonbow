@@ -6,11 +6,15 @@
 #             marker, and the next start says so
 #   safe      two starts that end in a crash (--crash-test), then a start that puts the settings aside, says
 #             so, and a start after it that is normal again
+#   device    the sound output goes away ("sim audio-lost <form factor>", app/AudioDevice.cpp): headphones
+#             pause, a screen's sound does not, nor does anything while the setting is off
+#   resume    the PC wakes ("sim resume") while playback is said to sit still (MOONBOW_TEST_RESUME_STALL): the
+#             sound output is opened again, then a seek to the same place, and playback goes on
 #
 # Usage: powershell -File tools\dev\stability-check.ps1 [-Exe build\Moonbow.exe] [-Work $env:TEMP\mb-stability]
 # Prints PASS/FAIL per check; the exit code is the number of failures.
 [CmdletBinding()]
-param([string]$Exe = "", [string]$Work = "$env:TEMP\mb-stability")
+param([string]$Exe = "", [string]$Work = "$env:TEMP\mb-stability", [string]$Ffmpeg = "C:\ProgramData\chocolatey\bin\ffmpeg.exe")
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
 if (-not $Exe) { $Exe = Join-Path $here '..\..\build\Moonbow.exe' }
@@ -142,6 +146,42 @@ try {
   Check 'the start after it is normal again' ($after -eq $before) "$before -> $after files"
   Stop-Process -Id $n -Force -ErrorAction SilentlyContinue
   Wait-Process -Id $n -Timeout 10 -ErrorAction SilentlyContinue
+
+  # ---- the sound device and the wake-up --------------------------------------------------------------
+  $clip = "$Work\lib\clip.mp4"
+  & $Ffmpeg -y -loglevel error -f lavfi -i 'color=c=0x202020:s=160x90:r=10' -f lavfi -i 'anullsrc=r=44100:cl=mono' -t 300 `
+    -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac -b:a 16k $clip
+  $data4 = "$Work\data-device"
+  $d = Launch $data4 @{ MOONBOW_TEST_RESUME_STALL = '1' } -Fresh
+  Cmd $d 'wait-idle' 40000 | Out-Null
+  $null = Cmd $d "open $clip"
+  function IsPlaying() { $s = (Cmd $d 'state' 8000) -join "`n"; ($s -match 'file=1') -and ($s -match 'paused=0') }
+  function IsPaused() { $s = (Cmd $d 'state' 8000) -join "`n"; ($s -match 'file=1') -and ($s -match 'paused=1') }
+  function Pos() { $l = Cmd $d 'prop time-pos' 8000 | Where-Object { $_ -like 'time-pos=*' } | Select-Object -First 1; if ($l) { [double]($l -replace 'time-pos=', '') } else { -1 } }
+  $up = WaitFor { IsPlaying } 20000
+  Check 'a file plays' $up
+  $logText = { Get-Content -Raw "$data4\logs\moonbow.log" -ErrorAction SilentlyContinue }
+  Check 'the watcher registered with Windows' ((& $logText) -match 'audio device: watching, registered')
+
+  $null = Cmd $d 'sim audio-lost 3'   # headphones
+  Check 'headphones disconnected: paused' (WaitFor { IsPaused } 6000)
+  Check '... with a toast that says so' ((Tree $d) -match 'audio device was disconnected')
+  $null = Cmd $d 'action playback.play_pause'
+  Check 'the person plays again, and it stays playing' ((WaitFor { IsPlaying } 6000) -and -not (WaitFor { IsPaused } 3000))
+  $null = Cmd $d 'sim audio-lost 9'   # a screen's audio (HDMI, DisplayPort)
+  Check 'a screen going to sleep does not pause' (-not (WaitFor { IsPaused } 3000))
+  $null = Cmd $d 'set playback.pauseOnDeviceLoss false'
+  $null = Cmd $d 'sim audio-lost 3'
+  Check 'with the setting off nothing pauses' (-not (WaitFor { IsPaused } 3000))
+  $null = Cmd $d 'set playback.pauseOnDeviceLoss true'
+
+  $null = Cmd $d 'sim resume'
+  $both = WaitFor { (& $logText) -match 'still sitting, seeking to where it is' } 20000
+  Check 'a wake-up with playback sitting still: the sound output is opened again, then a seek' ($both -and ((& $logText) -match 'opening the sound output again'))
+  $p0 = Pos; Start-Sleep -Seconds 3; $p1 = Pos
+  Check 'and playback goes on' ((IsPlaying) -and $p1 -gt $p0 + 2) ('{0:N1} -> {1:N1} s' -f $p0, $p1)
+  Stop-Process -Id $d -Force -ErrorAction SilentlyContinue
+  Wait-Process -Id $d -Timeout 10 -ErrorAction SilentlyContinue
 } finally {
   foreach ($id in $started) { Stop-Process -Id $id -Force -ErrorAction SilentlyContinue }
 }

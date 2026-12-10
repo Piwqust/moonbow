@@ -26,6 +26,7 @@
 #include "../src/app/PlayQueue.h"
 #include "../src/app/AudioFocus.h"
 #include "../src/app/Stability.h"
+#include "../src/app/AudioDevice.h"
 #include "../src/audio/CrossfadeMath.h"
 #include "../src/audio/LoopbackSupport.h"
 #include "../src/audio/Spectrum.h"
@@ -6057,6 +6058,7 @@ const TestCase kTests[] = {
     {"audio_focus", TestAudioFocus},
     {"hang_detector", TestHangDetector},
     {"safe_start", TestSafeStart},
+    {"audio_device_loss", TestAudioDeviceLoss},
 };
 
 }  // namespace

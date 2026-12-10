@@ -211,6 +211,8 @@ public:
     // Laptops on battery: the Fast picture preset (video.batteryQuality). At start and on
     // WM_POWERBROADCAST; re-applies the preset's mpv options when the answer changes.
     void UpdatePowerSaving();
+    // WM_POWERBROADCAST: the PC woke up. Looks at the picture and, if playback sits still, at the sound.
+    void OnResumeFromSleep();
     void ApplyLanguage();
 
 private:
@@ -303,6 +305,9 @@ private:
     int reconnects_ = 0;         // ReconnectLiveStream: tries since the stream was last cut
     ULONGLONG lastReconnect_ = 0;
     UINT_PTR reconnectTimer_ = 0;
+    ULONGLONG lastResume_ = 0;  // OnResumeFromSleep: Windows sends two messages for one wake-up
+    UINT_PTR stallTimer_ = 0;
+    void CheckStalled(double from, uint64_t serial, int attempt);
     uint64_t infoSerial_ = 0;   // PlayerState::loadSerial whose title/duration the queue item has
     uint64_t torrentSerial_ = 0;  // PlayerState::loadSerial whose torrent subtitles and audio were added
     bool settingCurrent_ = false;  // PlayIndex/OnAdvanced move the queue; they sync mpv themselves
