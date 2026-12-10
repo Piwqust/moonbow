@@ -23,7 +23,8 @@ std::wstring EnvText(const wchar_t* name) {
 }
 
 // Test-only (automation instances): MOONBOW_TEST_WORKER_CRASH / _HANG make the worker crash or hang on a
-// song whose file name has that text in it, MOONBOW_TEST_WORKER_DEADLINE (seconds) shortens the time limit.
+// song whose file name has that text in it, MOONBOW_TEST_WORKER_DEADLINE (seconds) shortens the time limit,
+// MOONBOW_TEST_WORKER_BROKEN makes starting a worker fail, as security software might (the in-player fallback).
 bool Testing() {
     return ui::Host::Automation();
 }
@@ -103,10 +104,9 @@ void Client::Close() {
 }
 
 void Client::Kill() {
-    if (process_) {
-        TerminateProcess(process_, 1);
-        WaitForSingleObject(process_, 2000);
-    }
+    // Not waited for: the process takes a tenth of a second to go (a libmpv's memory), and neither a Stop nor
+    // the next job needs it gone.
+    if (process_) TerminateProcess(process_, 1);
     Close();
 }
 
@@ -146,6 +146,7 @@ Client::Started Client::Start(const Cancel& cancelled) {
         }
         return Started::No;
     };
+    if (Testing() && !EnvText(L"MOONBOW_TEST_WORKER_BROKEN").empty()) return unavailable("broken on purpose", 0);
     HANDLE job = WorkerJob();
     if (!job) return unavailable("no job object", GetLastError());
 
