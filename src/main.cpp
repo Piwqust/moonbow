@@ -6,6 +6,7 @@
 #include "app/I18n.h"
 #include "app/Gallery.h"
 #include "app/MainWindow.h"
+#include "audio/WorkerMain.h"
 #include "core/Log.h"
 #include "core/Paths.h"
 #include "gfx/Gpu.h"
@@ -145,6 +146,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
             SetDataDirForTests(exe + L"Data");
     // For translators: every English string of the interface (and the built-in Russian) as JSON.
     if (args.size() >= 2 && args[0] == L"--export-strings") return app::ExportStrings(args[1]) ? 0 : 1;
+    // The background worker (audio/WorkerClient.h): no window, no settings, no crash dialog.
+    if (!args.empty() && args[0] == L"--worker") return audio::worker::RunWorker(args);
     app::InstallCrashHandler(net::AppVersion());
     // Setup.exe (this exe with a package appended), uninstall and version switches: no player.
     if (int code = 0; setup::RunSetupMode(args, &code)) return code;

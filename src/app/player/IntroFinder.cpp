@@ -5,7 +5,9 @@
 #include "Util.h"
 #include "app/App.h"
 #include "app/player/Episodes.h"
+#include "audio/IntroDecode.h"
 #include "audio/IntroPrint.h"
+#include "audio/WorkerClient.h"
 #include "core/Config.h"
 #include "core/Json.h"
 #include "core/Log.h"
@@ -30,11 +32,9 @@ namespace app::intros {
 
 namespace {
 
-constexpr double kScanSeconds = 600;  // the intro is in the first 10 minutes...
-constexpr double kScanShare = 0.45;   // ...and in the first half: shared end credits are not it
-constexpr double kScanAtLeast = 180;  // short episodes: their first three minutes all the same
-// The credits are the same way round: in the last 10 minutes and the last half (the shared opening
-// is not them). They run longer than an intro, so the shared stretch may be too.
+// The windows that are fingerprinted are audio/IntroDecode.h's. The credits are in the last 10 minutes
+// and the last half (the shared opening is not them). They run longer than an intro, so the shared
+// stretch may be too.
 constexpr double kCreditsMin = 20, kCreditsMax = 300;
 constexpr size_t kMaxEntries = 4000;
 constexpr double kHealthyMs = 10000;  // playback without a stall before a scan starts
@@ -69,15 +69,6 @@ uint64_t FileSize(const std::wstring& path) {
     WIN32_FILE_ATTRIBUTE_DATA a{};
     if (!GetFileAttributesExW(library::LongPath(path).c_str(), GetFileExInfoStandard, &a)) return 0;
     return (static_cast<uint64_t>(a.nFileSizeHigh) << 32) | a.nFileSizeLow;
-}
-
-std::wstring TempPcm() {
-    wchar_t dir[MAX_PATH] = {};
-    GetTempPathW(MAX_PATH, dir);
-    static LONG counter = 0;
-    wchar_t name[96];
-    swprintf_s(name, L"moonbow-intro-%lu-%ld.pcm", GetCurrentProcessId(), InterlockedIncrement(&counter));
-    return std::wstring(dir) + name;
 }
 
 class Finder {
@@ -155,6 +146,7 @@ private:
         std::wstring path;
         bool persist = true;
         Kind kind = Kind::Intro;
+        bool useWorker = true;  // performance.backgroundWorker when it was asked
     };
 
     // A fingerprint and where it starts in its file: the opening's at 0, the credits' late.
@@ -180,7 +172,7 @@ private:
         if (!GoodTimeToScan(key) || OnNetwork(path)) return;
         if (!asked_.insert(key + (kind == Kind::Intro ? L"|intro" : L"|credits")).second) return;
         const bool persist = TheApp().config().GetBool("privacy.saveHistory") && !TheApp().history().IsExcluded(path);
-        jobs_.push_back({path, persist, kind});
+        jobs_.push_back({path, persist, kind, TheApp().config().GetBool("performance.backgroundWorker")});
         if (!worker_.joinable()) worker_ = std::thread([this] { Run(); });
         wake_.notify_all();
     }
@@ -218,6 +210,7 @@ private:
         if (b.empty()) return;
         const char* what = job.kind == Kind::Intro ? "intro" : "credits";
         Trace(job.kind == Kind::Intro ? "intro: compare" : "credits: compare");
+        useWorker_ = job.useWorker;
         const Timed pa = PrintOf(a, job.kind), pb = pa.print ? PrintOf(b, job.kind) : Timed{};
         if (!pa.print || !pb.print) return;  // unreadable, or quitting: asked again next session
         const audio::intro::Shared s = job.kind == Kind::Intro
@@ -277,91 +270,42 @@ private:
         json::WriteFileAtomic(DataFilePath(L"intros.json"), json::Serialize(doc));
     }
 
+    // Worker: the print of a file's opening (or last) minutes: made by the background worker process, so that
+    // a file that crashes or hangs the decoder cannot take the player down; here only where none can start.
+    bool Fingerprint(const std::wstring& path, Kind kind, audio::intro::Print* print, double* offset) {
+        const audio::worker::Cancel quit = [this] {
+            std::lock_guard lock(mu_);
+            return quit_;
+        };
+        const bool credits = kind == Kind::Credits;
+        if (useWorker_) {
+            audio::worker::PrintDone done;
+            if (helper_.Print(path, credits, quit, &done)) {
+                if (!done.ok) return false;
+                print->words = std::move(done.words);
+                *offset = done.offset;
+                return true;
+            }
+            useWorker_ = false;  // none can run here: the rest of the session is done here too
+        }
+        const std::vector<int16_t> pcm = audio::intro::DecodeWindow(TheApp().player().Api(), path, credits, quit, offset);
+        if (pcm.empty()) return false;
+        *print = audio::intro::Fingerprint(pcm.data(), pcm.size());
+        return true;
+    }
+
     // Worker: a file's print, from the last few made or decoded now.
     Timed PrintOf(const std::wstring& path, Kind kind) {
         const std::wstring key = library::PathKey(path) + (kind == Kind::Intro ? L"|intro" : L"|credits");
         for (const auto& [k, t] : prints_)
             if (k == key) return t;
+        audio::intro::Print print;
         double offset = 0;
-        std::vector<int16_t> pcm = Decode(path, kind, &offset);
-        if (pcm.empty()) return {};
-        Timed t{std::make_shared<audio::intro::Print>(audio::intro::Fingerprint(pcm.data(), pcm.size())), offset};
+        if (!Fingerprint(path, kind, &print, &offset)) return {};
+        Timed t{std::make_shared<audio::intro::Print>(std::move(print)), offset};
         prints_.push_back({key, t});
         if (prints_.size() > 6) prints_.pop_front();
         return t;
-    }
-
-    // Worker: the opening minutes (or the last ones, for the credits) as mono 16-bit samples at the
-    // print's rate, decoded by a helper mpv faster than real time (as audio/TrackWave does for
-    // songs). `offset` is where those samples start in the file.
-    std::vector<int16_t> Decode(const std::wstring& path, Kind kind, double* offset) {
-        const MpvApi& api = TheApp().player().Api();
-        mpv_handle* h = api.mpv_create ? api.mpv_create() : nullptr;
-        if (!h) return {};
-        const std::wstring pcm = TempPcm();
-        SetQuietMpvOptions(api, h);
-        auto opt = [&](const char* name, const std::string& value) { api.mpv_set_option_string(h, name, value.c_str()); };
-        for (const char* name : {"vid", "sid", "audio-display", "keep-open", "idle", "gapless-audio",
-                                 "prefetch-playlist", "replaygain"})
-            opt(name, "no");
-        opt("vo", "null");
-        opt("ao", "pcm");
-        opt("ao-pcm-file", WideToUtf8(pcm));
-        opt("ao-pcm-waveheader", "no");
-        opt("untimed", "yes");
-        opt("audio-format", "s16");
-        opt("audio-channels", "mono");
-        opt("audio-samplerate", std::to_string(audio::intro::kRate));
-        // A negative start counts from the end; a file shorter than that starts at 0.
-        if (kind == Kind::Intro) opt("end", std::to_string(static_cast<int>(kScanSeconds)));
-        else opt("start", "-" + std::to_string(static_cast<int>(kScanSeconds)));
-        bool ok = api.mpv_initialize(h) >= 0;
-        if (ok) {
-            const std::string file = WideToUtf8(library::LongPath(path));
-            const char* load[] = {"loadfile", file.c_str(), "replace", nullptr};
-            ok = api.mpv_command(h, load) >= 0;
-        }
-        double duration = 0;
-        const ULONGLONG deadline = GetTickCount64() + 120000;
-        while (ok) {
-            const mpv_event* ev = api.mpv_wait_event(h, 0.2);
-            if (ev->event_id == MPV_EVENT_FILE_LOADED) {
-                api.mpv_get_property(h, "duration", MPV_FORMAT_DOUBLE, &duration);
-                if (kind == Kind::Credits && duration <= 0) ok = false;  // no length: no "last minutes"
-            }
-            if (ev->event_id == MPV_EVENT_END_FILE) {
-                const auto* end = static_cast<const mpv_event_end_file*>(ev->data);
-                ok = end && end->reason == MPV_END_FILE_REASON_EOF;
-                break;
-            }
-            if (ev->event_id == MPV_EVENT_SHUTDOWN) ok = false;
-            std::lock_guard lock(mu_);
-            if (quit_ || GetTickCount64() > deadline) ok = false;
-        }
-        api.mpv_terminate_destroy(h);  // closes the PCM file
-        std::vector<int16_t> samples;
-        if (ok) {
-            FILE* f = nullptr;
-            if (_wfopen_s(&f, pcm.c_str(), L"rb") == 0 && f) {
-                int16_t buf[32768];
-                size_t got;
-                while ((got = fread(buf, sizeof(int16_t), 32768, f)) > 0) samples.insert(samples.end(), buf, buf + got);
-                fclose(f);
-            }
-            // Only the first part of the episode for the intro (the end credits are shared too, and
-            // longer), only the last part for the credits (the opening is shared too).
-            if (duration > 0) {
-                const double seconds = std::min(kScanSeconds, std::max(duration * kScanShare, kScanAtLeast));
-                const size_t keep = static_cast<size_t>(seconds * audio::intro::kRate);
-                if (samples.size() > keep) {
-                    if (kind == Kind::Intro) samples.resize(keep);
-                    else samples.erase(samples.begin(), samples.end() - static_cast<std::ptrdiff_t>(keep));
-                }
-            }
-            if (kind == Kind::Credits) *offset = audio::intro::TailStart(duration, samples.size());
-        }
-        DeleteFileW(pcm.c_str());
-        return samples;
     }
 
     std::mutex mu_;
@@ -375,6 +319,8 @@ private:
     std::wstring watched_;                      // GoodTimeToScan: the file and since when
     double healthySince_ = 0;
     std::deque<std::pair<std::wstring, Timed>> prints_;  // worker only
+    audio::worker::Client helper_;                       // worker only: the process starts with its first job
+    bool useWorker_ = true;                              // worker only
 };
 
 std::unique_ptr<Finder> g_finder;

@@ -2404,6 +2404,14 @@ void BuildMedia(Builder& b) {
               L"button above does.",
               L"После каждого сканирования медиатеки песни без измеренной громкости измеряются в фоне, как по кнопке "
               L"выше.");
+    // Read by LoudnessScan, App::ScanCurrentLoudness and the intro finder when a job starts (audio/WorkerClient.h).
+    b.Toggle("performance.backgroundWorker", L"Decode in a separate process", L"Декодировать в отдельном процессе", true)
+        .Desc(L"Measuring loudness and finding intros and credits decode sound in a helper process of their own, at "
+              L"low priority. A damaged file then cannot crash the player, and the work does not slow it down. Turn it "
+              L"off only to track down a problem.",
+              L"Измерение громкости и поиск заставок и титров декодируют звук во вспомогательном процессе с низким "
+              L"приоритетом. Повреждённый файл тогда не завершит работу плеера, а сама работа его не замедляет. "
+              L"Отключайте только для поиска неполадок.");
 
     b.Sec("effects", L"Effects", L"Эффекты");
     b.Toggle("audio.eq", L"Equalizer", L"Эквалайзер", false)

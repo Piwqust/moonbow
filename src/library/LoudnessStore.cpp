@@ -142,7 +142,7 @@ std::vector<LoudnessJob> LoudnessQueue(const std::vector<const MediaItem*>& song
             ++(r->lufs ? t.measured : t.failed);
             continue;
         }
-        jobs.push_back({m->path, m->size, m->mtime});
+        jobs.push_back({m->path, m->size, m->mtime, m->duration});
     }
     if (tally) *tally = t;
     return jobs;
