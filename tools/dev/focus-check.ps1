@@ -9,10 +9,11 @@
 #
 # Usage: powershell -File tools\dev\focus-check.ps1 [-Exe build\Moonbow.exe] [-Work $env:TEMP\mb-focus] [-Cpu]
 #   -Cpu  also measures what the watcher costs (its own threads) while a file plays and while it is paused
+#   -CpuOnly  only that
 # Prints PASS/FAIL per check with the times in seconds; the exit code is the number of failures.
 [CmdletBinding()]
 param([string]$Exe = "", [string]$Work = "$env:TEMP\mb-focus", [string]$Ffmpeg = "C:\ProgramData\chocolatey\bin\ffmpeg.exe",
-      [switch]$Cpu)
+      [switch]$Cpu, [switch]$CpuOnly)
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
 if (-not $Exe) { $Exe = Join-Path $here '..\..\build\Moonbow.exe' }
@@ -106,11 +107,11 @@ function WaitFor([scriptblock]$probe, [int]$ms) {  # not $cond: Holds' block rea
 }
 function Holds([scriptblock]$cond, [int]$ms) { $null -eq (WaitFor { -not (& $cond) } $ms) }  # true all through `ms`
 
-function Launch([string]$mode, [string]$name) {
+function Launch([string]$mode, [string]$name, [string]$settings = '{"playback.pauseOnAudioFocus":true}') {
   $env:MOONBOW_TEST_AUDIOFOCUS = $mode
   try {
     $out = & "$here\launch.ps1" -DataDir "$env:TEMP\mb-focus-data-$name" -Fresh -Exe $Exe -Library $lib `
-      -Settings '{"playback.pauseOnAudioFocus":true}' $clip
+      -Settings $settings $clip
   } finally { Remove-Item Env:MOONBOW_TEST_AUDIOFOCUS -ErrorAction SilentlyContinue }
   $procId = [int]($out | Select-Object -Last 1)
   $started.Add($procId)
@@ -136,6 +137,7 @@ function StampOf($s, [string]$kind, [int]$ms) {
 function Settle($s) { $null = $s.Proc.WaitForExit(15000) }
 
 try {
+  if (-not $CpuOnly) {
   # --- the watcher against a real second process, streams counted by state -------------------
   $m = Launch 'state:powershell.exe' 'a'
   Check 'plays by itself while nothing else makes sound (its own sound is not "another app")' (Holds { Playing $m } 5000)
@@ -178,6 +180,24 @@ try {
   $null = Send $m 'action playback.play_pause'
   $null = WaitFor { Playing $m } 3000
 
+  $s = PlayOther $zero8
+  $null = WaitFor { Paused $m } 6000
+  $null = Send $m 'action playback.stop'
+  $null = StampOf $s 'end' 15000
+  Check 'a stop by the person cancels the resume' (Holds { Paused $m } 5000)
+  Settle $s
+  $null = Send $m 'action playback.play_pause'
+  $null = WaitFor { Playing $m } 3000
+
+  $s = PlayOther $zero8
+  $null = WaitFor { Paused $m } 6000
+  $null = Send $m "open $clip"
+  $null = WaitFor { Playing $m } 8000
+  Check 'opening a file by hand while the other sound goes on is not fought' (Holds { Playing $m } 3000)
+  $null = StampOf $s 'end' 15000
+  Check '... and nothing happens when that sound ends' (Holds { Playing $m } 4000)
+  Settle $s
+
   $null = Send $m 'set playback.pauseOnAudioFocus false'
   $s = PlayOther $zero8
   $null = StampOf $s 'start' 15000
@@ -211,10 +231,11 @@ try {
   Settle $s
   Stop-Process -Id $m -Force -ErrorAction SilentlyContinue
 
+  }
+
   # --- what the watcher costs ------------------------------------------------------------------
-  if ($Cpu) {
-    $m = Launch 'meter' 'c'
-    $null = Send $m 'set playback.pauseOnAudioFocus false'
+  if ($Cpu -or $CpuOnly) {
+    $m = Launch 'meter' 'c' '{"playback.pauseOnAudioFocus":false}'
     Start-Sleep -Seconds 3
     $proc = [Diagnostics.Process]::GetProcessById($m)
     $before = @($proc.Threads | ForEach-Object { $_.Id })
