@@ -16,6 +16,23 @@ struct ReleaseNote {
 };
 
 inline constexpr ReleaseNote kReleaseNotes[] = {
+    {L"0.6.0",
+     L"The loudness of your whole music library is measured in the background; every song plays at your level.\n"
+     L"Skip intros and credits, found by sound, and Moonbow can skip them by itself.\n"
+     L"Save the A-B loop as an MP4 or a GIF, and start videos in a small window.\n"
+     L"Find internet radio stations by name, country and genre; a cut stream comes back by itself.\n"
+     L"Pauses when the headphones come out or another app plays sound; checks itself after the PC wakes up.\n"
+     L"Colors fit the screen they are on; the Color report (Ctrl+Shift+H) says what Moonbow does.\n"
+     L"A frozen window leaves a report, two failed starts end in a safe start, scans run in a helper process.\n"
+     L"Mark a series by hand, and step through subtitle lines with Shift+, Shift+. and R.",
+     L"Громкость всей музыкальной библиотеки измеряется в фоне, и каждая песня играет на вашем уровне.\n"
+     L"Пропуск заставки и титров: их находят по звуку, а Moonbow может пропускать их сам.\n"
+     L"Отрезок между метками A и B сохраняется как MP4 или GIF; видео можно запускать в маленьком окне.\n"
+     L"Поиск интернет-радио по названию, стране и жанру; оборванный поток подключается снова сам.\n"
+     L"Пауза, когда вынули наушники или другая программа начала звучать; после сна плеер проверяет себя.\n"
+     L"Цвета подстраиваются под экран; «Отчёт о цвете» (Ctrl+Shift+H) говорит, что делает Moonbow.\n"
+     L"Зависшее окно оставляет отчёт, после двух неудачных стартов идёт безопасный старт, а сканирование работает в отдельном процессе.\n"
+     L"Что считать сериалом, можно указать вручную; строки субтитров листаются Shift+запятая, Shift+точка и R."},
     {L"0.5.0",
      L"Torrents play as they download: drop a .torrent or a magnet link, nothing is saved to your drive.\n"
      L"A torrent's page shows the poster, the description and its episodes; a SOCKS5 proxy where BitTorrent is cut.\n"

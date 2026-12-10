@@ -3,7 +3,7 @@
 What changes for the person using Moonbow, newest first. The release notes on GitHub are taken from here.
 The day-by-day development journal (in Russian) is in [`changelog/`](changelog/README.md).
 
-## Unreleased
+## 0.6.0 (2026-12-10)
 
 ### Steadier playback
 - **Measuring loudness and finding intros and credits run in a helper process.** The sound of a song is decoded by a
