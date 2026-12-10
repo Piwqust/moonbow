@@ -1385,19 +1385,27 @@ void App::ScanCurrentLoudness() {
 
 namespace {
 
-std::wstring PickSaveExportPath(HWND owner, const std::wstring& defaultName, const wchar_t* filterLabel,
-                                const wchar_t* pattern, const wchar_t* defExt) {
+struct SaveType {
+    std::wstring label, pattern;
+};
+
+// `index` (1-based, as the dialog counts) is the file type shown first and, on return, the one picked.
+std::wstring PickSaveTypedPath(HWND owner, const std::wstring& defaultName, const std::vector<SaveType>& types,
+                               UINT* index, const wchar_t* defExt) {
     gfx::ComPtr<IFileDialog> dlg;
     if (FAILED(ui::Host::CoCreateDialog(CLSID_FileSaveDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dlg))))
         return {};
-    const COMDLG_FILTERSPEC spec[] = {{filterLabel, pattern}};
-    dlg->SetFileTypes(1, spec);
-    dlg->SetDefaultExtension(defExt);
+    std::vector<COMDLG_FILTERSPEC> spec;
+    for (const SaveType& t : types) spec.push_back({t.label.c_str(), t.pattern.c_str()});
+    dlg->SetFileTypes(static_cast<UINT>(spec.size()), spec.data());
+    if (index) dlg->SetFileTypeIndex(*index);
+    if (defExt) dlg->SetDefaultExtension(defExt);
     FILEOPENDIALOGOPTIONS opts = 0;
     dlg->GetOptions(&opts);
     dlg->SetOptions(opts | FOS_FORCEFILESYSTEM | FOS_OVERWRITEPROMPT);
     dlg->SetFileName(defaultName.c_str());
     if (FAILED(dlg->Show(owner))) return {};
+    if (index) dlg->GetFileTypeIndex(index);
     gfx::ComPtr<IShellItem> item;
     PWSTR path = nullptr;
     std::wstring out;
@@ -1406,6 +1414,51 @@ std::wstring PickSaveExportPath(HWND owner, const std::wstring& defaultName, con
         CoTaskMemFree(path);
     }
     return out;
+}
+
+std::wstring PickSaveExportPath(HWND owner, const std::wstring& defaultName, const wchar_t* filterLabel,
+                                const wchar_t* pattern, const wchar_t* defExt) {
+    return PickSaveTypedPath(owner, defaultName, {{filterLabel, pattern}}, nullptr, defExt);
+}
+
+// The clip's save dialog: the file type is the format. MP4 and GIF are encoded; Matroska keeps the
+// packets as they are. The last pick is remembered.
+std::wstring PickClipPath(HWND owner, const std::wstring& stem, video::ClipFormat* format) {
+    struct Kind {
+        const char* name;
+        const wchar_t* ext;
+        video::ClipFormat format;
+    };
+    const Kind kinds[] = {{"mp4", L".mp4", video::ClipFormat::Mp4},
+                          {"gif", L".gif", video::ClipFormat::Gif},
+                          {"mkv", L".mkv", video::ClipFormat::Copy}};
+    const std::vector<SaveType> types = {{Tr(L"MP4 video, H.264 (.mp4)"), L"*.mp4"},
+                                         {Tr(L"Animated GIF (.gif)"), L"*.gif"},
+                                         {Tr(L"Matroska video, original quality (.mkv)"), L"*.mkv"}};
+    const std::string last = TheApp().UiValue("clip.format", "mp4");
+    UINT index = 1;
+    for (UINT i = 0; i < std::size(kinds); ++i)
+        if (last == kinds[i].name) index = i + 1;
+    std::wstring out = PickSaveTypedPath(owner, stem + kinds[index - 1].ext, types, &index, nullptr);
+    if (out.empty()) return {};
+    const Kind& picked = kinds[std::clamp<UINT>(index, 1, static_cast<UINT>(std::size(kinds))) - 1];
+    // A name typed with another extension (.mov) gets the picked type's; .mp4, .gif and .mkv are kept as typed.
+    const size_t dot = out.find_last_of(L'.');
+    std::wstring ext = dot == std::wstring::npos ? std::wstring() : out.substr(dot);
+    for (wchar_t& c : ext) c = static_cast<wchar_t>(std::towlower(c));
+    if (ext != L".mp4" && ext != L".gif" && ext != L".mkv") out += picked.ext;
+    *format = video::ClipFormatOf(out);
+    for (const Kind& k : kinds)
+        if (k.format == *format) TheApp().SetUiValue("clip.format", k.name);
+    return out;
+}
+
+video::ClipSource ClipSourceOf(const PlayerState& s) {
+    video::ClipSource c;
+    c.fps = s.videoFps;
+    c.hdr = s.hdr;
+    for (const Track& t : s.tracks) c.hasAudio |= t.type == L"audio" && !t.external;  // the clip reads the file alone
+    return c;
 }
 
 std::wstring StemOf(const std::wstring& path) {
@@ -1452,16 +1505,26 @@ void App::ExportAbClip() {
     const LiveValues& lv = Live().V();
     if (std::isnan(lv.abA) || std::isnan(lv.abB) || lv.abB <= lv.abA + 0.1) return;
 
-    const std::wstring filterLabel = Tr(L"Matroska video (.mkv)");
-    const std::wstring out =
-        PickSaveExportPath(main_->Hwnd(), StemOf(src) + L" - Clip.mkv", filterLabel.c_str(), L"*.mkv", L"mkv");
+    video::ClipFormat format = video::ClipFormat::Copy;
+    const std::wstring out = PickClipPath(main_->Hwnd(), StemOf(src) + L" - Clip", &format);
     if (out.empty()) return;
-
-    ShowToast(main_.get(), Tr(L"Exporting A-B clip…"), "record", 4000);
-    const MpvApi api = player_.Api();
     const double a = lv.abA, b = lv.abB;
-    RunInBackground([this, api, src, a, b, out]() -> std::function<void()> {
-        const bool ok = video::ExportAbClip(api, src, a, b, out);
+    if (format != video::ClipFormat::Copy && !player_.State().hasVideo) {
+        ShowToast(main_.get(), Tr(L"Only a video can be saved as MP4 or GIF"), "info", 5000);
+        return;
+    }
+    if (format == video::ClipFormat::Gif && b - a > video::kGifMaxSeconds) {
+        ShowToast(main_.get(), Tr(L"A GIF can be 60 seconds at most. Shorten the loop, or save an MP4."), "info", 6000);
+        return;
+    }
+
+    // Encoding takes a while: the toast stays until the result replaces it.
+    ShowToast(main_.get(), Tr(format == video::ClipFormat::Copy ? L"Exporting A-B clip…" : L"Encoding the clip…"),
+              "record", format == video::ClipFormat::Copy ? 4000 : 600000);
+    const MpvApi api = player_.Api();
+    const video::ClipSource info = ClipSourceOf(player_.State());
+    RunInBackground([this, api, src, a, b, out, info]() -> std::function<void()> {
+        const bool ok = video::ExportAbClip(api, src, a, b, out, info);
         return [this, ok, out] {
             if (quitting_ || !main_) return;
             if (!ok) {
@@ -1944,6 +2007,23 @@ bool App::AutomationCommand(const std::wstring& command, std::string* reply) {
         Navigate(Route{section, path});
         r = "route " + arg;
         return true;
+    }
+
+    if (verb == "clip") {
+        // clip <from> <to> <path>: write that part of the playing file now, without the dialog; the
+        // extension of the path picks the format (.mkv the packets as they are, .mp4, .gif)
+        double from = 0, to = 0;
+        int used = 0;
+        if (sscanf_s(arg.c_str(), "%lf %lf %n", &from, &to, &used) < 2 || used <= 0 || !player_.FileSettled()) {
+            r = "usage: clip <from> <to> <path> (with a file loaded)";
+            return false;
+        }
+        const std::wstring out = Utf8ToWide(arg.substr(static_cast<size_t>(used)));
+        const bool ok = video::ExportAbClip(player_.Api(), player_.LoadedPath(), from, to, out, ClipSourceOf(player_.State()));
+        WIN32_FILE_ATTRIBUTE_DATA fad{};
+        GetFileAttributesExW(out.c_str(), GetFileExInfoStandard, &fad);
+        r = ok ? "clip " + std::to_string(fad.nFileSizeLow) + " bytes" : "clip export failed";
+        return ok;
     }
 
     if (verb == "colorist") {

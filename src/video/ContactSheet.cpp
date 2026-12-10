@@ -297,7 +297,7 @@ bool GenerateContactSheet(const MpvApi& api, HMODULE mpvModule, const std::wstri
 }
 
 bool ExportAbClip(const MpvApi& api, const std::wstring& videoPath, double startSec, double endSec,
-                  const std::wstring& outPath, const std::atomic<bool>* cancel) {
+                  const std::wstring& outPath, const ClipSource& info, const std::atomic<bool>* cancel) {
     if (!api.mpv_create || videoPath.empty() || videoPath.find(L"://") != std::wstring::npos || outPath.empty() ||
         !std::isfinite(startSec) || !std::isfinite(endSec) || endSec <= startSec + 0.1)
         return false;
@@ -312,13 +312,21 @@ bool ExportAbClip(const MpvApi& api, const std::wstring& videoPath, double start
     SetQuietMpvOptions(api, h);
     auto opt = [&](const char* name, const std::string& val) { api.mpv_set_option_string(h, name, val.c_str()); };
     for (const char* name : {"keep-open", "idle", "gapless-audio", "prefetch-playlist"}) opt(name, "no");
-    opt("vo", "null");
-    opt("ao", "null");
-    opt("untimed", "yes");
     opt("hr-seek", "yes");
     opt("start", startBuf);
     opt("end", endBuf);
-    opt("stream-record", WideToUtf8(outPath));
+    const ClipFormat format = ClipFormatOf(outPath);
+    if (format == ClipFormat::Copy) {
+        opt("vo", "null");
+        opt("ao", "null");
+        opt("untimed", "yes");
+        opt("stream-record", WideToUtf8(outPath));
+    } else {
+        // Encoding mode ("o") replaces the output drivers and writes what the planned chain produces.
+        DeleteFileW(outPath.c_str());  // the person confirmed replacing it
+        opt("o", WideToUtf8(outPath));
+        for (const auto& [name, value] : PlanClip(format, info)) opt(name.c_str(), value);
+    }
 
     bool ok = api.mpv_initialize(h) >= 0;
     if (ok) {
@@ -327,7 +335,8 @@ bool ExportAbClip(const MpvApi& api, const std::wstring& videoPath, double start
         ok = api.mpv_command(h, load) >= 0;
     }
 
-    const ULONGLONG deadline = GetTickCount64() + 180000;
+    // Copying is fast; encoding, an HDR picture especially, runs at a fraction of real time.
+    const ULONGLONG deadline = GetTickCount64() + 120000 + static_cast<ULONGLONG>((endSec - startSec) * 10000);
     while (ok) {
         const mpv_event* ev = api.mpv_wait_event(h, 0.1);
         if (ev->event_id == MPV_EVENT_END_FILE) {

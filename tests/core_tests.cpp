@@ -1940,6 +1940,52 @@ void TestCreditsPrint() {
     CHECK(FindShared(Fingerprint(c.data(), c.size()), Fingerprint(d.data(), d.size())).Length() > 0);
 }
 
+// A-B clips: the save path's extension picks the format, and each format's options say what the colour
+// handling needs (measured against known bars: MP4 and GIF came out within 2 codes of the source).
+void TestClipPlan() {
+    using namespace video;
+    CHECK(ClipFormatOf(L"C:\\x\\a.mp4") == ClipFormat::Mp4 && ClipFormatOf(L"a.MP4") == ClipFormat::Mp4);
+    CHECK(ClipFormatOf(L"a.GIF") == ClipFormat::Gif);
+    CHECK(ClipFormatOf(L"a.mkv") == ClipFormat::Copy && ClipFormatOf(L"a") == ClipFormat::Copy &&
+          ClipFormatOf(L"a.mp4.txt") == ClipFormat::Copy);
+    auto get = [](const ClipOptions& o, const char* key) -> std::string {
+        for (const auto& [name, value] : o)
+            if (name == key) return value;
+        return "<none>";
+    };
+    auto has = [](const std::string& s, const char* part) { return s.find(part) != std::string::npos; };
+    CHECK(PlanClip(ClipFormat::Copy, {}).empty());
+
+    ClipSource sdr;
+    sdr.fps = 24;
+    sdr.hasAudio = true;
+    const ClipOptions mp4 = PlanClip(ClipFormat::Mp4, sdr);
+    CHECK(get(mp4, "ovc") == "libx264" && get(mp4, "oac") == "aac" && get(mp4, "aid") == "<none>");
+    CHECK(has(get(mp4, "vf"), "min(1080,ih)") && has(get(mp4, "vf"), "out_color_matrix=bt709") &&
+          !has(get(mp4, "vf"), "zscale"));
+    CHECK(has(get(mp4, "ovcopts"), "color_trc=bt709") && has(get(mp4, "ofopts"), "faststart"));
+    sdr.hasAudio = false;
+    const ClipOptions silent = PlanClip(ClipFormat::Mp4, sdr);
+    CHECK(get(silent, "aid") == "no" && get(silent, "oac") == "<none>");
+    ClipSource hdr = sdr;
+    hdr.hdr = true;
+    const std::string hdrChain = get(PlanClip(ClipFormat::Mp4, hdr), "vf");
+    CHECK(has(hdrChain, "tonemap=tonemap=hable") && has(hdrChain, "zscale=t=bt709:m=bt709:r=tv") &&
+          !has(hdrChain, "out_color_matrix"));
+
+    const ClipOptions gif = PlanClip(ClipFormat::Gif, sdr);
+    const std::string graph = get(gif, "lavfi-complex");
+    CHECK(get(gif, "ovc") == "gif" && get(gif, "aid") == "no" && get(gif, "vf") == "<none>");
+    CHECK(has(graph, "[vid1]fps=24,") == false && has(graph, "[vid1]fps=15,") && has(graph, "palettegen") &&
+          has(graph, "paletteuse") && has(graph, "min(480,iw)") && has(graph, "format=rgb24") && !has(graph, "zscale"));
+    ClipSource slow = sdr;
+    slow.fps = 12;  // never more frames than the source has
+    CHECK(has(get(PlanClip(ClipFormat::Gif, slow), "lavfi-complex"), "[vid1]fps=12,"));
+    slow.fps = 0;  // unknown
+    CHECK(has(get(PlanClip(ClipFormat::Gif, slow), "lavfi-complex"), "[vid1]fps=15,"));
+    CHECK(has(get(PlanClip(ClipFormat::Gif, hdr), "lavfi-complex"), "tonemap=tonemap=hable"));
+}
+
 // Episodes numbered without a season (anime releases, "E05"), and names that must stay films.
 void TestAbsoluteEpisodes() {
     library::EpisodeInfo ep;
@@ -5913,6 +5959,7 @@ const TestCase kTests[] = {
     {"series_overrides", TestSeriesOverrides},
     {"intro_print", TestIntroPrint},
     {"credits_print", TestCreditsPrint},
+    {"clip_plan", TestClipPlan},
     {"player_episodes", TestPlayerEpisodes},
     {"library_scan", TestLibraryScan},
     {"library_metadata", TestLibraryMetadata},
