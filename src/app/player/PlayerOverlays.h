@@ -104,6 +104,7 @@ private:
     NextEpisodeCard* card_;
     int kind_ = 0;  // episodes::ChapterKind
     double skipTo_ = -1;  // the end of an intro or credits found by sound; -1: skip by chapters
+    std::wstring autoIntro_, autoCredits_;  // the episodes playback.autoSkip has already skipped in
     bool wanted_ = false;
     ScopedConnection playerConn_, langConn_;
 };

@@ -1522,6 +1522,12 @@ void BuildMedia(Builder& b) {
               L"anywhere.",
               L"Для серии без глав Moonbow сравнивает её начало и конец со следующей серией на этом компьютере и "
               L"предлагает пропустить общую для них музыку: заставку и титры. Ничего никуда не отправляется.");
+    b.Toggle("playback.autoSkip", L"Skip intros and credits by itself", L"Пропускать заставки и титры сам", false)
+        .Desc(L"When an intro or the end credits start, Moonbow jumps past them, once in each episode. Off: a Skip "
+              L"button appears instead.",
+              L"Когда начинается заставка или титры, Moonbow сам перескакивает их, один раз в каждой серии. Если "
+              L"выключено, появляется кнопка «Пропустить».")
+        .Basic("next", L"The opening and the credits are skipped for you.", L"Заставка и титры пропускаются сами.");
     b.Pick("playback.folderOrder", L"Order of the folder's files", L"Порядок файлов папки",
            {{"explorer", L"As in Explorer", L"Как в Проводнике"},
             {"name", L"By name", L"По названию"},

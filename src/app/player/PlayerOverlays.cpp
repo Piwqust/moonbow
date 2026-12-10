@@ -792,6 +792,16 @@ void SkipChapterButton::Update() {
                 skipTo_ = r->end;
             }
     }
+    // Skipping by itself (Settings > Playback): the button's own jump, once per episode and kind while it
+    // plays, so going back to watch an intro again is not skipped a second time.
+    if (k != 0 && !s.paused && TheApp().config().GetBool("playback.autoSkip")) {
+        std::wstring& done = k == static_cast<int>(episodes::ChapterKind::Intro) ? autoIntro_ : autoCredits_;
+        if (done != s.path) {
+            done = s.path;
+            onClick();
+            return;  // the jump brings a new Update
+        }
+    }
     const bool want = k != 0 && !(card_ && card_->Wanted());
     if (k != kind_) {
         kind_ = k;
