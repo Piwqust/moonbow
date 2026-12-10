@@ -134,6 +134,7 @@
 {L"Next subtitle line", L"Следующая строка субтитров"},
 {L"Replay subtitle line", L"Повторить строку субтитров"},
 {L"No subtitle track is on", L"Субтитры не включены"},
+{L"The stream was cut, reconnecting…", L"Поток оборвался, подключаюсь снова…"},
 {L"Exit fullscreen", L"Выйти из полноэкранного режима"},
 {L"Next aspect ratio", L"Следующее соотношение сторон"},
 {L"Close media", L"Закрыть файл"},

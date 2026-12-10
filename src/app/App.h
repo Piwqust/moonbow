@@ -230,6 +230,9 @@ private:
     // `play` is the queue going on by itself: it doesn't drop a folder still being walked.
     void PlayByItself(const std::function<void()>& play);
     void OnPlaybackEnded();
+    // An internet radio never ends: one that did was cut (the server restarted, the network blinked). Opens
+    // it again 1, 2, 4, 8 and 16 s later; false when it is not a live stream or the tries are used up.
+    bool ReconnectLiveStream();
     void OnAdvanced();
     void FitWindowToVideo();
     void FitIfPending();  // once per file, when the video size is known and the player shows
@@ -297,6 +300,9 @@ private:
     std::atomic<bool> quitting_{false};
     int queuedIndex_ = -1;      // queue index of the file handed to Player::QueueNext
     uint64_t stoppedAfter_ = 0;  // loadSerial of the file "Stop after this item" stopped at its end
+    int reconnects_ = 0;         // ReconnectLiveStream: tries since the stream was last cut
+    ULONGLONG lastReconnect_ = 0;
+    UINT_PTR reconnectTimer_ = 0;
     uint64_t infoSerial_ = 0;   // PlayerState::loadSerial whose title/duration the queue item has
     uint64_t torrentSerial_ = 0;  // PlayerState::loadSerial whose torrent subtitles and audio were added
     bool settingCurrent_ = false;  // PlayIndex/OnAdvanced move the queue; they sync mpv themselves

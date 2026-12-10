@@ -850,6 +850,7 @@ void App::OnPlaybackEnded() {
         ShowToast(main_.get(), Tr(L"Stopped after this item"), "stop", 2000);
         return;
     }
+    if (ReconnectLiveStream()) return;
     // "Stop after each item" leaves the last frame up (keep-open pauses there).
     if (config_.GetBool("playback.stopAfterEach") && queue_.RepeatMode() != Repeat::One) return;
     // mpv goes on to the queued item by itself (OnAdvanced).
@@ -873,6 +874,34 @@ void App::OnPlaybackEnded() {
     } else if (finished == "close") {
         Quit();
     }
+}
+
+// mpv picks up a broken connection of a file whose size the server states (it asks again from where it stopped),
+// but a stream without a length that the server closes just ends. That is what a radio does when it restarts.
+bool App::ReconnectLiveStream() {
+    const PlayerState& s = player_.State();
+    const QueueItem* item = queue_.CurrentItem();
+    if (!item || !s.fileLoaded || s.seekable) return false;
+    const std::wstring& path = item->path;
+    if (path.rfind(L"http://", 0) != 0 && path.rfind(L"https://", 0) != 0) return false;
+    if (!player_.GetPropertyString("file-size").empty()) return false;
+    const ULONGLONG now = GetTickCount64();
+    if (now - lastReconnect_ > 60000) reconnects_ = 0;
+    if (reconnects_ >= 5) return false;
+    lastReconnect_ = now;
+    if (reconnects_ == 0) ShowToast(main_.get(), Tr(L"The stream was cut, reconnecting…"), "refresh", 3000);
+    const UINT delay = 1000u << reconnects_++;
+    const int index = queue_.Current();
+    const uint64_t serial = s.loadSerial;
+    if (reconnectTimer_) main_->CancelTimer(reconnectTimer_);
+    reconnectTimer_ = main_->StartTimer(delay, [this, index, serial] {
+        reconnectTimer_ = 0;
+        // Anything the person did meanwhile (another file, Stop, a seek to the start) leaves it be.
+        const PlayerState& st = player_.State();
+        if (!st.fileLoaded || !st.eof || st.loadSerial != serial || queue_.Current() != index) return;
+        PlayByItself([this, index] { PlayIndex(index, false); });
+    });
+    return true;
 }
 
 void App::ApplyWindowOptions() {
