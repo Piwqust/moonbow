@@ -34,6 +34,7 @@
 #include "../src/net/IpcProtocol.h"
 #include "../src/net/QrCode.h"
 #include "../src/net/OnlineData.h"
+#include "../src/net/RadioData.h"
 #include "../src/net/Secret.h"
 #include "../src/setup/Installer.h"
 #include "../src/setup/Package.h"
@@ -5877,6 +5878,7 @@ void TestQrCode() {
 }
 
 #include "display_color_tests.inc"
+#include "radio_tests.inc"
 
 struct TestCase {
     const char* name;
@@ -5992,6 +5994,7 @@ const TestCase kTests[] = {
     {"decide_hdr_screen", TestDecideHdrScreen},
     {"decide_choices", TestDecideChoices},
     {"clip_facts", TestClipFacts},
+    {"radio_directory", TestRadioDirectory},
 };
 
 }  // namespace

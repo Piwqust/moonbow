@@ -1255,6 +1255,17 @@ void BuildApp(Builder& b) {
               L"Подойдёт и API Key, и API Read Access Token. Хранится зашифрованным для вашей учётной записи Windows.")
         .Secret()
         .When("privacy.fetchMetadata", "true");
+    // app/library/LibRadio.cpp (net/RadioDirectory.cpp).
+    b.Toggle("privacy.radioDirectory", L"Find internet radio stations (radio-browser.info)",
+             L"Искать интернет-радиостанции (radio-browser.info)", false)
+        .Desc(L"Adds a directory to Network › Radio: the most voted stations, and a search by name, country and genre. "
+              L"Only when you open it: what you type and the country and genre you pick are sent to radio-browser.info "
+              L"(the list of its servers is read from all.api.radio-browser.info first). A station you play is reached "
+              L"at its own address, as any stream is.",
+              L"Добавляет в «Сеть › Радио» каталог: самые популярные станции и поиск по названию, стране и жанру. "
+              L"Только когда вы открываете каталог: введённый текст, выбранные страна и жанр отправляются на "
+              L"radio-browser.info (сначала список его серверов читается с all.api.radio-browser.info). Станция, "
+              L"которую вы включаете, открывается по собственному адресу, как любая трансляция.");
     // app/Scrobbler.cpp.
     b.Toggle("privacy.lastfmSubmit", L"Scrobble songs to Last.fm", L"Скробблить песни в Last.fm", false)
         .Desc(L"After half a song or 4 minutes, its artist, title, album and length are sent to last.fm under your "
@@ -1325,6 +1336,7 @@ void BuildApp(Builder& b) {
     b.Text("privacy.tvmazeServer", L"TVmaze server", L"Сервер TVmaze").Hidden();
     b.Text("privacy.lastfmServer", L"Last.fm server", L"Сервер Last.fm").Hidden();  // app/Scrobbler.cpp
     b.Text("privacy.listenbrainzServer", L"ListenBrainz server", L"Сервер ListenBrainz").Hidden();
+    b.Text("privacy.radioServer", L"Station directory server", L"Сервер каталога станций").Hidden();  // net/RadioDirectory.cpp
 
     // ===== Controls =====
     b.Cat("controls", "app", "hotkeys", L"Controls", L"Управление");
