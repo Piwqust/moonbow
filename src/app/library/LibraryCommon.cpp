@@ -197,7 +197,7 @@ void SearchDebounce::Run(ui::Widget* owner, const std::wstring& text, std::funct
         return;
     }
     host_ = host;
-    timer_ = host->StartWorkTimer(150, [this, apply = std::move(apply)] {
+    timer_ = host->StartWorkTimer(delay_, [this, apply = std::move(apply)] {
         timer_ = 0;
         apply();
     });

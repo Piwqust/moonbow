@@ -85,6 +85,7 @@ public:
                                                [] { TheApp().Navigate(Route{Section::Network, L"podcasts"}); });
             toolbar_->visible = true;
         }
+        if (group_ == L"radio" && !compact) AddRadioTabs(toolbar_, 0);
         Refresh();
     }
 
@@ -109,11 +110,13 @@ public:
         m.push_back(Item(L"Open Network Stream…", "streaming", [] { ShowNetworkStreamDialog(); }));
         if (!group_.empty()) {
             m.push_back(Item(AddLabel(), "add", [this] { PromptAdd(); }));
-            if (group_ == L"radio")
+            if (group_ == L"radio") {
+                m.push_back(Item(L"Find Stations…", "search", [] { TheApp().Navigate(Route{Section::Network, L"stations"}); }));
                 m.push_back(Item(L"Restore Default Stations", "refresh", [] {
                     TheApp().SetUiValue("network.radio", "\x01");
                     TheApp().libraryChanged.Emit();
                 }));
+            }
         }
         return m;
     }
@@ -145,8 +148,10 @@ protected:
                   Tr(L"Paste a link to an episode (MP3, M4A or a video URL) to keep it here."),
                   {{Tr(L"Add episode link"), ButtonKind::Primary, "add", [this] { PromptAdd(); }}});
         else if (group_ == L"radio")
-            e.Set("streaming", Tr(L"No stations"), Tr(L"Add the stream address of an internet radio station."),
-                  {{Tr(L"Add station"), ButtonKind::Primary, "add", [this] { PromptAdd(); }}});
+            e.Set("streaming", Tr(L"No stations"), Tr(L"Find an internet radio station, or add its stream address."),
+                  {{Tr(L"Find stations"), ButtonKind::Primary, "search",
+                    [] { TheApp().Navigate(Route{Section::Network, L"stations"}); }},
+                   {Tr(L"Add station"), ButtonKind::Secondary, "add", [this] { PromptAdd(); }}});
         else
             e.Set("streaming", Tr(L"No saved streams"), Tr(L"Open a network stream and save it to find it here."),
                   {{Tr(L"Add stream"), ButtonKind::Primary, "add", [this] { PromptAdd(); }}});
@@ -338,6 +343,7 @@ void HubCard::Paint(Painter& p) {
 }
 
 std::unique_ptr<LibraryView> MakeNetworkPage(const Route& route, bool compact) {
+    if (route.path == L"stations" && !compact) return MakeRadioPage(route);  // LibRadio.cpp
     return std::make_unique<NetworkPage>(route, compact);
 }
 
