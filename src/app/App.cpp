@@ -909,6 +909,9 @@ void App::FitIfPending() {
     if (config_.GetBool("video.startFullscreen") && s.hasVideo && main_ && !main_->IsFullscreen() &&
         !main_->PictureInPicture() && playerShown_)
         main_->SetFullscreen(true, config_.GetString("interface.fullscreenScreen") == "primary");
+    else if (config_.GetBool("video.startPip") && !config_.GetBool("video.startFullscreen") && s.hasVideo && main_ &&
+             !main_->IsFullscreen() && !main_->PictureInPicture() && playerShown_)
+        main_->SetPictureInPicture(true);
 }
 
 namespace {

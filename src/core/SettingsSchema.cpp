@@ -1034,10 +1034,6 @@ void BuildApp(Builder& b) {
         .When("library.singleInstance", "true");
 
     b.Sec("controls", L"Playback controls", L"Панель управления");
-    b.Toggle("interface.compactMode", L"Start in compact mode", L"Запускать в компактном режиме", false)
-        .Desc(L"Open with a small window and the minimal control bar.",
-              L"Открываться в маленьком окне с минимальной панелью управления.")
-        .Hidden();  // not implemented yet
     b.Pick("interface.autoHide", L"Auto-hide the controls", L"Скрывать панель управления",
            {{"never", L"Never", L"Никогда"},
             {"fullscreen", L"In fullscreen only", L"Только в полноэкранном режиме"},
@@ -1571,6 +1567,13 @@ void BuildMedia(Builder& b) {
         .Desc(L"Switch to fullscreen as soon as a video starts.", L"Переходить в полноэкранный режим при запуске видео.")
         .Basic("fullscreen", L"Videos open full screen right away.",
                L"Видео сразу открывается на весь экран.");
+    // app/App.cpp FitIfPending, next to the fullscreen start.
+    b.Toggle("video.startPip", L"Start videos in a small window", L"Открывать видео в маленьком окне", false)
+        .Desc(L"Each video plays in the small window that stays above the others (picture in picture), and the library "
+              L"stays out of the way. Starting in fullscreen, when it is on, comes first.",
+              L"Каждое видео идёт в маленьком окне поверх остальных (картинка в картинке), а медиатека не мешает. "
+              L"Если включён запуск на весь экран, он главнее.")
+        .Basic("pip", L"Videos open in a small window in the corner.", L"Видео открывается в маленьком окне в углу.");
     b.Toggle("video.stopScreensaver", L"Stop the screensaver during playback", L"Отключать заставку при просмотре", true)
         .Desc(L"Keep the screen on while a video is playing.", L"Не давать экрану гаснуть, пока идёт видео.")
         .MpvBool("stop-screensaver");
