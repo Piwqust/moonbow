@@ -62,7 +62,7 @@ public:
         id = "radio-row";
         Add<IconView>("streaming", 24, Tone::Secondary)->width = Length::Px(32);
         Add<Label>(s.name, TextStyle::Body, Tone::Primary)->width = Length::Grow();
-        Add<Label>(s.country, TextStyle::Body, Tone::Tertiary)->width = Length::Px(170);
+        Add<Label>(s.country, TextStyle::Body, Tone::Tertiary)->width = Length::Px(190);
         Add<Label>(FormatOf(s), TextStyle::Body, Tone::Tertiary)->width = Length::Px(120);
         auto* playBtn = Add<IconButton>("play", Tr(L"Play"));
         playBtn->a11yName = Fmt(Tr(L"Play station {0}"), {s.name});
@@ -290,7 +290,8 @@ private:
 
     void BuildRows() {
         const bool filtered = !query_.text.empty() || !query_.countryCode.empty() || !query_.tag.empty();
-        auto* head = list_->Add<Label>(Tr(loading_ && stations_.empty() ? L"Searching…" : filtered ? L"Results" : L"Most voted stations"),
+        // The rows of the last answer stay until the new ones arrive; the heading says they are not the answer.
+        auto* head = list_->Add<Label>(Tr(loading_ && query_.offset == 0 ? L"Searching…" : filtered ? L"Results" : L"Most voted stations"),
                                        TextStyle::BodyMedium, Tone::Primary);
         head->height = Length::Px(32);
         std::unordered_set<std::wstring> saved;

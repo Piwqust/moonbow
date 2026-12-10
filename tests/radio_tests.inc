@@ -57,7 +57,7 @@ void TestRadioParse() {
         CHECK(s[0].name == L"РАДИО ВАНЯ");
         CHECK(s[0].url == L"https://icecast-radiovanya.cdnvideo.ru/radiovanya");
         CHECK(s[0].codec == L"AAC+" && s[0].bitrate == 64 && s[0].votes == 59314);
-        CHECK(s[0].country == L"The Russian Federation" && s[0].countryCode == L"RU" && s[0].tags == L"pop");
+        CHECK(s[0].country == L"Russian Federation" && s[0].countryCode == L"RU" && s[0].tags == L"pop");  // "The" left off
         CHECK(s[0].uuid == L"63688c44-e90b-11e8-a471-52543be04c81");
         CHECK(s[1].name == L"Радио Русские Песни" && s[1].url == L"http://listen.rusongs.ru/ru-mp3-128");
         CHECK(s[1].codec == L"MP3" && s[1].bitrate == 128);

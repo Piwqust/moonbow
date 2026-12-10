@@ -24,6 +24,13 @@ bool StartsWith(const std::wstring& s, const wchar_t* prefix) {
     return true;
 }
 
+// "The Russian Federation": the picker sorts by the name itself, and a row has little room for it.
+std::wstring CountryName(const std::wstring& raw) {
+    std::wstring s = Cleaned(raw);
+    if (StartsWith(s, L"the ")) s.erase(0, 4);
+    return s;
+}
+
 // Something mpv can open from a browser's address bar: no other scheme, no spaces, a sane length.
 bool PlayableUrl(const std::wstring& u) {
     return u.size() < 2048 && (StartsWith(u, L"http://") || StartsWith(u, L"https://")) &&
@@ -49,7 +56,7 @@ std::vector<RadioStation> ParseRadioStations(const json::Value& doc) {
         s.uuid = v.GetWString("stationuuid");
         s.codec = Cleaned(v.GetWString("codec"));
         if (s.codec == L"UNKNOWN") s.codec.clear();
-        s.country = Cleaned(v.GetWString("country"));
+        s.country = CountryName(v.GetWString("country"));
         s.countryCode = v.GetWString("countrycode");
         s.tags = Cleaned(v.GetWString("tags"));
         s.bitrate = static_cast<int>(std::max<int64_t>(0, v.GetInt("bitrate")));
@@ -64,8 +71,7 @@ std::vector<RadioCountry> ParseRadioCountries(const json::Value& doc) {
     for (const json::Value& v : doc.AsArray()) {
         RadioCountry c;
         c.code = v.GetWString("iso_3166_1");
-        c.name = Cleaned(v.GetWString("name"));
-        if (StartsWith(c.name, L"the ")) c.name.erase(0, 4);  // "The Russian Federation": the list sorts by the name itself
+        c.name = CountryName(v.GetWString("name"));
         c.stations = static_cast<int>(v.GetInt("stationcount"));
         if (c.code.size() == 2 && !c.name.empty() && c.stations > 0) out.push_back(std::move(c));
     }
