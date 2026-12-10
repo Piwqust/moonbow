@@ -1,8 +1,8 @@
 #pragma once
 // Measures a list of music files one after another on its own thread, at background priority, for the
 // loudness scan of the whole library (app/LoudnessScan). Each file is measured as ScanFileLoudness
-// does it, in an isolated libmpv of its own; the player's libmpv is not used and nothing in the
-// files is changed.
+// does it, in an isolated libmpv of its own, by default in the background worker process; the
+// player's libmpv is not used and nothing in the files is changed.
 
 #include "audio/LoudnessScanner.h"
 #include "library/LoudnessStore.h"
@@ -26,9 +26,10 @@ class LoudnessBatch {
 public:
     // onResult runs on the worker thread for every file that was measured or failed (not for one a
     // Stop cut short); onEnd runs there last, with whether the list ran to its end. `yield`: wait
-    // before the first file, see SetYield.
+    // before the first file, see SetYield. `useWorker`: decode in the background worker process
+    // (audio/WorkerClient.h), as long as one can start; else, and after that, in this process.
     LoudnessBatch(std::vector<library::LoudnessJob> jobs, bool yield, std::function<void(LoudnessJobResult)> onResult,
-                  std::function<void(bool completed)> onEnd);
+                  std::function<void(bool completed)> onEnd, bool useWorker = true);
     ~LoudnessBatch();  // stops and waits
     LoudnessBatch(const LoudnessBatch&) = delete;
     LoudnessBatch& operator=(const LoudnessBatch&) = delete;
@@ -44,6 +45,7 @@ private:
     const std::vector<library::LoudnessJob> jobs_;
     const std::function<void(LoudnessJobResult)> onResult_;
     const std::function<void(bool)> onEnd_;
+    const bool useWorker_;
     std::mutex mutex_;
     std::condition_variable wake_;
     std::atomic<bool> stop_{false};

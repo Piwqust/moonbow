@@ -34,6 +34,7 @@
 #include "../src/audio/Loudness.h"
 #include "../src/audio/IntroPrint.h"
 #include "../src/audio/TrackWave.h"
+#include "../src/audio/WorkerProtocol.h"
 #include "../src/net/Cache.h"
 #include "../src/net/Http.h"
 #include "../src/net/IpcProtocol.h"
@@ -3926,6 +3927,7 @@ void TestLoudness() {
 }
 
 #include "loudscan_tests.inc"
+#include "worker_tests.inc"
 
 void TestMusicSettings() {
     FreshDataDir(L"music-settings");
@@ -6008,6 +6010,12 @@ const TestCase kTests[] = {
     {"loudscan_album", TestLoudScanAlbum},
     {"loudscan_gain", TestLoudScanGain},
     {"loudscan_store", TestLoudScanStore},
+    {"worker_frames", TestWorkerFrames},
+    {"worker_bad_frames", TestWorkerBadFrames},
+    {"worker_deadline", TestWorkerDeadline},
+    {"worker_job_length", TestWorkerJobLength},
+    {"worker_strikes", TestWorkerStrikes},
+    {"worker_fault_match", TestWorkerFaultMatch},
     {"music_settings", TestMusicSettings},
     {"skin_parse", TestSkinParse},
     {"skin_fallback", TestSkinFallback},

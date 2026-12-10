@@ -63,7 +63,8 @@ void LoudnessScan::Start(bool automatic) {
     batch_ = std::make_unique<audio::LoudnessBatch>(
         std::move(jobs), videoPlaying_,
         [post](audio::LoudnessJobResult r) { post([r = std::move(r)]() mutable { Get().OnResult(std::move(r)); }); },
-        [post](bool completed) { post([completed] { Get().OnEnd(completed); }); });
+        [post](bool completed) { post([completed] { Get().OnEnd(completed); }); },
+        app.config().GetBool("performance.backgroundWorker"));
     changed.Emit();
 }
 

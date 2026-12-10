@@ -89,6 +89,7 @@ struct LoudnessJob {
     std::wstring path;
     uint64_t size = 0;
     int64_t mtime = 0;
+    double seconds = 0;  // the song's length: it sets how long the background worker may take
 };
 
 struct LoudnessTally {

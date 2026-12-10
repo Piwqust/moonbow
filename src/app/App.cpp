@@ -38,6 +38,7 @@
 #include "app/LoudnessScan.h"
 #include "audio/Loudness.h"
 #include "audio/LoudnessScanner.h"
+#include "audio/WorkerClient.h"
 #include "video/ContactSheet.h"
 #include "app/settings/ShortcutStore.h"
 #include "core/SettingsSchema.h"
@@ -1455,8 +1456,13 @@ void App::ScanCurrentLoudness() {
     if (path.empty() || IsUrl(path)) return;
     ShowToast(main_.get(), Tr(L"Scanning loudness (EBU R128)…"), "waveform_twotone", 3000);
     const MpvApi api = player_.Api();
-    RunInBackground([this, api, path]() -> std::function<void()> {
-        const audio::LoudnessResult res = audio::ScanFileLoudness(api, path);
+    const bool useWorker = config_.GetBool("performance.backgroundWorker");
+    const double seconds = player_.State().duration;
+    RunInBackground([this, api, path, useWorker, seconds]() -> std::function<void()> {
+        audio::LoudnessResult res;
+        // In the background worker process (a damaged file cannot take the player down), else here.
+        if (!useWorker || !audio::worker::Client().Loudness(path, seconds, {}, &res))
+            res = audio::ScanFileLoudness(api, path);
         return [this, path, res] {
             if (quitting_ || !main_) return;
             if (!res.ok) {

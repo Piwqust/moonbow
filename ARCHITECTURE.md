@@ -92,6 +92,10 @@ Player.h/.cpp  libmpv wrapper (all commands async; ProcessEvents → PlayerChang
 - Never paint opaque pixels over the video hole (`MainWindow::SetVideoRect`); DirectComposition puts
   our UI above mpv's window.
 - No blocking work on the UI thread (disk scans, thumbnails → worker threads, post results back).
+- Background decoding of files (the loudness scan, the intro finder) runs in `Moonbow.exe --worker`
+  (`audio/WorkerClient.h`): a low-priority process of its own, so a damaged file cannot crash or hang the
+  player. The sound goes through a named pipe (`audio/PcmPipe.h`), never a temp file. New background
+  decoding goes there too, as a job in `audio/WorkerProtocol.h`.
 - Keep `/W4` clean; match existing style (4-space indent, 120 cols, comments only where they help).
 
 ## Testing without disturbing the desktop
