@@ -27,8 +27,10 @@ than VLC on the same PC ([measurement](qa/perf/compare)).
 
 - **Playback.** Every format mpv plays, hardware decoding, HDR, 4K, gapless music and crossfade, A-B loops (saved as
   MP4 or GIF), picture in picture, separate windows, skipping intros and credits, color that fits your screen.
-- **Library.** Films, series by season with Continue Watching, music by album and artist, a live folder watcher,
-  covers in Explorer for audio files.
+- **Library.** Films, series by season with Continue Watching (and a way to say by hand what is a series), music by
+  album and artist, a live folder watcher, covers in Explorer for audio files.
+- **Steady.** A report with a dump of every thread when the window freezes, a safe start with default settings after
+  two failed starts, a pause when the headphones are unplugged, a radio that reconnects when its stream is cut.
 - **Torrents.** Add a `.torrent` or a magnet link and it plays: nothing is written to your drive. A SOCKS5 proxy
   for providers that cut BitTorrent.
 - **Subtitles.** Search and download from OpenSubtitles, five styles (Standard, Shadow, Box, Yellow, Classic), dual subtitles.

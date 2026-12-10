@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Журнал изменений Moonbow</title>
-<meta name="description" content="Что происходило с плеером Moonbow (до 25 октября Lumen) с 17 октября по 10 декабря 2026: 63 главы, по одной на раунд правок, с рисунком к каждой.">
+<meta name="description" content="Что происходило с плеером Moonbow (до 25 октября Lumen) с 17 октября по 10 декабря 2026: 64 главы, по одной на раунд правок, с рисунком к каждой.">
 <meta name="color-scheme" content="dark light">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Crect width='18' height='18' rx='4' fill='%230E0E0E'/%3E%3Cpath d='M7 5.5v7l5.5-3.5z' fill='%23EDEDED'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -397,7 +397,7 @@ h2.t:focus { outline: none; }
 <div class="wrap">
   <header class="top">
     <span class="mark"><svg viewBox="0 0 24 12" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2.5 11.5a9.5 9.5 0 0 1 19 0"/><path d="M5.5 11.5a6.5 6.5 0 0 1 13 0"/><path d="M8.5 11.5a3.5 3.5 0 0 1 7 0"/></g></svg>Moonbow</span>
-    <span>17.10 → 10.12.2026 · 63 главы</span>
+    <span>17.10 → 10.12.2026 · 64 главы</span>
   </header>
 
   <section class="hero grid" id="now" aria-labelledby="h1">
@@ -433,6 +433,65 @@ h2.t:focus { outline: none; }
 </div>
 
 <main id="chapters" class="wrap" tabindex="-1">
+<article class="ch grid wide" id="ch-64" data-n="64" data-topic="features" data-date="10.12" aria-labelledby="t64">
+  <div class="meta"><span class="num">64</span><span class="date">10.12.2026</span><span class="tag">Новое</span><span class="state">в main, 10.12</span></div>
+  <div class="body">
+    <h2 class="t" id="t64" tabindex="-1">Устойчивость: зависшее окно, неудачные старты, отключённые наушники</h2>
+    <p class="say">Владелец спросил, что ещё сделать, чтобы плеер был функциональнее и стабильнее, и на мой список из шести пунктов ответил «делай всё». Здесь то, что делает плеер устойчивее. Всё, что можно, я проверял в невидимых экземплярах; то, чего руками не вызвать (потеря видеокарты, сон, отключение наушников), вызывал командой <code>sim</code> в режиме автоматизации.</p>
+    <ul>
+      <li><b>Сторож зависаний.</b> Поток раз в 10 секунд спрашивает главное окно, и два молчания подряд — зависание. Рядом с отчётами о сбоях появляются <code>hang-&lt;время&gt;.dmp</code> со стеками всех потоков и <code>.txt</code> с номером потока окна, по одному комплекту на зависание. Если сеанс кончился, пока окно молчало, при следующем старте плеер говорит об этом. На простое сторож тратит 15,6 мс процессора за минуту.</li>
+      <li><b>Безопасный старт.</b> Если плеер дважды подряд не дошёл до показа окна, третий запуск откладывает <code>settings.json</code> в <code>settings.before-safe-&lt;время&gt;.json</code>, открывается с настройками по умолчанию и называет файл. Библиотека, история и раскладка окна остаются на месте.</li>
+      <li><b>Устройство звука и сон.</b> Отключили наушники или пропала Bluetooth-гарнитура — Windows перекинет звук на колонки, и музыка заиграет из них. Теперь плеер ставит паузу и ждёт (<code>playback.pauseOnDeviceLoss</code>, по умолчанию включено); мониторы и цифровые выходы не считаются, они пропадают, когда экран засыпает. После сна окна перерисовываются сразу, а если картинка стоит на месте, звуковой выход открывается заново и, если не помогло, плеер перематывает на то же место.</li>
+      <li><b>Оборванный поток.</b> libmpv читает http(s) своим слоем curl, и параметры переподключения ffmpeg там не действуют: я проверил это измерением. Закрытый сервером бесконечный поток просто кончается, поэтому плеер сам открывает его снова: до пяти раз в минуту с паузами 1, 2, 4, 8 и 16 секунд.</li>
+      <li><b>Строки субтитров:</b> предыдущая, следующая и повтор строки на <code>Shift+,</code>, <code>Shift+.</code> и <code>R</code>.</li>
+      <li><b>Сериал вручную.</b> Видео, папку или карточку сериала можно объявить сериалом или не сериалом, слово файла сильнее слова папки, а оно сильнее разбора имени. Эту часть сделал помощник в своей рабочей копии, я влил её и прогнал вместе с остальным.</li>
+      <li><b>То, что руками не вызвать.</b> <code>sim gpu-lost</code> заставляет следующий вывод кадра считаться потерей устройства: плеер трижды подряд заново создаёт устройство и цепочки, и снимок окна совпадает со снимком до потери. <code>sim display</code> присылает смену экрана. Для разборщиков радио и <code>loudness.json</code> появились цели фаззера, четыре проверки исходников теперь идут в CI, а тест слежения за папкой перестал падать от нагрузки.</li>
+    </ul>
+    <dl class="figs">
+      <div><dd>38</dd><dt>проверок в <code>stability-check.ps1</code>, ни одного сбоя</dt></div>
+      <div><dd>15,6 мс</dd><dt>процессора в минуту на сторож зависаний, когда плеер простаивает</dt></div>
+      <div><dd>3 из 3</dd><dt>потерь графического устройства, после которых окно нарисовано как до потери</dt></div>
+    </dl>
+    <p class="src">Коммиты: <code>bf15407</code>, <code>d305d6d</code>, <code>c006b84</code>, <code>e735b57</code>, <code>ab98cef</code>, <code>1cb0052</code>, <code>59ec47d</code>, <code>1395c06</code>. Подробно: <a href="../STATUS.md">STATUS.md</a>, раздел 6щ</p>
+  </div>
+  <figure class="plate">
+    <div class="frame">
+      <svg class="ill" data-keys="218,44;438,44;438,172" viewBox="0 0 480 300" role="img" aria-label="Четыре карточки: окно молчит и рядом появляется файл с дампом; два неудачных старта и настройки отложены в отдельный файл; наушники отключены и плеер на паузе; графическое устройство потеряно три раза и окно каждый раз нарисовано заново">
+        <rect class="cd" x="24" y="28" width="212" height="116" rx="6"/>
+        <text class="tm" x="40" y="52">окно не отвечает</text>
+        <rect class="dp" x="40" y="66" width="180" height="14" rx="3"/>
+        <rect class="ac" x="40" y="66" width="92" height="14" rx="3"/>
+        <text class="t" x="40" y="104">hang-…dmp: стеки всех потоков</text>
+        <text class="t" x="40" y="124">после перезапуска плеер скажет</text>
+
+        <rect class="cd" x="244" y="28" width="212" height="116" rx="6"/>
+        <text class="tm" x="260" y="52">два неудачных старта</text>
+        <rect class="dp" x="260" y="66" width="86" height="22" rx="3"/><text class="t" x="270" y="82">settings.json</text>
+        <path class="ln" d="M352 77h26m-6-5l6 5-6 5"/>
+        <rect class="ac" x="384" y="66" width="62" height="22" rx="3"/><text class="tk" x="392" y="82">отложен</text>
+        <text class="t" x="260" y="112">третий запуск откроется</text>
+        <text class="t" x="260" y="130">с настройками по умолчанию</text>
+
+        <rect class="cd" x="24" y="156" width="212" height="116" rx="6"/>
+        <text class="tm" x="40" y="180">наушники отключены</text>
+        <rect class="dp" x="40" y="194" width="180" height="22" rx="3"/>
+        <rect class="ac" x="40" y="194" width="74" height="22" rx="3"/><text class="tk" x="50" y="210">играет</text>
+        <rect class="pn" x="150" y="194" width="70" height="22" rx="3"/><text class="t" x="160" y="210">пауза</text>
+        <text class="t" x="40" y="244">звук не уходит в колонки</text>
+
+        <rect class="cd" x="244" y="156" width="212" height="116" rx="6"/>
+        <text class="tm" x="260" y="180">видеокарта потеряна ×3</text>
+        <rect class="dp" x="260" y="194" width="52" height="36" rx="3"/><path class="ln" d="M280 213l6 6 12-14"/>
+        <rect class="dp" x="324" y="194" width="52" height="36" rx="3"/><path class="ln" d="M344 213l6 6 12-14"/>
+        <rect class="dp" x="388" y="194" width="52" height="36" rx="3"/><path class="ln" d="M408 213l6 6 12-14"/>
+        <text class="t" x="260" y="254">окно нарисовано как прежде</text>
+      </svg>
+    </div>
+    <ol class="keys"><li data-k="1">Окно молчит несколько секунд: рядом с отчётами о сбоях лежит дамп со стеками всех потоков</li><li data-k="2">Два неудачных старта подряд: третий откладывает настройки в сторону и открывается с настройками по умолчанию</li><li data-k="3">Потерю видеокарты можно вызвать командой: три раза подряд окно рисуется заново и совпадает со снимком до потери</li></ol>
+    <figcaption>Рис. 64. Устойчивость: зависшее окно, неудачные старты, отключённые наушники</figcaption>
+  </figure>
+</article>
+
 <article class="ch grid flip" id="ch-63" data-n="63" data-topic="features" data-date="10.12" aria-labelledby="t63">
   <div class="meta"><span class="num">63</span><span class="date">10.12.2026</span><span class="tag">Новое</span><span class="state">в main, 10.12</span></div>
   <div class="body">

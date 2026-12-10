@@ -5,6 +5,26 @@ The day-by-day development journal (in Russian) is in [`changelog/`](changelog/R
 
 ## Unreleased
 
+### Steadier playback
+- **Moonbow notices a frozen window.** When the window stops answering for a few seconds, a report with a dump of every
+  thread is written next to the crash reports (`Data\logs`), once for each freeze. If you had to end Moonbow while it
+  was frozen, the next start says so and points to the report.
+- **A safe start after two failed starts.** When Moonbow twice in a row does not get as far as showing its window, the
+  third start puts the settings file aside (as `settings.before-safe-<time>.json`; the last three are kept), opens with
+  the defaults and tells you. The library, history and window layout are not touched. `--safe` asks for the same by hand.
+- **Pause when the sound device is disconnected** (Settings → All settings → Playback, on). Unplug the headphones or lose
+  a Bluetooth headset and Moonbow pauses and stays paused, instead of playing on, loud, from the speakers. Screens and
+  digital outputs, which go away when a screen sleeps, don't count.
+- **After the PC wakes up,** Moonbow redraws its windows at once, and if playback sits still it opens the sound output
+  again and, if that is not enough, seeks to where it was.
+- **An internet radio comes back by itself** when its stream is cut: a short notice, then a new connection (up to five
+  times in a minute, waiting 1, 2, 4, 8 and 16 seconds); after that the stream counts as ended.
+- **Previous, next and replay of a subtitle line:** `Shift+,`, `Shift+.` and `R`. With no subtitle track on, a notice
+  says so.
+- **Tell Moonbow by hand what is a series.** Right-click a video, a folder or a show card: **This Is a Series…**, **This
+  Is Not a Series** or **Back to Automatic**. A file's choice beats its folder's, which beats the file name; shows,
+  Continue Watching and the next-episode order follow it at once and keep it between runs.
+
 ### Skipping, clips and a small window
 - **Skip credits finds the credits by sound.** Like the intro, an episode without chapters is compared with its
   neighbour on this computer: the music they share at the end is the credits. **Skip credits** jumps over them, or goes

@@ -264,6 +264,30 @@
   "key": "Alt+−"
  },
  {
+  "id": "subtitles.prev_line",
+  "name": "Предыдущая строка субтитров",
+  "group": "Субтитры",
+  "name_en": "Previous subtitle line",
+  "group_en": "Subtitles",
+  "key": "Shift+,"
+ },
+ {
+  "id": "subtitles.next_line",
+  "name": "Следующая строка субтитров",
+  "group": "Субтитры",
+  "name_en": "Next subtitle line",
+  "group_en": "Subtitles",
+  "key": "Shift+."
+ },
+ {
+  "id": "subtitles.replay_line",
+  "name": "Повторить строку субтитров",
+  "group": "Субтитры",
+  "name_en": "Replay subtitle line",
+  "group_en": "Subtitles",
+  "key": "R"
+ },
+ {
   "id": "video.fullscreen",
   "name": "Полный экран",
   "group": "Видео",
