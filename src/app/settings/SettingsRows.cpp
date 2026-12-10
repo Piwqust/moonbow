@@ -1386,6 +1386,7 @@ std::unique_ptr<Widget> MakeItemRow(const Item& item, PageHost& page) {
             if (item.action == "subtitle-preview") return MakeSubtitlePreview(item);
             if (item.action == "loudness-conflict") return std::make_unique<LoudnessConflictHint>(item);
             if (item.action == "update-status") return MakeUpdateStatus(item);
+            if (item.action == "loudness-scan") return MakeLoudnessScan(item);
             break;
         case ItemType::KeyBindings: return nullptr;
     }

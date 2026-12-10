@@ -14,6 +14,7 @@ struct LoudnessResult {
     double integratedLufs = -200.0;
     double rangeLu = 0.0;
     double peakDbfs = -200.0;
+    double seconds = 0;  // of sound that was measured
 };
 
 LoudnessResult ScanFileLoudness(const MpvApi& api, const std::wstring& path,

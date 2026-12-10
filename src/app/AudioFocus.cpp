@@ -191,7 +191,7 @@ private:
                 const int64_t now = static_cast<int64_t>(GetTickCount64());
                 const Reading r = sessions.Read(now, test_);
                 if (const Change c = detector.Feed(now, r.audible, r.open); c != Change::None)
-                    TheApp().PostToUi([c, pid = r.pid] { OnSound(c, pid); });
+                    post_([c, pid = r.pid] { OnSound(c, pid); });
                 WaitForSingleObject(wake_, audiofocus::kPollMs);
             }
         }
@@ -201,6 +201,7 @@ private:
     const TestMode test_;
     HANDLE wake_;
     std::atomic<bool> active_{false}, quit_{false};
+    const std::function<void(std::function<void()>)> post_ = TheApp().UiPoster();  // built on the UI thread
     std::thread thread_;  // last: it starts running the moment it is built
 };
 

@@ -15,6 +15,7 @@
 #include "../src/library/Bookmarks.h"
 #include "../src/library/FileSettings.h"
 #include "../src/library/History.h"
+#include "../src/library/LoudnessStore.h"
 #include "../src/library/MediaLibrary.h"
 #include "../src/library/MediaTypes.h"
 #include "../src/library/Playlists.h"
@@ -3916,6 +3917,8 @@ void TestLoudness() {
     CHECK(LoudnessGainDb(std::numeric_limits<double>::quiet_NaN(), -16.0) == 0.0);
 }
 
+#include "loudscan_tests.inc"
+
 void TestMusicSettings() {
     FreshDataDir(L"music-settings");
     Config c;
@@ -5990,6 +5993,11 @@ const TestCase kTests[] = {
     {"spectrum", TestSpectrum},
     {"track_wave", TestTrackWave},
     {"loudness", TestLoudness},
+    {"loudscan_queue", TestLoudScanQueue},
+    {"loudscan_stale", TestLoudScanStale},
+    {"loudscan_album", TestLoudScanAlbum},
+    {"loudscan_gain", TestLoudScanGain},
+    {"loudscan_store", TestLoudScanStore},
     {"music_settings", TestMusicSettings},
     {"skin_parse", TestSkinParse},
     {"skin_fallback", TestSkinFallback},

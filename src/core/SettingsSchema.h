@@ -217,8 +217,9 @@ struct ColorPlan {
 };
 void SetColorPlan(const ColorPlan& plan);
 const ColorPlan& CurrentColorPlan();
-// Scanned EBU R128 integrated loudness (LUFS) for the playing file; BuildAf adjusts toward audio.loudnessTarget.
-void SetMeasuredLoudnessLufs(std::optional<double> lufs);
+// Scanned EBU R128 integrated loudness (LUFS) for the playing file, and of its album when every song of it is
+// measured; BuildAf adjusts toward audio.loudnessTarget by the one audio.loudnessFor names.
+void SetMeasuredLoudnessLufs(std::optional<double> lufs, std::optional<double> album = std::nullopt);
 // The luma weights of colorist.matrix.
 struct ColoristWeights {
     double kr, kb;

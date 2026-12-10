@@ -31,6 +31,7 @@
 #include "app/Torrents.h"
 #include "app/Updater.h"
 #include "app/player/PlayerView.h"
+#include "app/LoudnessScan.h"
 #include "audio/Loudness.h"
 #include "audio/LoudnessScanner.h"
 #include "video/ContactSheet.h"
@@ -424,6 +425,7 @@ void App::FlushStores(bool periodic) {
     playlists_.Flush();
     bookmarks_.Flush();
     favorites_.Flush();
+    LoudnessScan::Get().Flush(periodic);
     SaveUiState();
 }
 
@@ -464,28 +466,23 @@ void App::StopAtStart() {
 void App::OnLibraryScanned() {
     libraryChanged.Emit();
     libraryShown_ = true;
+    LoudnessScan::Get().OnLibraryScanned();
 }
 
 // --- work off the UI thread -------------------------------------------------------------
 
-void App::RunInBackground(std::function<std::function<void()>()> work) {
-    std::thread([mailbox = mailbox_, hwnd = main_->Hwnd(), work = std::move(work)] {
-        std::function<void()> done = work();
+std::function<void(std::function<void()>)> App::UiPoster() {
+    return [mailbox = mailbox_, hwnd = main_->Hwnd()](std::function<void()> fn) {
         {
             std::lock_guard lock(mailbox->mutex);
-            mailbox->done.push_back(std::move(done));
+            mailbox->done.push_back(std::move(fn));
         }
         PostMessageW(hwnd, kWorkerMessage, 0, 0);
-    }).detach();
+    };
 }
 
-void App::PostToUi(std::function<void()> fn) {
-    if (quitting_ || !main_) return;
-    {
-        std::lock_guard lock(mailbox_->mutex);
-        mailbox_->done.push_back(std::move(fn));
-    }
-    PostMessageW(main_->Hwnd(), kWorkerMessage, 0, 0);
+void App::RunInBackground(std::function<std::function<void()>()> work) {
+    std::thread([post = UiPoster(), work = std::move(work)] { post(work()); }).detach();
 }
 
 void App::OnWorkerDone() {
@@ -718,6 +715,7 @@ int App::Run(HINSTANCE instance, std::vector<std::wstring> args) {
     ShutdownAudioFocus();
     intros::Shutdown();
     Updater::Get().OnExit();  // a downloaded update installs now, once this process has ended
+    LoudnessScan::Get().Shutdown();
     FlushStores();
     Trace("close: stores saved");
     ShutdownSeekPreview();
@@ -769,6 +767,8 @@ void App::OnPlayerEvents() {
     unsigned changes = player_.ProcessEvents();
     if (!changes) return;
     const PlayerState& s = player_.State();
+    if (changes & (kChangeState | kChangeFile | kChangeTracks))
+        LoudnessScan::Get().SetVideoPlaying(s.fileLoaded && s.hasVideo && !s.paused && !s.eof);
     // First, so history and the overlays below see the new item as the current one.
     if (changes & kChangeAdvance) OnAdvanced();
 
@@ -1383,13 +1383,8 @@ void App::ScanCurrentLoudness() {
             }
             Live().SaveLoudness(path, res.integratedLufs);
             const double gain = audio::LoudnessGainDb(res.integratedLufs, config_.GetDouble("audio.loudnessTarget"));
-            if (player_.FileSettled() && _wcsicmp(player_.LoadedPath().c_str(), path.c_str()) == 0) {
-                settings::SetMeasuredLoudnessLufs(res.integratedLufs);
-                if (config_.GetBool("audio.loudnessAutoGain")) {
-                    for (const auto& [name, value] : MpvOptionFor(config_, "audio.loudnessAutoGain"))
-                        player_.ApplySetting(name, value);
-                }
-            }
+            if (player_.FileSettled() && _wcsicmp(player_.LoadedPath().c_str(), path.c_str()) == 0)
+                LoudnessScan::Get().ApplyToPlayer(path);
             wchar_t lufsBuf[32], gainBuf[32];
             swprintf_s(lufsBuf, L"%.1f", res.integratedLufs);
             swprintf_s(gainBuf, L"%+.1f", gain);
@@ -1641,6 +1636,7 @@ void App::BeginQuit() {
     // The separate windows close with the app and open again next time.
     CloseDetachedWindows();
     quitting_ = true;
+    LoudnessScan::Get().Stop();
     ipc_.Stop();
     webRemote_.Stop();
     player_.Detach();
