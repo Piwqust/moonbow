@@ -14,7 +14,11 @@ namespace audio::worker {
 namespace {
 
 constexpr DWORD kStartMs = 30000;  // for a worker to load libmpv and say it is ready, on a busy machine too
-std::atomic<bool> g_unavailable{false};  // no worker can start here: the work stays in the player
+// A worker that could not be started leaves the work in the player for this long, then one is tried again: the cause
+// (a busy machine, security software looking at the new process) may have passed, and a damaged file should not
+// get at the player for the rest of the session because of one bad minute.
+constexpr ULONGLONG kRetryStartMs = 10 * 60 * 1000;
+std::atomic<ULONGLONG> g_unavailableUntil{0};  // GetTickCount64() until which no worker is tried
 
 std::wstring EnvText(const wchar_t* name) {
     wchar_t v[260];
@@ -116,14 +120,13 @@ DWORD Client::ExitCode() {
     return code;
 }
 
-void Client::Fail(const std::wstring& path, const char* what, DWORD code) {
-    char line[320];
+void Client::Fail(const std::wstring& path, const char* what, DWORD code, bool transient) {
+    const char* fate = transient ? "skipped for now, tried again at the next scan" : "the song counts as unreadable";
+    char line[360];
     if (code != 0)
-        snprintf(line, sizeof line, "worker: %s on \"%s\" (code 0x%08lX), the song counts as unreadable", what,
-                 WideToUtf8(FileNameOf(path)).c_str(), code);
+        snprintf(line, sizeof line, "worker: %s on \"%s\" (code 0x%08lX), %s", what, WideToUtf8(FileNameOf(path)).c_str(), code, fate);
     else
-        snprintf(line, sizeof line, "worker: %s on \"%s\", the song counts as unreadable", what,
-                 WideToUtf8(FileNameOf(path)).c_str());
+        snprintf(line, sizeof line, "worker: %s on \"%s\", %s", what, WideToUtf8(FileNameOf(path)).c_str(), fate);
     Log(line);
     Kill();
     if (strikes_.Add(path) >= Strikes::kLimit)
@@ -139,11 +142,14 @@ Client::Started Client::Start(const Cancel& cancelled) {
         Kill();
     }
     auto unavailable = [](const char* why, DWORD code) {
-        if (!g_unavailable.exchange(true)) {
-            char line[200];
-            snprintf(line, sizeof line, "worker: could not be started (%s, code %lu), the work stays in the player", why, code);
+        const ULONGLONG now = GetTickCount64();
+        if (now >= g_unavailableUntil) {  // not again for every job that finds it so
+            char line[220];
+            snprintf(line, sizeof line, "worker: could not be started (%s, code %lu), the work stays in the player for %llu min",
+                     why, code, kRetryStartMs / 60000);
             Log(line);
         }
+        g_unavailableUntil = now + kRetryStartMs;
         return Started::No;
     };
     if (Testing() && !EnvText(L"MOONBOW_TEST_WORKER_BROKEN").empty()) return unavailable("broken on purpose", 0);
@@ -235,7 +241,7 @@ Client::Got Client::ReadFrame(ULONGLONG deadline, const Cancel& cancelled, Heade
 
 Client::Outcome Client::Run(Type ask, Type answer, const std::vector<uint8_t>& payload, const std::wstring& path,
                             double seconds, const Cancel& cancelled, std::vector<uint8_t>* reply) {
-    if (g_unavailable) return Outcome::Unavailable;
+    if (GetTickCount64() < g_unavailableUntil) return Outcome::Unavailable;
     if (strikes_.Banned(path)) return Outcome::Failed;
     for (int attempt = 0;; ++attempt) {
         if (cancelled && cancelled()) return Outcome::Failed;
@@ -260,7 +266,8 @@ Client::Outcome Client::Run(Type ask, Type answer, const std::vector<uint8_t>& p
         if (got == Got::TimedOut) {
             char what[64];
             snprintf(what, sizeof what, "no answer in %u s", limit / 1000);
-            Fail(path, what, 0);
+            Fail(path, what, 0, true);
+            return Outcome::TimedOut;  // slow, not necessarily bad: the caller does not keep it against the song
         } else if (got == Got::Closed) {
             const DWORD code = ExitCode();
             if (code == 0 && attempt == 0) {  // it had left by itself, as the job came: not this song's doing
@@ -282,6 +289,7 @@ bool Client::Loudness(const std::wstring& path, double seconds, const Cancel& ca
     std::vector<uint8_t> reply;
     const Outcome outcome = Run(Type::Loudness, Type::LoudnessDone, Encode(job), path, seconds, cancelled, &reply);
     if (outcome == Outcome::Unavailable) return false;
+    out->transient = outcome == Outcome::TimedOut;
     if (outcome != Outcome::Answered) return true;
     LoudnessDone done;
     if (!Decode(reply, &done)) {

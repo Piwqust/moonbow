@@ -82,7 +82,9 @@ bool Send(HANDLE out, Type type, uint32_t id, const std::vector<uint8_t>& payloa
 }
 
 std::vector<uint8_t> Measure(const MpvApi& api, const LoudnessJob& job) {
-    const LoudnessResult r = ScanFileLoudness(api, Utf8ToWide(job.path));
+    // No limit of its own: the player's client sets the one that fits the song and ends the worker when it passes
+    // (a slow song is then a time-out on the player's side, which is not kept as "cannot be measured").
+    const LoudnessResult r = ScanFileLoudness(api, Utf8ToWide(job.path), nullptr, 0);
     return Encode(LoudnessDone{r.ok, r.integratedLufs, r.rangeLu, r.peakDbfs, r.seconds});
 }
 

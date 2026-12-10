@@ -1,5 +1,6 @@
 #include "app/LoudnessScan.h"
 
+#include "Util.h"
 #include "app/App.h"
 #include "app/I18n.h"
 #include "app/MainWindow.h"
@@ -43,6 +44,8 @@ void LoudnessScan::Start(bool automatic) {
     library::LoudnessTally tally;
     std::vector<library::LoudnessJob> jobs =
         library::LoudnessQueue(app.library().Current()->Music(), Store(), LeaveOut, &tally);
+    if (!automatic) timedOut_.clear();
+    std::erase_if(jobs, [this](const library::LoudnessJob& j) { return timedOut_.count(library::PathKey(j.path)) > 0; });
     tally_ = tally;
     tallyValid_ = true;
     if (jobs.empty()) {
@@ -104,11 +107,18 @@ void LoudnessScan::OnResult(audio::LoudnessJobResult r) {
     const library::LoudnessJob& job = r.job;
     std::optional<double> lufs;
     if (r.result.ok) lufs = std::round(r.result.integratedLufs * 100.0) / 100.0;
-    Store().Put(job.path, {lufs, job.size, job.mtime});
+    // A song that only took too long (a busy machine, the worker at the lowest priority) is not "cannot be measured":
+    // nothing is kept, and the next scan tries it again. The rest is counted as the others are.
+    if (r.result.transient) {
+        timedOut_.insert(library::PathKey(job.path));
+        Log("loudness scan: \"" + WideToUtf8(FileNameOf(job.path)) + "\" took too long, left for the next scan");
+    } else {
+        Store().Put(job.path, {lufs, job.size, job.mtime});
+    }
     ++done_;
     audioSeconds_ += r.result.seconds;
     workSeconds_ += r.workSeconds;
-    if (tallyValid_) ++(lufs ? tally_.measured : tally_.failed);
+    if (tallyValid_ && !r.result.transient) ++(lufs ? tally_.measured : tally_.failed);
     // The song that plays may just have got its value, or its album its last one.
     const Player& player = TheApp().player();
     const Config& cfg = TheApp().config();

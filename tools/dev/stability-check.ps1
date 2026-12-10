@@ -294,6 +294,37 @@ try {
   Check 'and the window looks the same' ($st.Diff -lt 8 -and $st.Spread -gt 4) ('difference {0:N1}, spread {1:N1}' -f $st.Diff, $st.Spread)
   StopInstance $g
   Wait-Process -Id $g -Timeout 10 -ErrorAction SilentlyContinue
+
+  # ---- the background worker (audio/WorkerClient.cpp) ----------------------------------------------------------
+  # The library loudness scan decodes in a second process. Four songs: two good, one that makes the worker crash and
+  # one that makes it hang (test hooks: the file name says which; the time limit is 6 s here). The crash is the song's
+  # doing and is kept as "cannot be measured"; the hang is only a time-out, which is not: it is left out of the store,
+  # and the scan that follows it by itself does not try it again at once (that would never end).
+  $music = "$Work\lib\music"
+  New-Item -ItemType Directory -Force $music | Out-Null
+  foreach ($n in 'good1', 'good2', 'crashme', 'hangme') {
+    & $Ffmpeg -y -loglevel error -f lavfi -i 'sine=frequency=440:duration=12' -c:a libmp3lame -b:a 48k "$music\$n.mp3"
+  }
+  $data6 = "$Work\data-worker"
+  $w = Launch $data6 @{ MOONBOW_TEST_WORKER_CRASH = 'crashme'; MOONBOW_TEST_WORKER_HANG = 'hangme'; MOONBOW_TEST_WORKER_DEADLINE = '6' } `
+    -Fresh -settings '{"general.language":"en","audio.loudnessScanNew":true}'
+  $wlog = { Get-Content -Raw "$data6\logs\moonbow.log" -ErrorAction SilentlyContinue }
+  $scanned = WaitFor { (& $wlog) -match 'loudness scan: 4 of 4 songs' } 90000
+  Check 'the scan runs in a worker and measures all four songs through' $scanned
+  $text = & $wlog
+  Check 'the worker was started' ($text -match 'worker: started, process \d+')
+  Check 'a song that crashes it is lost twice, and not given to it again' (($text -match 'lost on "crashme.mp3" \(code 0xC0000005\)') -and ($text -match '"crashme.mp3" took the worker down twice'))
+  Check 'a song that hangs it is a time-out, skipped for now' ($text -match 'no answer in 6 s on "hangme.mp3", skipped for now')
+  $store = Get-Content -Raw "$data6\loudness.json" | ConvertFrom-Json
+  $kept = @{}
+  foreach ($f in @($store.files)) { $kept[(Split-Path $f.path -Leaf)] = $f }
+  Check 'the good songs have their loudness' (($kept['good1.mp3'].lufs -lt -5) -and ($kept['good2.mp3'].lufs -lt -5)) ('{0} and {1} LUFS' -f $kept['good1.mp3'].lufs, $kept['good2.mp3'].lufs)
+  Check 'the one that crashed it is kept as "cannot be measured"' ($kept.ContainsKey('crashme.mp3') -and $null -eq $kept['crashme.mp3'].lufs)
+  Check 'the one that only timed out is not kept at all' (-not $kept.ContainsKey('hangme.mp3'))
+  Start-Sleep -Seconds 8   # the scan after it, by itself, must not go round the timed-out song again
+  Check 'and no second scan goes after it in this session' (([regex]::Matches((& $wlog), 'loudness scan: \d+ of \d+ songs')).Count -eq 1)
+  StopInstance $w
+  Wait-Process -Id $w -Timeout 10 -ErrorAction SilentlyContinue
 } finally {
   foreach ($id in @($started)) { StopInstance $id }
 }

@@ -12,6 +12,7 @@
 #include <chrono>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 
 namespace app {
@@ -61,6 +62,10 @@ private:
     library::LoudnessTally tally_;  // the library as a whole; valid when tallyValid_
     bool tallyValid_ = false;
     bool automatic_ = false;
+    // Songs that took too long in this session (PathKey): not kept as "cannot be measured", so the automatic scan that
+    // follows a scan must leave them alone or it would try them again at once, for ever. A scan the person starts
+    // tries them again, and so does the next session.
+    std::set<std::wstring> timedOut_;
     bool stopping_ = false;
     bool videoPlaying_ = false;
     size_t done_ = 0, total_ = 0;  // songs of this run

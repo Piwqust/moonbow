@@ -10,9 +10,11 @@ The day-by-day development journal (in Russian) is in [`changelog/`](changelog/R
   second Moonbow process at the lowest priority, so a damaged file can no longer crash or freeze the player, scanning no
   longer takes a core from it, and the gigabytes of temporary files the scan used to write to `%TEMP%` are gone (200
   songs: 9.1 GB before, almost nothing now; the player's own processor time for them fell from 164 s to 0.6 s). The
-  values are the same as before to 0.001 LU. A song that kills the helper twice is skipped for the rest of the session;
-  if the helper cannot start at all (security software), the player does the work itself as before. Settings →
-  Performance → **Decode in a separate process** turns it off.
+  values are the same as before to 0.001 LU. A song that kills the helper twice is kept as "cannot be measured"; one
+  that only takes too long (a busy PC, the helper being at the lowest priority) is not marked at all and is tried again
+  at the next scan you start or in the next session. If the helper cannot start (security software), the player does
+  the work itself as before and tries a helper again ten minutes later. Settings → Performance → **Decode in a
+  separate process** turns it off.
 - **Moonbow notices a frozen window.** When the window stops answering for a few seconds, a report with a dump of every
   thread is written next to the crash reports (`Data\logs`), once for each freeze. If you had to end Moonbow while it
   was frozen, the next start says so and points to the report.

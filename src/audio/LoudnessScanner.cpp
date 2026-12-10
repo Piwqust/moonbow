@@ -14,7 +14,8 @@
 
 namespace audio {
 
-LoudnessResult ScanFileLoudness(const MpvApi& api, const std::wstring& path, const std::atomic<bool>* cancel) {
+LoudnessResult ScanFileLoudness(const MpvApi& api, const std::wstring& path, const std::atomic<bool>* cancel,
+                                unsigned timeoutMs) {
     LoudnessResult result;
     if (!api.mpv_create || path.empty() || path.find(L"://") != std::wstring::npos) return result;
 
@@ -74,7 +75,8 @@ LoudnessResult ScanFileLoudness(const MpvApi& api, const std::wstring& path, con
         ok = api.mpv_command(h, load) >= 0;
     }
 
-    const ULONGLONG deadline = GetTickCount64() + 180000;
+    const ULONGLONG deadline = timeoutMs ? GetTickCount64() + timeoutMs : ~0ULL;
+    bool timedOut = false;
     while (ok) {
         const mpv_event* ev = api.mpv_wait_event(h, 0.1);
         if (ev->event_id == MPV_EVENT_END_FILE) {
@@ -83,10 +85,15 @@ LoudnessResult ScanFileLoudness(const MpvApi& api, const std::wstring& path, con
             break;
         }
         if (ev->event_id == MPV_EVENT_SHUTDOWN) ok = false;
-        if ((cancel && cancel->load()) || GetTickCount64() > deadline) ok = false;
+        if (cancel && cancel->load()) ok = false;
+        if (GetTickCount64() > deadline) {
+            ok = false;
+            timedOut = true;
+        }
     }
     api.mpv_terminate_destroy(h);  // closes mpv's end of the pipe
     pcm.Finish();                  // and the meter has all of it
+    result.transient = timedOut;   // a slow song is not an unreadable one
     if (!ok || framesTotal == 0 || (cancel && cancel->load())) return result;
 
     result.seconds = static_cast<double>(framesTotal) / kRate;

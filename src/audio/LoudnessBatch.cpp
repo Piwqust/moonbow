@@ -79,8 +79,10 @@ void LoudnessBatch::Run() {
             LoudnessJobResult out{job, measure(job), 0};
             if (!completed) break;
             // Not every failure is the file's: the first song of a process sometimes fails to start (seen about
-            // one run in three). Once more before it is kept as not measurable; not after a long wait.
-            if (!out.result.ok && !stop_ && std::chrono::steady_clock::now() - began < std::chrono::seconds(30))
+            // one run in three). Once more before it is kept as not measurable; not after a long wait, and not
+            // after a time-out, which is not kept as a verdict on the song at all (LoudnessScan::OnResult).
+            if (!out.result.ok && !out.result.transient && !stop_ &&
+                std::chrono::steady_clock::now() - began < std::chrono::seconds(30))
                 out.result = measure(job);
             if (!completed) break;
             const auto worked = std::chrono::steady_clock::now() - began;
