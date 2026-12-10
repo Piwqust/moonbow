@@ -23,11 +23,24 @@ $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
 if (-not $Exe) { $Exe = Join-Path $here '..\..\build\Moonbow.exe' }
 $Exe = (Resolve-Path $Exe).Path
+# The folder is emptied first, so it must be one inside %TEMP% (never %TEMP% itself, never a folder of yours).
+$tempRoot = [IO.Path]::GetFullPath($env:TEMP).TrimEnd('\') + '\'
+$workFull = [IO.Path]::GetFullPath($Work).TrimEnd('\') + '\'
+if (-not $workFull.StartsWith($tempRoot, [StringComparison]::OrdinalIgnoreCase) -or $workFull -eq $tempRoot) {
+  throw "-Work must be a folder inside $env:TEMP: it is emptied first ($Work is not)"
+}
 if (Test-Path $Work) { Remove-Item -Recurse -Force $Work }
 New-Item -ItemType Directory -Force "$Work\lib" | Out-Null
 $failures = 0
 $started = New-Object System.Collections.Generic.List[int]
 
+# A Moonbow this script started, and only while its PID is still that process: a PID is handed out again once its
+# process is gone, and a stray Stop-Process must never end somebody else's.
+function StopInstance([int]$procId) {
+  $null = $started.Remove($procId)
+  Get-Process -Id $procId -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -eq 'Moonbow' } |
+    Stop-Process -Force -ErrorAction SilentlyContinue
+}
 function Check([string]$what, [bool]$ok, [string]$detail = '') {
   if ($ok) { "PASS $what" + $(if ($detail) { " ($detail)" }) } else { $script:failures++; "FAIL $what" + $(if ($detail) { " ($detail)" }) }
 }
@@ -87,7 +100,7 @@ try {
   $cleared = WaitFor { -not (Test-Path "$logs\hung") } 15000
   Check 'the window answers again: the marker is cleared' $cleared
   Check 'and the window works after it' ((Cmd $m 'state' 8000 | Select-Object -First 1) -match '^ok')
-  Stop-Process -Id $m -Force -ErrorAction SilentlyContinue
+  StopInstance $m
   Wait-Process -Id $m -Timeout 10 -ErrorAction SilentlyContinue
   $hangReports = (Get-ChildItem "$logs\hang-*.dmp" | Measure-Object).Count
   Check 'one report for one hang' ($hangReports -eq 1) "$hangReports"
@@ -99,14 +112,14 @@ try {
   $null = & "$here\command.ps1" -ProcessId $m2 -Command 'hang 60000' -TimeoutMs 500 -Quiet 2>$null
   $marked = WaitFor { Test-Path "$data2\logs\hung" } 20000
   Check 'a long freeze leaves the marker' $marked ((Get-ChildItem "$data2\logs" -ErrorAction SilentlyContinue | ForEach-Object { $_.Name }) -join ', ')
-  Stop-Process -Id $m2 -Force -ErrorAction SilentlyContinue
+  StopInstance $m2
   Wait-Process -Id $m2 -Timeout 10 -ErrorAction SilentlyContinue
   $m3 = Launch $data2 @{}
   Cmd $m3 'wait-idle' 40000 | Out-Null
   $said = WaitFor { (Tree $m3) -match 'stopped responding last time' } 8000
   Check 'the next start says it stopped responding' $said
   Check 'and says it once' (-not (Test-Path "$data2\logs\hung"))
-  Stop-Process -Id $m3 -Force -ErrorAction SilentlyContinue
+  StopInstance $m3
   Wait-Process -Id $m3 -Timeout 10 -ErrorAction SilentlyContinue
 
   # ---- the safe start --------------------------------------------------------------------------------
@@ -114,7 +127,7 @@ try {
   # A first instance only to have a settings file with something of the person's in it (test runs leave no
   # start marker without MOONBOW_TEST_SAFESTART).
   $first = Launch $data3 @{} -Fresh -settings '{"general.language":"en","general.theme":"light"}'
-  Stop-Process -Id $first -Force -ErrorAction SilentlyContinue
+  StopInstance $first
   Wait-Process -Id $first -Timeout 10 -ErrorAction SilentlyContinue
   Check 'the settings file exists to be put aside' ((Test-Path "$data3\settings.json") -and -not (Test-Path "$data3\starting"))
 
@@ -140,7 +153,7 @@ try {
   Check 'and says so' $told
   $cleared = WaitFor { -not (Test-Path "$data3\starting") } 14000
   Check 'a few seconds after the window is up the mark is gone' $cleared
-  Stop-Process -Id $s -Force -ErrorAction SilentlyContinue
+  StopInstance $s
   Wait-Process -Id $s -Timeout 10 -ErrorAction SilentlyContinue
 
   $before = (Get-ChildItem "$data3\settings.before-safe-*.json" | Measure-Object).Count
@@ -148,7 +161,7 @@ try {
   Cmd $n 'wait-idle' 40000 | Out-Null
   $after = (Get-ChildItem "$data3\settings.before-safe-*.json" | Measure-Object).Count
   Check 'the start after it is normal again' ($after -eq $before) "$before -> $after files"
-  Stop-Process -Id $n -Force -ErrorAction SilentlyContinue
+  StopInstance $n
   Wait-Process -Id $n -Timeout 10 -ErrorAction SilentlyContinue
 
   # ---- the sound device and the wake-up --------------------------------------------------------------
@@ -179,12 +192,45 @@ try {
   Check 'with the setting off nothing pauses' (-not (WaitFor { IsPaused } 3000))
   $null = Cmd $d 'set playback.pauseOnDeviceLoss true'
 
+  # The output is the device mpv plays through (audio-device, which the player panel changes without touching the
+  # setting), not what the setting says. "sim audio-gone" judges an endpoint that went away the way a real one is,
+  # with a real device of this PC picked as the panel's choice.
+  $listLine = Cmd $d 'prop audio-device-list' 8000 | Where-Object { $_ -like 'audio-device-list=*' } | Select-Object -First 1
+  # Assigned first: Windows PowerShell 5.1 hands a JSON array on as one object, and Where-Object would see the whole list.
+  $allDevices = if ($listLine) { ($listLine -replace '^audio-device-list=', '') | ConvertFrom-Json }
+  $pick = $allDevices | Where-Object { $_.name -like 'wasapi/*' } | Select-Object -First 1
+  if ($pick) {
+    # Windows' id of the endpoint: mpv names it "wasapi/{guid}", Windows "{0.0.0.00000000}.{guid}".
+    $endpoint = '{0.0.0.00000000}.' + ($pick.name -replace '^wasapi/', '')
+    # mpv takes the new device a moment after it is asked, so the test waits until the property says so.
+    function ChooseDevice([string]$name) {
+      $null = Cmd $d "sim audio-device $name"
+      $null = WaitFor { ((Cmd $d 'prop audio-device' 4000) -join ' ') -like "*audio-device=$name" } 6000
+    }
+    ChooseDevice $pick.name
+    $null = Cmd $d "sim audio-gone $endpoint 3 0"
+    Check 'the device the panel chose goes away (it is not the default): paused' (WaitFor { IsPaused } 6000)
+    $null = Cmd $d 'action playback.play_pause'
+    $null = WaitFor { IsPlaying } 6000
+    $null = Cmd $d 'sim audio-gone {0.0.0.00000000}.{00000000-0000-0000-0000-000000000000} 3 1'
+    Check 'another device going away, even one called the default, does not pause' (-not (WaitFor { IsPaused } 3000))
+    ChooseDevice 'auto'
+    $null = Cmd $d "sim audio-gone $endpoint 3 0"
+    Check 'with the system default chosen again, a device that is not the default does not pause' (-not (WaitFor { IsPaused } 3000))
+    $null = Cmd $d 'sim audio-gone {0.0.0.00000000}.{00000000-0000-0000-0000-000000000000} 3 1'
+    Check 'and the default going away does' (WaitFor { IsPaused } 6000)
+    $null = Cmd $d 'action playback.play_pause'
+    $null = WaitFor { IsPlaying } 6000
+  } else {
+    'SKIP no WASAPI output device on this PC: the panel-chosen device was not checked'
+  }
+
   $null = Cmd $d 'sim resume'
   $both = WaitFor { (& $logText) -match 'still sitting, seeking to where it is' } 20000
   Check 'a wake-up with playback sitting still: the sound output is opened again, then a seek' ($both -and ((& $logText) -match 'opening the sound output again'))
   $p0 = Pos; Start-Sleep -Seconds 3; $p1 = Pos
   Check 'and playback goes on' ((IsPlaying) -and $p1 -gt $p0 + 2) ('{0:N1} -> {1:N1} s' -f $p0, $p1)
-  Stop-Process -Id $d -Force -ErrorAction SilentlyContinue
+  StopInstance $d
   Wait-Process -Id $d -Timeout 10 -ErrorAction SilentlyContinue
 
   # ---- the graphics device and the screen ------------------------------------------------------------
@@ -246,10 +292,10 @@ try {
   Check 'and the colour plan is the same afterwards' (($plan0 -replace 'screenReads=\d+', '') -eq ($plan1 -replace 'screenReads=\d+', ''))
   $st = PicStats $before (& $shot 'display')
   Check 'and the window looks the same' ($st.Diff -lt 8 -and $st.Spread -gt 4) ('difference {0:N1}, spread {1:N1}' -f $st.Diff, $st.Spread)
-  Stop-Process -Id $g -Force -ErrorAction SilentlyContinue
+  StopInstance $g
   Wait-Process -Id $g -Timeout 10 -ErrorAction SilentlyContinue
 } finally {
-  foreach ($id in $started) { Stop-Process -Id $id -Force -ErrorAction SilentlyContinue }
+  foreach ($id in @($started)) { StopInstance $id }
 }
 "$failures failure(s)"
 exit $failures

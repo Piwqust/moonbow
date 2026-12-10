@@ -235,6 +235,7 @@ private:
     // An internet radio never ends: one that did was cut (the server restarted, the network blinked). Opens
     // it again 1, 2, 4, 8 and 16 s later; false when it is not a live stream or the tries are used up.
     bool ReconnectLiveStream();
+    bool ScheduleReconnect(int index, uint64_t serial);
     void OnAdvanced();
     void FitWindowToVideo();
     void FitIfPending();  // once per file, when the video size is known and the player shows
@@ -302,8 +303,10 @@ private:
     std::atomic<bool> quitting_{false};
     int queuedIndex_ = -1;      // queue index of the file handed to Player::QueueNext
     uint64_t stoppedAfter_ = 0;  // loadSerial of the file "Stop after this item" stopped at its end
-    int reconnects_ = 0;         // ReconnectLiveStream: tries since the stream was last cut
-    ULONGLONG lastReconnect_ = 0;
+    int reconnects_ = 0;            // ReconnectLiveStream: tries since the stream was last cut
+    ULONGLONG lastLoadTick_ = 0;    // when a file last loaded: a stream cut within a minute of it is the same outage
+    bool reconnecting_ = false;     // the open in flight (or waiting on the timer) is ours, not the person's
+    std::wstring reconnectPath_;    // ... and this is what it opens
     UINT_PTR reconnectTimer_ = 0;
     ULONGLONG lastResume_ = 0;  // OnResumeFromSleep: Windows sends two messages for one wake-up
     UINT_PTR stallTimer_ = 0;

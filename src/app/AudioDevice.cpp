@@ -23,6 +23,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <unordered_map>
 
 namespace app {
 
@@ -34,7 +35,7 @@ using Microsoft::WRL::ComPtr;
 constexpr PROPERTYKEY kFormFactorKey = {{0x1da5d803, 0xd492, 0x4edd, {0x8c, 0x23, 0xe0, 0xc0, 0xff, 0xee, 0x7f, 0x0e}}, 0};
 
 struct Event {
-    bool defaultChanged = false;  // else: an output went away
+    enum class Kind { Gone, Appeared, DefaultChanged } kind = Kind::Gone;
     std::wstring id;
     int64_t at = 0;
 };
@@ -42,20 +43,40 @@ struct Event {
 class Watcher;
 std::unique_ptr<Watcher> g_watcher;
 
-bool Playing(const PlayerState& s) {
-    return s.fileLoaded && !s.paused && !s.eof;
+bool FileOpen(const PlayerState& s) {
+    return s.fileLoaded && !s.eof;
 }
 
-// On the UI thread.
+// On the UI thread: the output Moonbow plays through went away.
 void OnLost(int formFactor) {
     Player& player = TheApp().player();
-    if (!audiodevice::PausesOnLoss(TheApp().config().GetBool("playback.pauseOnDeviceLoss"), Playing(player.State()), formFactor)) {
+    const PlayerState& s = player.State();
+    if (!audiodevice::PausesOnLoss(TheApp().config().GetBool("playback.pauseOnDeviceLoss"), FileOpen(s), formFactor)) {
         Log("audio device: the output went away (form factor " + std::to_string(formFactor) + "), nothing to pause");
         return;
     }
+    const bool wasPlaying = !s.paused;
+    // Also when it is paused already: SetPause counts as the person's own doing (Player::Touches), so a pause that
+    // another app's sound holds (AudioFocus) does not end by playing on from the speakers.
     player.SetPause(true);
-    if (MainWindow* w = TheApp().main()) ui::ShowToast(w, Tr(L"Paused: the audio device was disconnected"), "pause", 5000);
-    Log("audio device: the output went away (form factor " + std::to_string(formFactor) + "), paused");
+    if (wasPlaying)
+        if (MainWindow* w = TheApp().main()) ui::ShowToast(w, Tr(L"Paused: the audio device was disconnected"), "pause", 5000);
+    Log("audio device: the output went away (form factor " + std::to_string(formFactor) + "), " +
+        (wasPlaying ? "paused" : "stays paused"));
+}
+
+// The key (guid) of the device mpv plays through, empty for the system default. The player panel changes
+// mpv's audio-device without touching the setting, so mpv is the one to ask; the setting stands in before
+// the player runs.
+std::wstring PinnedDevice() {
+    std::string device = TheApp().player().GetPropertyString("audio-device");
+    if (device.empty()) device = TheApp().config().GetString("audio.device");
+    return audiodevice::PinnedKey(Utf8ToWide(device));
+}
+
+// On the UI thread, from the watcher's post: an endpoint went away.
+void OnGone(const std::wstring& id, int formFactor, bool defaultOutput) {
+    if (audiodevice::IsTheOutput(id, PinnedDevice(), defaultOutput)) OnLost(formFactor);
 }
 
 // The notification client: it only queues what it hears, for the thread to look at (Windows asks
@@ -79,7 +100,7 @@ public:
         return n;
     }
     STDMETHODIMP OnDeviceStateChanged(LPCWSTR id, DWORD state) override;
-    STDMETHODIMP OnDeviceAdded(LPCWSTR) override { return S_OK; }
+    STDMETHODIMP OnDeviceAdded(LPCWSTR id) override;
     STDMETHODIMP OnDeviceRemoved(LPCWSTR id) override;
     STDMETHODIMP OnDefaultDeviceChanged(EDataFlow flow, ERole role, LPCWSTR id) override;
     STDMETHODIMP OnPropertyValueChanged(LPCWSTR, const PROPERTYKEY) override { return S_OK; }
@@ -91,8 +112,7 @@ private:
 
 class Watcher {
 public:
-    Watcher()
-        : wake_(CreateEventW(nullptr, FALSE, FALSE, nullptr)), post_(TheApp().UiPoster()), thread_([this] { Run(); }) {}
+    Watcher() : wake_(CreateEventW(nullptr, FALSE, FALSE, nullptr)), post_(TheApp().UiPoster()), thread_([this] { Run(); }) {}
     ~Watcher() {
         quit_ = true;
         SetEvent(wake_);
@@ -102,7 +122,10 @@ public:
     Watcher(const Watcher&) = delete;
     Watcher& operator=(const Watcher&) = delete;
 
-    void Push(Event e) {
+    void Push(Event::Kind kind, const wchar_t* id) {
+        Event e;
+        e.kind = kind;
+        e.id = id ? id : L"";
         e.at = static_cast<int64_t>(GetTickCount64());
         {
             std::lock_guard lock(mutex_);
@@ -110,13 +133,6 @@ public:
         }
         SetEvent(wake_);
     }
-    // audio.device's endpoint id ("wasapi/<id>" in mpv's naming); empty: the default device.
-    void SetPinned(std::wstring id) {
-        std::lock_guard lock(mutex_);
-        pinned_ = std::move(id);
-    }
-    // The test's "the output went away".
-    void Simulate(int formFactor) { post_([formFactor] { OnLost(formFactor); }); }
     // False when the thread is still in the audio service after `ms`.
     bool Stop(DWORD ms) {
         quit_ = true;
@@ -131,10 +147,11 @@ private:
             ComPtr<IMMDeviceEnumerator> enumerator;
             if (SUCCEEDED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&enumerator)))) {
                 current_ = DefaultId(*enumerator.Get());
+                RememberAll(*enumerator.Get());
                 Client* client = new Client(*this);
                 const HRESULT hr = enumerator->RegisterEndpointNotificationCallback(client);
-                Log("audio device: watching, " + std::string(SUCCEEDED(hr) ? "registered" : "could not register") +
-                    ", default output " + json::ToUtf8(current_));
+                Log("audio device: watching, " + std::string(SUCCEEDED(hr) ? "registered" : "could not register") + ", " +
+                    std::to_string(forms_.size()) + " outputs, default " + json::ToUtf8(current_));
                 while (SUCCEEDED(hr) && !quit_) {
                     WaitForSingleObject(wake_, INFINITE);
                     for (Event e; Pop(e);) Handle(*enumerator.Get(), e);
@@ -156,17 +173,45 @@ private:
         return out;
     }
 
-    static int FormFactorOf(IMMDeviceEnumerator& enumerator, const std::wstring& id) {
-        ComPtr<IMMDevice> device;
+    // -1: Windows has no answer (the device is gone, or it does not say).
+    static int FormFactorOf(IMMDevice& device) {
         ComPtr<IPropertyStore> store;
-        if (FAILED(enumerator.GetDevice(id.c_str(), &device)) || FAILED(device->OpenPropertyStore(STGM_READ, &store)))
-            return audiodevice::Unknown;
+        if (FAILED(device.OpenPropertyStore(STGM_READ, &store))) return -1;
         PROPVARIANT v;
         PropVariantInit(&v);
-        int form = audiodevice::Unknown;
+        int form = -1;
         if (SUCCEEDED(store->GetValue(kFormFactorKey, &v)) && v.vt == VT_UI4) form = static_cast<int>(v.ulVal);
         PropVariantClear(&v);
         return form;
+    }
+
+    static int FormFactorById(IMMDeviceEnumerator& enumerator, const std::wstring& id) {
+        ComPtr<IMMDevice> device;
+        if (id.empty() || FAILED(enumerator.GetDevice(id.c_str(), &device))) return -1;
+        return FormFactorOf(*device.Get());
+    }
+
+    // A device that is gone cannot be asked what it was: the form factor of every output is kept while it is there.
+    void Remember(IMMDeviceEnumerator& enumerator, const std::wstring& id) {
+        ComPtr<IMMDevice> device;
+        ComPtr<IMMEndpoint> endpoint;
+        EDataFlow flow = eCapture;
+        if (id.empty() || FAILED(enumerator.GetDevice(id.c_str(), &device)) || FAILED(device.As(&endpoint)) ||
+            FAILED(endpoint->GetDataFlow(&flow)) || flow != eRender)
+            return;
+        if (const int form = FormFactorOf(*device.Get()); form >= 0) forms_[id] = form;
+    }
+
+    void RememberAll(IMMDeviceEnumerator& enumerator) {
+        ComPtr<IMMDeviceCollection> all;
+        UINT n = 0;
+        if (FAILED(enumerator.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, &all)) || FAILED(all->GetCount(&n))) return;
+        for (UINT i = 0; i < n; ++i) {
+            ComPtr<IMMDevice> device;
+            LPWSTR id = nullptr;
+            if (SUCCEEDED(all->Item(i, &device)) && SUCCEEDED(device->GetId(&id)) && id) Remember(enumerator, id);
+            CoTaskMemFree(id);
+        }
     }
 
     bool Pop(Event& e) {
@@ -178,20 +223,26 @@ private:
     }
 
     void Handle(IMMDeviceEnumerator& enumerator, const Event& e) {
-        std::wstring pinned;
-        {
-            std::lock_guard lock(mutex_);
-            pinned = pinned_;
+        switch (e.kind) {
+            case Event::Kind::DefaultChanged:
+                previous_ = current_;
+                current_ = e.id;
+                changedAt_ = e.at;
+                Remember(enumerator, e.id);
+                return;
+            case Event::Kind::Appeared:
+                Remember(enumerator, e.id);
+                return;
+            case Event::Kind::Gone:
+                break;
         }
-        if (e.defaultChanged) {
-            previous_ = current_;
-            current_ = e.id;
-            changedAt_ = e.at;
-            return;
-        }
-        if (!audiodevice::IsTheOutput(e.id, pinned, current_, previous_, e.at - changedAt_)) return;
-        const int form = FormFactorOf(enumerator, e.id);
-        post_([form] { OnLost(form); });
+        const bool defaultOutput = audiodevice::IsDefaultOutput(e.id, current_, previous_, e.at - changedAt_);
+        const auto known = forms_.find(e.id);
+        if (!defaultOutput && known == forms_.end()) return;  // never seen as an output: a microphone, say
+        const int form =
+            audiodevice::FormFactorToUse(FormFactorById(enumerator, e.id), known == forms_.end() ? -1 : known->second);
+        // The device mpv plays through is known to the UI thread only (the player panel changes it): it decides.
+        post_([id = e.id, form, defaultOutput] { OnGone(id, form, defaultOutput); });
     }
 
     std::atomic<bool> quit_{false};
@@ -199,50 +250,45 @@ private:
     const std::function<void(std::function<void()>)> post_;  // made on the UI thread
     std::mutex mutex_;
     std::deque<Event> events_;
-    std::wstring pinned_;
-    std::wstring current_, previous_;  // the thread's own
+    // The thread's own:
+    std::wstring current_, previous_;
     int64_t changedAt_ = 0;
+    std::unordered_map<std::wstring, int> forms_;
     std::thread thread_;  // last: it starts running the moment it is built
 };
 
 HRESULT Client::OnDeviceStateChanged(LPCWSTR id, DWORD state) {
-    if (state != DEVICE_STATE_ACTIVE && id) watcher_.Push({false, id, 0});
+    watcher_.Push(state == DEVICE_STATE_ACTIVE ? Event::Kind::Appeared : Event::Kind::Gone, id);
+    return S_OK;
+}
+
+HRESULT Client::OnDeviceAdded(LPCWSTR id) {
+    watcher_.Push(Event::Kind::Appeared, id);
     return S_OK;
 }
 
 HRESULT Client::OnDeviceRemoved(LPCWSTR id) {
-    if (id) watcher_.Push({false, id, 0});
+    watcher_.Push(Event::Kind::Gone, id);
     return S_OK;
 }
 
 HRESULT Client::OnDefaultDeviceChanged(EDataFlow flow, ERole role, LPCWSTR id) {
-    if (flow == eRender && role == eConsole) watcher_.Push({true, id ? id : L"", 0});
+    if (flow == eRender && role == eConsole) watcher_.Push(Event::Kind::DefaultChanged, id);
     return S_OK;
 }
 
-// audio.device is "auto" or mpv's name for an endpoint, "wasapi/<endpoint id>".
-std::wstring PinnedDevice() {
-    const std::wstring name = Utf8ToWide(TheApp().config().GetString("audio.device"));
-    return name.rfind(L"wasapi/", 0) == 0 ? name.substr(7) : std::wstring();
-}
-
 void Sync() {
-    const bool on = TheApp().config().GetBool("playback.pauseOnDeviceLoss");
-    if (!on) {
+    if (!TheApp().config().GetBool("playback.pauseOnDeviceLoss")) {
         g_watcher.reset();
         return;
     }
     if (!g_watcher) g_watcher = std::make_unique<Watcher>();
-    g_watcher->SetPinned(PinnedDevice());
 }
 
 }  // namespace
 
 void InitAudioDevice() {
     TheApp().config().Subscribe("playback.pauseOnDeviceLoss", [](const std::string&) { Sync(); });
-    TheApp().config().Subscribe("audio.device", [](const std::string&) {
-        if (g_watcher) g_watcher->SetPinned(PinnedDevice());
-    });
     Sync();
 }
 
@@ -253,8 +299,11 @@ void ShutdownAudioDevice() {
 }
 
 void SimulateAudioDeviceLoss(int formFactor) {
-    if (g_watcher) g_watcher->Simulate(formFactor);
-    else OnLost(formFactor);
+    OnLost(formFactor);
+}
+
+void SimulateAudioDeviceGone(const std::wstring& id, int formFactor, bool defaultOutput) {
+    OnGone(id, formFactor, defaultOutput);
 }
 
 }  // namespace app

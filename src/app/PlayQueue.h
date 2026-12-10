@@ -13,6 +13,7 @@ struct QueueItem {
     std::wstring path;   // file path or URL
     std::wstring title;  // optional display name
     double duration = 0; // seconds, 0 if unknown
+    bool live = false;   // an internet radio station: its stream is opened again when it is cut (App::ReconnectLiveStream)
 };
 
 enum class Repeat : uint8_t { Off, All, One };

@@ -7,6 +7,7 @@
 #include "app/AudioDevice.h"
 #include "app/CrashReport.h"
 #include "app/HangWatch.h"
+#include "app/Stability.h"
 #include "app/StartGuard.h"
 #include "app/Dialogs.h"
 #include "app/player/ControlBar.h"
@@ -59,6 +60,7 @@
 #include <cstring>
 #include <numeric>
 #include <random>
+#include <sstream>
 #include <thread>
 #include <typeinfo>
 
@@ -808,8 +810,16 @@ void App::OnPlayerEvents() {
                                              : std::wstring();
         failedError_ = s.lastError;
         if (failedPath_.empty()) ShowToast(main_.get(), Fmt(Tr(L"Can't play: {0}"), {s.lastError}), "info", 3000);
+        // The reconnect's own attempt failed (the server is still down): the next one follows, until the tries are used.
+        if (reconnecting_ && !failedPath_.empty() && failedPath_ == reconnectPath_) ScheduleReconnect(queue_.Current(), s.loadSerial);
     }
     if ((changes & kChangeFile) && s.fileLoaded) failedPath_.clear();
+    // Settled, not loaded: opened after a file that ended, the path change counts as a load while the old file is
+    // still marked loaded (Player.cpp), and the reconnect's open must not be taken for one that worked.
+    if ((changes & kChangeSettled) && s.fileLoaded) {
+        reconnecting_ = false;
+        lastLoadTick_ = GetTickCount64();
+    }
     if ((changes & kChangeFile) && player_.FileSettled() && s.loadSerial != torrentSerial_ &&
         torrent::IsStreamUrl(player_.LoadedPath())) {  // not State().path: it can lag behind the move on
         torrentSerial_ = s.loadSerial;
@@ -897,28 +907,43 @@ void App::OnPlaybackEnded() {
 
 // mpv picks up a broken connection of a file whose size the server states (it asks again from where it stopped),
 // but a stream without a length that the server closes just ends. That is what a radio does when it restarts.
+// Only a station started from the Radio pages (QueueItem::live) is opened again: nothing tells an endless stream
+// from a finite one that ends the same way, and a film must not start over. The wait grows 1, 2, 4, 8, 16 s
+// (stability::ReconnectWaitMs), and an attempt that fails (the server is still down) schedules the next.
 bool App::ReconnectLiveStream() {
     const PlayerState& s = player_.State();
     const QueueItem* item = queue_.CurrentItem();
-    if (!item || !s.fileLoaded || s.seekable) return false;
+    if (!item || !item->live || !s.fileLoaded || s.seekable) return false;
     const std::wstring& path = item->path;
     if (path.rfind(L"http://", 0) != 0 && path.rfind(L"https://", 0) != 0) return false;
     if (!player_.GetPropertyString("file-size").empty()) return false;
-    const ULONGLONG now = GetTickCount64();
-    if (now - lastReconnect_ > 60000) reconnects_ = 0;
-    if (reconnects_ >= 5) return false;
-    lastReconnect_ = now;
-    if (reconnects_ == 0) ShowToast(main_.get(), Tr(L"The stream was cut, reconnecting…"), "refresh", 3000);
-    const UINT delay = 1000u << reconnects_++;
-    const int index = queue_.Current();
-    const uint64_t serial = s.loadSerial;
+    reconnects_ = stability::ReconnectsAfterCut(reconnects_, static_cast<int64_t>(GetTickCount64() - lastLoadTick_));
+    return ScheduleReconnect(queue_.Current(), s.loadSerial);
+}
+
+bool App::ScheduleReconnect(int index, uint64_t serial) {
+    const int wait = stability::ReconnectWaitMs(reconnects_);
+    if (wait < 0 || index < 0 || index >= static_cast<int>(queue_.Items().size())) {
+        if (reconnecting_) Log("reconnect: gave up after " + std::to_string(reconnects_) + " tries");
+        reconnecting_ = false;
+        return false;
+    }
+    Log("reconnect: try " + std::to_string(reconnects_ + 1) + " in " + std::to_string(wait) + " ms");
+    if (reconnects_++ == 0) ShowToast(main_.get(), Tr(L"The stream was cut, reconnecting…"), "refresh", 3000);
+    reconnecting_ = true;
+    reconnectPath_ = queue_.Items()[static_cast<size_t>(index)].path;
     if (reconnectTimer_) main_->CancelTimer(reconnectTimer_);
-    reconnectTimer_ = main_->StartTimer(delay, [this, index, serial] {
+    reconnectTimer_ = main_->StartTimer(static_cast<UINT>(wait), [this, index, serial] {
         reconnectTimer_ = 0;
         // Anything the person did meanwhile (another file, Stop, a seek to the start) leaves it be.
         const PlayerState& st = player_.State();
-        if (!st.fileLoaded || !st.eof || st.loadSerial != serial || queue_.Current() != index) return;
+        if ((st.fileLoaded && !st.eof) || st.loadSerial != serial || queue_.Current() != index) {
+            Log("reconnect: left alone, something else is playing or was asked for");
+            reconnecting_ = false;
+            return;
+        }
         PlayByItself([this, index] { PlayIndex(index, false); });
+        reconnecting_ = true;  // PlayIndex took it back: this open is ours
     });
     return true;
 }
@@ -1290,6 +1315,7 @@ void App::PlayQueueItems(std::vector<QueueItem> items, int index, std::wstring n
 
 void App::PlayIndex(int index, bool showPlayer) {
     EnsurePlayerStarted();
+    reconnecting_ = false;  // an open of the person's own (ScheduleReconnect says so again when it is the radio's)
     ++openRequest_;
     settingCurrent_ = true;
     queue_.SetCurrent(index);
@@ -1338,6 +1364,9 @@ void App::SyncNextInPlayer(bool force) {
     int i = config_.GetBool("playback.stopAfterEach") || Live().stopAfter ? -1 : queue_.GaplessNextIndex();
     // mpv would open the next episode of a torrent ahead of time and take bandwidth from this one.
     if (i >= 0 && torrent::IsStreamUrl(queue_.Items()[static_cast<size_t>(i)].path)) i = -1;
+    // A station never ends by itself: with an entry waiting, mpv would move on the moment the stream is cut and the
+    // station would be skipped instead of opened again (ReconnectLiveStream).
+    if (const QueueItem* now = queue_.CurrentItem(); i >= 0 && now && now->live) i = -1;
     queuedIndex_ = i;
     player_.QueueNext(i >= 0 ? queue_.Items()[static_cast<size_t>(i)].path : std::wstring());
 }
@@ -2116,6 +2145,20 @@ bool App::AutomationCommand(const std::wstring& command, std::string* reply) {
             r = "simulated";
             return true;
         }
+        if (arg.rfind("audio-gone ", 0) == 0) {  // an endpoint went away: <endpoint id> <form factor> <default 0|1>
+            std::istringstream in(arg.substr(11));
+            std::string id;
+            int form = audiodevice::Unknown, isDefault = 0;
+            in >> id >> form >> isDefault;
+            SimulateAudioDeviceGone(Utf8ToWide(id), form, isDefault != 0);
+            r = "simulated";
+            return true;
+        }
+        if (arg.rfind("audio-device ", 0) == 0) {  // what the player panel does: mpv's device, the setting stays
+            player_.SetProperty("audio-device", arg.substr(13));
+            r = "simulated";
+            return true;
+        }
         if (arg == "resume" && main_) {
             SendMessageW(main_->Hwnd(), WM_POWERBROADCAST, PBT_APMRESUMEAUTOMATIC, 0);
             r = "simulated";
@@ -2132,7 +2175,8 @@ bool App::AutomationCommand(const std::wstring& command, std::string* reply) {
             r = "simulated";
             return true;
         }
-        r = "usage: sim audio-lost <form factor> | sim resume | sim gpu-lost | sim display";
+        r = "usage: sim audio-lost <form factor> | sim audio-gone <id> <form factor> <default 0|1> | sim audio-device <mpv name> | "
+            "sim resume | sim gpu-lost | sim display";
         return false;
     }
 
@@ -2290,6 +2334,18 @@ bool App::AutomationCommand(const std::wstring& command, std::string* reply) {
             queue_.Add({ItemFor(warg)});
         }
         r = verb + " " + arg;
+        return true;
+    }
+
+    if (verb == "openlive") {  // a radio station, as the Radio pages start one: opened again when its stream is cut
+        if (!IsUrl(warg)) {
+            r = "not a URL: " + arg;
+            return false;
+        }
+        QueueItem station = ItemFor(warg);
+        station.live = true;
+        PlayQueueItems({station}, 0, Tr(L"Radio"), false);
+        r = "openlive " + arg;
         return true;
     }
 

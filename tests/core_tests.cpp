@@ -6079,6 +6079,7 @@ const TestCase kTests[] = {
     {"audio_focus", TestAudioFocus},
     {"hang_detector", TestHangDetector},
     {"safe_start", TestSafeStart},
+    {"reconnect_policy", TestReconnectPolicy},
     {"audio_device_loss", TestAudioDeviceLoss},
 };
 

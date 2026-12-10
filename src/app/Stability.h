@@ -3,6 +3,7 @@
 // apart from the threads and files so tests can walk through them.
 
 #include <algorithm>
+#include <cstdint>
 #include <cstdlib>
 #include <string>
 #include <string_view>
@@ -43,6 +44,22 @@ enum class StartMode { Normal, Safe };
 
 inline StartMode DecideStart(int unfinished, bool forced) {
     return forced || unfinished >= kUnfinishedStartsForSafe ? StartMode::Safe : StartMode::Normal;
+}
+
+// A radio station whose stream is cut is opened again (App::ReconnectLiveStream): after the end of the stream
+// and after each attempt that failed, waiting 1, 2, 4, 8 and 16 seconds, then it is left as ended. A stream that
+// played for a minute before it was cut starts the count over.
+constexpr int kReconnectTries = 5;
+constexpr int64_t kReconnectFreshMs = 60000;
+
+// How long to wait before attempt number `made` + 1; -1 when the tries are used up.
+inline int ReconnectWaitMs(int made) {
+    return made < 0 || made >= kReconnectTries ? -1 : 1000 << made;
+}
+
+// The attempts already made, as they stand when the stream is cut `playedMs` after it last loaded.
+inline int ReconnectsAfterCut(int made, int64_t playedMs) {
+    return playedMs > kReconnectFreshMs ? 0 : made;
 }
 
 // The count in the marker file: a small decimal; anything else (a torn write, a stray byte) is 0.

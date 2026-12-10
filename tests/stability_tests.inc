@@ -42,21 +42,49 @@ void TestHangDetector() {
 }
 
 void TestAudioDeviceLoss() {
+    using audiodevice::FormFactorToUse;
+    using audiodevice::IsDefaultOutput;
+    using audiodevice::EndpointKey;
     using audiodevice::IsTheOutput;
     using audiodevice::PausesOnLoss;
+    using audiodevice::PinnedKey;
 
-    // The default device is the output; another device going away is none of our business.
-    CHECK(IsTheOutput(L"A", L"", L"A", L"", 0));
-    CHECK(!IsTheOutput(L"B", L"", L"A", L"", 0));
-    CHECK(!IsTheOutput(L"", L"", L"", L"", 0));  // an empty id is never anything
+    // The thread's half: the default device is where the sound goes; another one going away is none of our business.
+    CHECK(IsDefaultOutput(L"A", L"A", L"", 0));
+    CHECK(!IsDefaultOutput(L"B", L"A", L"", 0));
+    CHECK(!IsDefaultOutput(L"", L"", L"", 0));  // an empty id is never anything
     // Windows may tell the new default before the old one's loss: the previous default counts for a moment.
-    CHECK(IsTheOutput(L"A", L"", L"B", L"A", 500));
-    CHECK(IsTheOutput(L"A", L"", L"B", L"A", audiodevice::kOrderSlackMs - 1));
-    CHECK(!IsTheOutput(L"A", L"", L"B", L"A", audiodevice::kOrderSlackMs));  // later: the person switched away from it
-    CHECK(!IsTheOutput(L"A", L"", L"B", L"", 0));
-    // A device chosen in audio.device is the output whatever the default is.
-    CHECK(IsTheOutput(L"P", L"P", L"A", L"", 0));
-    CHECK(!IsTheOutput(L"A", L"P", L"A", L"", 0));
+    CHECK(IsDefaultOutput(L"A", L"B", L"A", 500));
+    CHECK(IsDefaultOutput(L"A", L"B", L"A", audiodevice::kOrderSlackMs - 1));
+    CHECK(!IsDefaultOutput(L"A", L"B", L"A", audiodevice::kOrderSlackMs));  // later: the person switched away from it
+    CHECK(!IsDefaultOutput(L"A", L"B", L"", 0));
+
+    // The UI thread's half: no pinned device, the default decides; a pinned one (mpv's audio-device, which the player
+    // panel sets without touching the setting) is the output whatever the default is.
+    CHECK(IsTheOutput(L"A", L"", true));
+    CHECK(!IsTheOutput(L"A", L"", false));
+    CHECK(IsTheOutput(L"{0.0.0.00000000}.{p}", L"{p}", false));
+    CHECK(!IsTheOutput(L"{0.0.0.00000000}.{a}", L"{p}", true));  // the old default going away while the music plays through P
+    CHECK(!IsTheOutput(L"", L"", true));
+
+    // Windows names an endpoint "{0.0.0.00000000}.{guid}", mpv "wasapi/{guid}" (the case may differ): they must meet.
+    const std::wstring winId = L"{0.0.0.00000000}.{B8DD5D10-0C5D-4BBB-AAA0-C506FB6EF564}";
+    CHECK(EndpointKey(winId) == L"{b8dd5d10-0c5d-4bbb-aaa0-c506fb6ef564}");
+    CHECK(PinnedKey(L"wasapi/{b8dd5d10-0c5d-4bbb-aaa0-c506fb6ef564}") == EndpointKey(winId));
+    CHECK(IsTheOutput(winId, PinnedKey(L"wasapi/{b8dd5d10-0c5d-4bbb-aaa0-c506fb6ef564}"), false));
+    CHECK(!IsTheOutput(winId, PinnedKey(L"wasapi/{025ac896-22f3-47ec-bf7d-7472487c5f47}"), true));
+    CHECK(EndpointKey(L"no braces").empty());
+    CHECK(PinnedKey(L"auto").empty());
+    CHECK(PinnedKey(L"").empty());
+    CHECK(PinnedKey(L"wasapi/").empty());
+    CHECK(PinnedKey(L"openal/{x}").empty());  // not WASAPI: nothing to compare
+
+    // A device that is gone cannot be asked: the form factor it had while it was there is used, a digital out
+    // that went with its screen stays a digital out.
+    CHECK(FormFactorToUse(audiodevice::Headphones, audiodevice::DisplayDigital) == audiodevice::Headphones);
+    CHECK(FormFactorToUse(-1, audiodevice::DisplayDigital) == audiodevice::DisplayDigital);
+    CHECK(FormFactorToUse(-1, -1) == audiodevice::Unknown);
+    CHECK(!PausesOnLoss(true, true, FormFactorToUse(-1, audiodevice::DisplayDigital)));
 
     // What pauses: headphones, a headset, speakers, an unknown output; not a screen or a digital out
     // (they go when the screen sleeps).
@@ -66,7 +94,32 @@ void TestAudioDeviceLoss() {
     for (int f : {audiodevice::Spdif, audiodevice::DisplayDigital, audiodevice::UnknownDigital})
         CHECK(!PausesOnLoss(true, true, f));
     CHECK(!PausesOnLoss(false, true, audiodevice::Headphones));  // the setting is off
-    CHECK(!PausesOnLoss(true, false, audiodevice::Headphones));  // nothing plays: nothing to pause
+    CHECK(!PausesOnLoss(true, false, audiodevice::Headphones));  // no file open: nothing to keep paused
+}
+
+void TestReconnectPolicy() {
+    using app::stability::kReconnectFreshMs;
+    using app::stability::kReconnectTries;
+    using app::stability::ReconnectsAfterCut;
+    using app::stability::ReconnectWaitMs;
+
+    // 1, 2, 4, 8 and 16 seconds, then no more.
+    CHECK(ReconnectWaitMs(0) == 1000);
+    CHECK(ReconnectWaitMs(1) == 2000);
+    CHECK(ReconnectWaitMs(2) == 4000);
+    CHECK(ReconnectWaitMs(3) == 8000);
+    CHECK(ReconnectWaitMs(4) == 16000);
+    CHECK(ReconnectWaitMs(kReconnectTries - 1) == 16000);  // the last try
+    CHECK(ReconnectWaitMs(kReconnectTries) == -1);
+    CHECK(ReconnectWaitMs(99) == -1);
+    CHECK(ReconnectWaitMs(-1) == -1);
+
+    // A stream that played for over a minute before it was cut is a new outage; one that was cut again soon after
+    // it came back is the same one, so a station that flaps does not get endless fresh starts.
+    CHECK(ReconnectsAfterCut(3, kReconnectFreshMs + 1) == 0);
+    CHECK(ReconnectsAfterCut(3, kReconnectFreshMs) == 3);
+    CHECK(ReconnectsAfterCut(3, 5000) == 3);
+    CHECK(ReconnectsAfterCut(0, 5000) == 0);
 }
 
 void TestSafeStart() {

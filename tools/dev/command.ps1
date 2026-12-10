@@ -64,6 +64,8 @@
 #                         (file:false = the folder at path; "notSeries":true = films); saved like the dialog's
 #   series clear <path>   back to automatic for that file or folder
 #   open <path|url>       play a file, folder, playlist or URL (no dialog); fails if missing
+#   openlive <url>        play a URL as an internet radio station, the way the Radio pages do: its stream is
+#                         opened again when it is cut (stream-drop-check.py)
 #   queue <path|url>      append to the queue without playing
 #   drop <path>           as if the file or folder was dropped on the main window
 #   set <key> <value>     change a setting live, as Settings does (Config::Set + listeners).
@@ -89,6 +91,8 @@
 #                         the player has started
 #   sim <what>            make what a test cannot cause by itself happen (stability-check.ps1):
 #     audio-lost <form factor> (the sound output went away: 3 headphones, 9 a screen),
+#     audio-gone <endpoint id> <form factor> <default 0|1> (an endpoint went away, judged as a real one is),
+#     audio-device <mpv name> (what the player panel does: mpv's device, the setting stays),
 #     resume (the PC woke from sleep), gpu-lost (the next Present fails as a removed device),
 #     display (WM_DISPLAYCHANGE: a screen came, went or changed)
 #   hang <ms>             block the UI thread for that long (the hang watch's test)

@@ -130,6 +130,8 @@ void FuzzRadio(const uint8_t* d, size_t n) {
     servers.Worked();
 }
 
+std::filesystem::path g_loudnessDir;  // FuzzLoudness's data folder, gone again when the process ends
+
 // loudness.json, read from a data folder that is not the person's (an edited, truncated or damaged file).
 void FuzzLoudness(const uint8_t* d, size_t n) {
     static const bool once = [] {
@@ -138,6 +140,11 @@ void FuzzLoudness(const uint8_t* d, size_t n) {
         const std::wstring dir = std::wstring(tmp) + L"moonbow-fuzz-data-" + std::to_wstring(GetCurrentProcessId());
         CreateDirectoryW(dir.c_str(), nullptr);
         SetDataDirForTests(dir);
+        g_loudnessDir = dir;
+        std::atexit([] {
+            std::error_code ec;
+            std::filesystem::remove_all(g_loudnessDir, ec);
+        });
         return true;
     }();
     (void)once;
@@ -154,6 +161,11 @@ void FuzzLoudness(const uint8_t* d, size_t n) {
     r.mtime = 99;
     store.Put(L"C:\\Music\\new.flac", r);
     store.Save();
+    // Load keeps a copy of every file it cannot read (BackupCorruptFile): without this the folder gains one per input.
+    std::error_code ec;
+    std::vector<std::filesystem::path> leftovers;
+    for (const auto& entry : std::filesystem::directory_iterator(g_loudnessDir, ec)) leftovers.push_back(entry.path());
+    for (const auto& path : leftovers) std::filesystem::remove(path, ec);
 }
 
 struct Target {

@@ -6,8 +6,11 @@ A local server serves a tone three ways and cuts the first connection(s) half wa
   /file   a file with a length and byte ranges, reset after 40 %
 
 First libmpv alone plays each (vo=null, ao=null: nothing is shown or heard) and the table says what it did by
-itself. With --app the script then starts an invisible Moonbow (--automation, volume 0) on /radio with its first
-two connections cut and checks that Moonbow opens the stream again and is playing at the end.
+itself. With --app the script then starts an invisible Moonbow (--automation, volume 0) four times: on a station
+("openlive", what the Radio pages do) whose first two connections are cut, on /late (cut, then refused twice with a
+503, then serving: the retries after a failed open), on a station with a file queued after it (it must be opened
+again, not skipped), and on the same stream opened with plain "open" (not a station: it must be left alone).
+    /late   a radio that is cut and then still down for a while
 
     py -3.12 tools/dev/stream-drop-check.py [--app build\\Moonbow.exe] [--ffmpeg C:\\path\\ffmpeg.exe]
 
@@ -66,6 +69,8 @@ class Server:
                         outer.radio(self, n, reset=self.path == "/reset")
                     elif self.path == "/file":
                         outer.file(self, n)
+                    elif self.path == "/late":
+                        outer.late(self, n)
                     else:
                         self.send_error(404)
                 except OSError:
@@ -97,6 +102,13 @@ class Server:
             h.wfile.write(data[pos:pos + 1500])
             pos = pos + 1500 if pos + 3000 < len(data) else 0  # the tone repeats for as long as anyone listens
             time.sleep(0.2)  # 7.5 KB/s against the 6 KB/s the tone needs
+
+    def late(self, h, n, refusals=2):
+        """A radio that is cut and then still down for a while: the first connection is cut, the next `refusals` are
+        answered 503 (the open fails), after that it serves again."""
+        if 2 <= n <= 1 + refusals:
+            return h.send_error(503)
+        self.radio(h, 1 if n == 1 else 99, reset=False)
 
     def file(self, h, n):
         total, start = len(self.data), 0
@@ -183,8 +195,12 @@ def ps(script, *args):
     return out.stdout.strip().splitlines()
 
 
-def moonbow_case(app, port, srv):
-    """An invisible Moonbow on /radio whose first two connections are cut. True when it ends up playing."""
+def moonbow_case(app, srv, path="/radio", wanted=3, verb="openlive", queue_next=None, quiet_for=0):
+    """An invisible Moonbow on `path`, started with `verb` ("openlive": a station as the Radio pages start one; "open":
+    anything else). True when the server saw `wanted` connections and Moonbow ends up playing, the station still the
+    current item when `queue_next` (a file queued after it) is given. With `quiet_for` (seconds) the case is the
+    opposite: Moonbow must NOT connect again, `wanted` is the number of connections that is all it may make."""
+    port = srv.port
     exe = os.path.abspath(app)
     data = os.path.join(tempfile.gettempdir(), "mb-streamdrop-data")
     lib = os.path.join(tempfile.gettempdir(), "mb-streamdrop-lib")
@@ -201,19 +217,28 @@ def moonbow_case(app, port, srv):
                 break
             time.sleep(0.5)
         command("wait-idle", 40000)
-        command(f"open http://127.0.0.1:{port}/radio")
+        command(f"{verb} http://127.0.0.1:{port}{path}")
+        if queue_next:
+            command(f"queue {queue_next}")
         began, trail, ok = time.time(), [], False
-        while time.time() - began < 70:
+        while time.time() - began < (quiet_for if quiet_for else 70):
             time.sleep(1.0)
             state = "\n".join(command("state", 8000))
             playing = "file=1" in state and "paused=0" in state
-            pos = next((float(l.split("=")[1]) for l in command("prop time-pos", 8000) if l.startswith("time-pos=")), None)
-            trail.append((round(time.time() - began), srv.counts.get("/radio", 0), playing, pos))
-            # three connections: the two cut ones and the one that stays; playing, with the position moving
-            if srv.counts.get("/radio", 0) >= 3 and playing and len(trail) > 3 and pos is not None and trail[-3][3] is not None \
-                    and pos > trail[-3][3] + 1:
+            pos = None  # empty while no file is loaded (between an end and the next open)
+            for line in command("prop time-pos", 8000):
+                if line.startswith("time-pos=") and line[9:]:
+                    pos = float(line[9:])
+            trail.append((round(time.time() - began), srv.counts.get(path, 0), playing, pos))
+            if quiet_for:
+                continue
+            # all the connections the case needs; playing, with the position moving (and still on the station)
+            if srv.counts.get(path, 0) >= wanted and playing and len(trail) > 3 and pos is not None and trail[-3][3] is not None \
+                    and pos > trail[-3][3] + 1 and (not queue_next or "current=0" in state):
                 ok = True
                 break
+        if quiet_for:
+            ok = srv.counts.get(path, 0) == wanted
         for t, conns, playing, pos in trail[::4]:
             print(f"  t={t:>2} s  connections={conns}  playing={playing}  time-pos={pos}")
         return ok
@@ -250,11 +275,20 @@ def main():
                 what = f"carried on to {pos:.1f} s" if not at_end else f"ended at {pos:.1f} s"
             print(f"  {label:<28}{what:<44}{srv.counts.get(path, 0)}")
         if args.app:
-            print("Moonbow on /radio, first two connections cut:")
-            srv2 = Server(data, cuts=2)
-            good = moonbow_case(args.app, srv2.port, srv2)
-            print("  " + ("PASS: it reconnected and is playing" if good else "FAIL: it did not get back to playing"))
-            ok = ok and good
+            cases: list[tuple[str, dict, dict]] = [
+                ("a station, first two connections cut", {"cuts": 2}, {"wanted": 3}),
+                ("a station, cut, then refused twice (503) before it serves again", {"cuts": 1},
+                 {"path": "/late", "wanted": 4}),
+                ("a station with a file queued after it: the station is opened again, not skipped", {"cuts": 1},
+                 {"wanted": 2, "queue_next": mp3}),
+                ("not a station (opened with plain open): left alone, a film must not start over", {"cuts": 1},
+                 {"verb": "open", "wanted": 1, "quiet_for": int(CUT_AFTER) + 14}),
+            ]
+            for label, server_args, case_args in cases:
+                print(f"Moonbow, {label}:")
+                good = moonbow_case(args.app, Server(data, **server_args), **case_args)
+                print("  " + ("PASS" if good else "FAIL"))
+                ok = ok and good
     print("PASS" if ok else "FAIL")
     return 0 if ok else 1
 

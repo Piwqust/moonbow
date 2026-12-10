@@ -31,7 +31,9 @@ std::wstring FormatOf(const net::RadioStation& s) {
 }
 
 void PlayStation(const net::RadioStation& s) {
-    PlayQueue({MakeQueueItem(s.url, s.name)}, 0, Tr(L"Radio"));
+    QueueItem station = MakeQueueItem(s.url, s.name);
+    station.live = true;
+    PlayQueue({station}, 0, Tr(L"Radio"));
 }
 
 // Adds the station to the saved Radio list, the way "Add station…" does.

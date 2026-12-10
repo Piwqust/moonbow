@@ -249,6 +249,7 @@ private:
         e.favorite = Favorite(url);
         e.ref = static_cast<int>(queue_.size());
         queue_.push_back(MakeQueueItem(url, e.title));
+        queue_.back().live = group == "radio";  // a saved station is opened again when its stream is cut
         Push(std::move(e));
     }
 

@@ -223,7 +223,9 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
         code = gallery ? app::RunGallery() : app::App::Get().Run(instance, files);
     }
     OleUninitialize();
-    app::EndStart();  // closing normally is not a failed start
+    // Closing normally is not a failed start. One that gave up before a window existed (no graphics at all, the window
+    // would not be made: code 1) is, and keeps its mark: two of them in a row make the next start a safe one.
+    if (code == 0) app::EndStart();
     if (mutex) CloseHandle(mutex);
     Trace("close: wWinMain returns");
     Log("exit");
