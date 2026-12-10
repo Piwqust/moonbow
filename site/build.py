@@ -79,7 +79,7 @@ def nav(slug, lang):
       <button type="button" aria-expanded="false" aria-controls="mega">{'Плеер' if ru else 'The player'}{CHEV}</button>
       <div class="mega" id="mega"><div class="mw"><ul>{items}</ul>
         <div class="pic"><a href="@download" aria-label="{'Установка' if ru else 'Install'}"><img src="%nav.jpg" alt="" width="600" height="385" loading="lazy"></a>
-        <p>{'Версия 0.5.0 от 4 декабря 2026. Около 47 МБ, без прав администратора.' if ru else 'Version 0.5.0 of 4 December 2026. About 47 MB, no administrator rights.'}</p></div></div></div>
+        <p>{'Версия 0.6.0 от 10 декабря 2026. Около 51 МБ, без прав администратора.' if ru else 'Version 0.6.0 of 10 December 2026. About 51 MB, no administrator rights.'}</p></div></div></div>
       <a href="@download"{cur('download')}>{'Установка' if ru else 'Install'}</a><a href="@roadmap"{cur('roadmap')}>{'Планы' if ru else 'Roadmap'}</a>
       <a class="opt" href="@home#vs">{'Сравнение с VLC' if ru else 'vs VLC'}</a>
     </nav>
