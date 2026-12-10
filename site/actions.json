@@ -368,6 +368,14 @@
   "key": "Ctrl+Shift+I"
  },
  {
+  "id": "video.color_report",
+  "name": "Отчёт о цвете",
+  "group": "Видео",
+  "name_en": "Color report",
+  "group_en": "Video",
+  "key": "Ctrl+Shift+H"
+ },
+ {
   "id": "media.open_file",
   "name": "Открыть файл",
   "group": "Медиа",
