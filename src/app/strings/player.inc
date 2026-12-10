@@ -137,6 +137,7 @@
 // Player popovers, music view, Picture in Picture
 {L"Sleep timer: playback paused", L"Таймер сна: воспроизведение приостановлено"},
 {L"Stopped after this item", L"Остановлено после этого файла"},
+{L"Paused: another app is playing sound", L"Пауза: другое приложение воспроизводит звук"},
 {L"s", L"с"},
 {L"Collapse Settings", L"Свернуть настройки"},
 {L"Expand Settings", L"Развернуть настройки"},

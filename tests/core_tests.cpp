@@ -23,6 +23,7 @@
 #include "../src/app/player/Episodes.h"
 #include "../src/app/player/SubStyle.h"
 #include "../src/app/PlayQueue.h"
+#include "../src/app/AudioFocus.h"
 #include "../src/audio/CrossfadeMath.h"
 #include "../src/audio/LoopbackSupport.h"
 #include "../src/audio/Spectrum.h"
@@ -5877,6 +5878,7 @@ void TestQrCode() {
 }
 
 #include "display_color_tests.inc"
+#include "audiofocus_tests.inc"
 
 struct TestCase {
     const char* name;
@@ -5992,6 +5994,7 @@ const TestCase kTests[] = {
     {"decide_hdr_screen", TestDecideHdrScreen},
     {"decide_choices", TestDecideChoices},
     {"clip_facts", TestClipFacts},
+    {"audio_focus", TestAudioFocus},
 };
 
 }  // namespace

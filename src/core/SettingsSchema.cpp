@@ -1445,11 +1445,11 @@ void BuildMedia(Builder& b) {
         .Startup()
         .Basic("speed", L"1× is the normal speed.",
                L"1× — обычная скорость.");
-    b.Toggle("playback.pauseOnAudioFocus", L"Pause when another app uses audio",
-             L"Пауза, когда звук нужен другому приложению", false)
-        .Desc(L"Pause during calls and other communication sessions, then continue afterwards.",
-              L"Ставить на паузу во время звонков и других сеансов связи и продолжать после них.")
-        .Hidden();  // not implemented yet
+    b.Toggle("playback.pauseOnAudioFocus", L"Pause when another app plays sound",
+             L"Пауза, когда другое приложение воспроизводит звук", false)
+        .Desc(L"Pauses for calls, a video in a browser and other sound from other apps, and continues when it stops.",
+              L"Ставит на паузу на время звонков, видео в браузере и другого звука из других приложений "
+              L"и продолжает, когда он стихнет.");  // app/AudioFocus
 
     b.Sec("tracks", L"Tracks", L"Дорожки");
     b.Pick("playback.videoQuality", L"Preferred video quality", L"Предпочтительное качество",
