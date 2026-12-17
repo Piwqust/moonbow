@@ -16,6 +16,19 @@ struct ReleaseNote {
 };
 
 inline constexpr ReleaseNote kReleaseNotes[] = {
+    {L"0.7.0",
+     L"Drag the seek bar and the picture follows the pointer frame by frame, silently, until you let go.\n"
+     L"A click on the seek bar reaches its exact frame more than twice as fast; Shift-click takes the nearest keyframe.\n"
+     L"Dragging to the very end no longer opens the next file before you let go.\n"
+     L"The first video from the library starts sooner, and a file plays at once, however big its folder is.\n"
+     L"Playlists with tens of thousands of entries open without a stall.\n"
+     L"The Color report (Ctrl+Shift+H) lists your own picture settings, so a forgotten hue is easy to find.",
+     L"Тяните ползунок по шкале: картинка идёт за курсором кадр за кадром и без звука, пока не отпустите.\n"
+     L"Клик по шкале находит точный кадр вдвое быстрее; Shift + клик берёт ближайший ключевой кадр.\n"
+     L"Если дотянуть ползунок до самого конца, следующий файл не откроется, пока вы его держите.\n"
+     L"Первое видео из медиатеки открывается быстрее, а файл играет сразу, даже если папка огромная.\n"
+     L"Плейлисты на десятки тысяч записей открываются без задержки.\n"
+     L"«Отчёт о цвете» (Ctrl+Shift+H) показывает ваши настройки картинки: забытый оттенок легко найти."},
     {L"0.6.0",
      L"The loudness of your whole music library is measured in the background; every song plays at your level.\n"
      L"Skip intros and credits, found by sound, and Moonbow can skip them by itself.\n"

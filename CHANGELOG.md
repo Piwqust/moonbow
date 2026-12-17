@@ -3,18 +3,33 @@
 What changes for the person using Moonbow, newest first. The release notes on GitHub are taken from here.
 The day-by-day development journal (in Russian) is in [`changelog/`](changelog/README.md).
 
-## Unreleased
+## 0.7.0 (unreleased)
 
 ### Seeking
-- **The picture follows the pointer while you drag the seek bar.** Move slowly and every picture is the exact frame
-  under the pointer; sweep across a film and up to 125 pictures a second go by; stop, and the exact frame is there. It
-  used to jump from keyframe to keyframe, up to 10 seconds away from the pointer, with snippets of sound in between. Now
-  it is silent until you let go, and Esc still takes you back to where you were.
-- **A click goes straight to its frame.** It used to show another one, seconds earlier, for a moment.
+- **The picture follows the pointer while you drag the seek bar.** Move slowly and you see the frame under the pointer;
+  sweep across a film and the pictures keep coming; stop, and the exact frame is there. Until now a drag jumped from
+  keyframe to keyframe, up to 10 seconds away from the pointer, with snippets of sound in between, and a quick sweep
+  often showed nothing new until you stopped. Now it is silent until you let go, and Esc still takes you back to where
+  you were.
+- **A click reaches its exact frame more than twice as fast:** 54 ms instead of 130 in a 1080p film, 133 instead of 310
+  in 4K (Core i9-14900K, RTX 4080). Moonbow used to look for it twice, when the button went down and when it came up.
 - **Dragging to the very end no longer opens the next file** before you let go.
 - **The small preview over the bar is steadier.** It no longer falls back to an older frame with every pixel, has no
   empty box during a fast move, and finds the exact frame about twice as fast in 1080p. It steps aside while you drag,
   since the video itself shows the place.
+- **Shift-click on the seek bar** does the opposite of **Seek precisely** once: with the setting on it takes the nearest
+  keyframe, with it off the exact frame.
+
+### Opening
+- **The first video you open from the library starts sooner:** about 100 ms after the click instead of 170. The video
+  output is made ready while you choose, which takes about 9 MB of memory. On the Music page, while saving power or with
+  an `mpv.conf` of your own it is made on opening, as before.
+- **A file starts at once, however big its folder is.** Moonbow used to read and sort the whole folder first; now the
+  file plays and the queue fills in around it.
+- **Playlists with tens of thousands of entries open without a stall.** With 50,000 entries the window answers after
+  2 ms instead of 30.
+- **The library scan waits for the first picture** (a second at most) when you start Moonbow by opening a video, and the
+  picture of a local video comes without a fade.
 
 ### Color
 - **The color report lists your own picture settings.** Hue, saturation, contrast, brightness and gamma that are not at
