@@ -3,7 +3,7 @@
 What changes for the person using Moonbow, newest first. The release notes on GitHub are taken from here.
 The day-by-day development journal (in Russian) is in [`changelog/`](changelog/README.md).
 
-## 0.7.0 (unreleased)
+## 0.7.0 (2026-12-17)
 
 ### Seeking
 - **The picture follows the pointer while you drag the seek bar.** Move slowly and you see the frame under the pointer;
