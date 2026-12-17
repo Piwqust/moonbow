@@ -1664,6 +1664,15 @@ void TestPlaylists() {
         CHECK(items[2].path == g_temp.substr(0, 2) + L"\\abs\\three.mkv");
         CHECK(items[3].path == L"C:\\x y.mkv");
     }
+    // Trimmed views may refer to a CRLF line or the last characters of the file.
+    WriteFile(sub + L"\\trim.m3u8", " #EXTINF:12.5,  Title, with comma \r\n  song.mp3 \r\n"
+                                   "#EXTINF:\n123.mp4\n#EXTINF:-1, Last\nhttps://example.test/a");
+    CHECK(library::ReadM3u(sub + L"\\trim.m3u8", &items) && items.size() == 3);
+    if (items.size() == 3) {
+        CHECK(items[0].title == L"Title, with comma" && items[0].duration == 12.5);
+        CHECK(items[1].title.empty() && items[1].duration == 0);
+        CHECK(items[2].title == L"Last" && items[2].path == L"https://example.test/a" && items[2].duration == 0);
+    }
     // Moonbow.exe's manifest makes CP_ACP UTF-8 (this exe has none), so the code page is explicit.
     WriteFile(sub + L"\\ansi.m3u", "\xCF\xF0\xE8\xE2\xE5\xF2.mkv\n");  // "Привет.mkv" in cp1251
     CHECK(library::ReadM3u(sub + L"\\ansi.m3u", &items, 1251) && items.size() == 1 &&
@@ -3568,6 +3577,24 @@ void TestQueueFolderOrder() {
     CHECK(reordered == 1 && q.Items()[2].path == L"a");
 }
 
+void TestSignalDispatch() {
+    app::Signal<int> signal;
+    std::vector<int> calls;
+    const int first = signal.Connect([&](int n) { calls.push_back(n); });
+    int self = 0;
+    self = signal.Connect([&](int n) {
+        calls.push_back(n + 10);
+        signal.Disconnect(first);
+        signal.Disconnect(self);
+        for (int i = 0; i < 64; ++i) signal.Connect([](int) {});
+        signal.Emit(2);
+    });
+    signal.Connect([&](int n) { calls.push_back(n + 20); });
+    signal.Emit(1);
+    signal.Emit(3);
+    CHECK((calls == std::vector<int>{1, 11, 22, 21, 23}));
+}
+
 void TestPlayQueue() {
     using app::PlayQueue;
     using app::QueueItem;
@@ -3659,6 +3686,14 @@ void TestPlayQueue() {
     CHECK(q.IndexOfStarted(L"C:\\m\\gone.mp4", hint) == -1);
 
     // Repeat: one = no gapless entry (seek back), all = wrap to the first item.
+    auto old = q.Set({{L"dup", {}}, {L"other", {}}, {L"dup", {}}}, 1);
+    CHECK(old.size() == 5 && old.back().path == make(2)[1].path);
+    CHECK(q.IndexOfStarted(L"dup", -1) == 2);
+    q.SetCurrent(2);
+    CHECK(q.IndexOfStarted(L"dup", -1) == 0);
+    q.SetShuffle(true);
+    q.SetShuffle(false);
+    CHECK(q.IndexOfStarted(L"other", -1) == 1);
     q.Set(make(3), 2);
     q.SetRepeat(app::Repeat::One);
     CHECK(q.GaplessNextIndex() == -1);
@@ -6025,6 +6060,7 @@ const TestCase kTests[] = {
     {"lyrics_words", TestLyricsWords},
     {"lyrics_lrc", TestLyricsLrc},
     {"lyrics_limits", TestLyricsLimits},
+    {"signal_dispatch", TestSignalDispatch},
     {"play_queue", TestPlayQueue},
     {"queue_folder_order", TestQueueFolderOrder},
     {"shell_text", TestShellText},

@@ -293,7 +293,7 @@ void LinkButton::Paint(Painter& p) {
 
 // --- Toggle -------------------------------------------------------------------------------
 
-Toggle::Toggle(bool on) : on_(on), knob_(on ? 1.0f : 0.0f) {
+Toggle::Toggle(bool on) : on_(on), knob_(on ? 1.0f : 0.0f, AnimFloat::Impact::Paint) {
     interactive = true;
     focusable = true;
 }

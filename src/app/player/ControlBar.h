@@ -77,6 +77,7 @@ public:
     bool overVideo = false;  // drawn on the picture (PiP): white, not the theme's tones
     void Paint(ui::Painter& p) override;
     bool OnMouseDown(const ui::MouseEvent& e) override;
+    bool OnDoubleClick(const ui::MouseEvent& e) override { return OnMouseDown(e); }
     bool OnMouseMove(const ui::MouseEvent& e) override;
     bool OnMouseUp(const ui::MouseEvent& e) override;
     bool OnWheel(const ui::WheelEvent& e) override;
@@ -89,13 +90,17 @@ private:
     double TimeAt(float x) const;
     ui::Rect Track() const;
     bool dragging_ = false;
+    bool scrubbed_ = false;
+    bool exact_ = true;
+    uint64_t dragSerial_ = 0;
+    double lastScrubMs_ = 0, lastSent_ = -1;
     double dragTime_ = 0, dragFrom_ = 0;
     float hoverX_ = -1;
-    ui::AnimFloat sweep_;  // the loading line's run along the track (App::OpeningSince)
-    ui::AnimFloat lineShown_;  // the loading line's opacity
+    ui::AnimFloat sweep_{0, ui::AnimFloat::Impact::Paint};  // the loading line's run along the track
+    ui::AnimFloat lineShown_{0, ui::AnimFloat::Impact::Paint};
     std::unique_ptr<audio::TrackWave> wave_;  // the song's loudness for the music bar
     std::wstring wavePath_;
-    ui::AnimFloat waveIn_;  // the bars grow from a flat line when the song's wave arrives
+    ui::AnimFloat waveIn_{0, ui::AnimFloat::Impact::Paint};  // bars grow when the song's wave arrives
     ScopedConnection conn_, liveConn_;
 };
 

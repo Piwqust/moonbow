@@ -102,6 +102,7 @@ public:
     // `showPlayer` = switch to the player screen (off for next/previous, so music
     // keeps playing in the mini player while the user browses the library).
     void PlayIndex(int index, bool showPlayer = true);
+    void SeekTimeline(double seconds, bool exact);
     bool Next(bool userAction = true);  // false at the end of the queue
     // Play after "Stop after this item" stopped at the end goes on with the next item; false when
     // that is not the case (Play then does what it always does).
@@ -217,18 +218,22 @@ public:
 
 private:
     App();
-    void BuildFolderQueue(const std::wstring& file);
-    std::vector<std::wstring> SavedFolderOrder(const std::wstring& folder) const;
+    void BuildFolderQueue(std::wstring file);
     void RememberFolderOrder();
     void OnConfigChanged(const std::string& key);
     void SaveHistoryPosition();
     double AudioResumePoint(const std::wstring& path) const;
     void RestoreWindowPlacement();
-    void EnsurePlayerStarted();
-    // `paths` with every folder replaced by its media (library.openFolder, playback.folderOrder),
-    // then `then`. Folders are walked on a worker (a drive root or a share takes long); without
-    // any, `then` runs at once.
-    void ExpandFolders(std::vector<std::wstring> paths, std::function<void(std::vector<std::wstring>)> then);
+    void EnsurePlayerStarted(bool warmVideo = false);
+    void StartLibraryScan();
+    UINT_PTR scanTimer_ = 0;
+    UINT_PTR seekTimer_ = 0;
+    void EndOpening();
+    void CollectInputs(std::vector<std::wstring> paths, bool append);
+    void AppendItems(std::vector<QueueItem> items);
+    // Adds made while a playlist is being parsed belong after its last entry.
+    std::shared_ptr<std::vector<std::wstring>> pendingAdds_;
+    uint64_t collectingRequest_ = 0;
     // `play` is the queue going on by itself: it doesn't drop a folder still being walked.
     void PlayByItself(const std::function<void()>& play);
     void OnPlaybackEnded();
@@ -253,6 +258,7 @@ private:
     library::MediaLibrary library_;
     library::History history_;
     std::wstring folderQueue_;  // the folder the queue was built from (its order is remembered), or empty
+    uint64_t folderJob_ = 0;    // later opens and queue edits supersede a pending sibling list
     library::Playlists playlists_;
     library::Bookmarks bookmarks_;
     library::Favorites favorites_;
@@ -282,6 +288,7 @@ private:
     UINT_PTR holdTimer_ = 0;
     double holdStart_ = 0;         // AnimFloat::Now() when the hold began
     double openAt_ = -1;           // OpeningSince
+    UINT_PTR loadingTimer_ = 0;   // repaint once if the file is still opening after kLoadingLineMs
     double launchAt_ = -1;         // Run's start while a file given at launch waits for PlayIndex
     uint64_t openSerial_ = 0;      // PlayerState::loadSerial when that open was sent
     bool started_ = false;         // Run has loaded the stores
@@ -319,7 +326,7 @@ private:
         std::vector<std::function<void()>> done;
     };
     std::shared_ptr<Mailbox> mailbox_ = std::make_shared<Mailbox>();  // shared: a worker may outlive the app
-    int folderWalks_ = 0;       // ExpandFolders in flight
+    int folderWalks_ = 0;       // folder walks and playlist / selection reads in flight
     bool launchWalk_ = false;   // one of them is a folder given at launch
     uint64_t openRequest_ = 0;  // +1 when something else is asked to play: older folder walks are dropped
 };

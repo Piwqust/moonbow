@@ -293,16 +293,13 @@ public:
     // history lookup scans up to 500 entries) and kept until the queue, the library or the
     // playing file's tags change.
     struct RowInfo {
-        bool known = false;
         std::wstring title, artist;
         double duration = 0;
     };
     const RowInfo& Info(int i) {
-        const size_t n = TheApp().queue().Items().size();
-        if (rows_.size() != n) rows_.assign(n, RowInfo{});
-        RowInfo& r = rows_[static_cast<size_t>(i)];
-        if (!r.known) {
-            r.known = true;
+        auto [it, inserted] = rows_.try_emplace(i);
+        RowInfo& r = it->second;
+        if (inserted) {
             r.title = TitleOf(i);
             r.artist = ArtistOf(i);
             r.duration = StoredDuration(i);
@@ -749,7 +746,7 @@ private:
     bool hoverHandle_ = false, hoverRemove_ = false;
     bool removeCold_ = false;  // the "×" stays off until the pointer leaves where it removed a row
     Point removedAt_{};
-    std::vector<RowInfo> rows_;
+    std::unordered_map<int, RowInfo> rows_;  // only visited rows, even for a large folder
     bool dragging_ = false;
     int dragFrom_ = 0, dropIndex_ = 0;
     float dragY_ = 0, grabDy_ = 0;
@@ -763,18 +760,17 @@ std::wstring QueueSummary() {
     const PlayQueue& q = TheApp().queue();
     const auto& items = q.Items();
     double total = 0;
-    bool complete = true;  // a partial total would be misleading
+    std::wstring s = CountItems(static_cast<long long>(items.size()));
     auto lib = TheApp().library().Current();
     for (size_t i = 0; i < items.size(); ++i) {
         double d = items[i].duration;
         if (static_cast<int>(i) == q.Current() && PS().duration > 0) d = PS().duration;
         if (d <= 0)
             if (const library::MediaItem* m = lib->FindItem(items[i].path)) d = m->duration;
-        if (d <= 0) complete = false;
+        if (d <= 0) return s;  // one unknown duration rules out the total
         total += d;
     }
-    std::wstring s = CountItems(static_cast<long long>(items.size()));
-    if (complete && total > 0) s += L" \u00b7 " + ClockTime(total);
+    if (total > 0) s += L" \u00b7 " + ClockTime(total);
     return s;
 }
 

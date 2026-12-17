@@ -27,7 +27,8 @@ public:
     Repeat RepeatMode() const { return repeat_; }
     std::wstring Name() const { return name_; }  // e.g. folder or playlist name
 
-    void Set(std::vector<QueueItem> items, int current, std::wstring name = {});
+    // The caller can dispose of a large previous playlist away from the UI thread.
+    std::vector<QueueItem> Set(std::vector<QueueItem> items, int current, std::wstring name = {});
     void Add(std::vector<QueueItem> items);           // append
     void InsertNext(std::vector<QueueItem> items);    // after the current item (also when shuffled)
     // Removing the current item makes its successor in play order current (App plays that).
@@ -57,7 +58,7 @@ public:
 private:
     void Reshuffle();
     std::vector<QueueItem> items_;
-    std::vector<int> order_;  // play order (identity unless shuffled)
+    std::vector<int> order_;  // only populated for shuffle, otherwise items_ is the play order
     int current_ = -1;
     bool shuffle_ = false;
     Repeat repeat_ = Repeat::Off;

@@ -42,6 +42,12 @@ struct Event {
 
 class Watcher;
 std::unique_ptr<Watcher> g_watcher;
+uint64_t g_pendingNotice = 0;
+
+void ShowPauseNotice() {
+    if (MainWindow* w = TheApp().main())
+        ui::ShowToast(w, Tr(L"Paused: the audio device was disconnected"), "pause", 5000);
+}
 
 bool FileOpen(const PlayerState& s) {
     return s.fileLoaded && !s.eof;
@@ -59,8 +65,10 @@ void OnLost(int formFactor) {
     // Also when it is paused already: SetPause counts as the person's own doing (Player::Touches), so a pause that
     // another app's sound holds (AudioFocus) does not end by playing on from the speakers.
     player.SetPause(true);
-    if (wasPlaying)
-        if (MainWindow* w = TheApp().main()) ui::ShowToast(w, Tr(L"Paused: the audio device was disconnected"), "pause", 5000);
+    if (wasPlaying) {
+        ShowPauseNotice();
+        g_pendingNotice = TheApp().PlayerPending() ? s.loadSerial : 0;
+    }
     Log("audio device: the output went away (form factor " + std::to_string(formFactor) + "), " +
         (wasPlaying ? "paused" : "stays paused"));
 }
@@ -288,6 +296,15 @@ void Sync() {
 }  // namespace
 
 void InitAudioDevice() {
+    // Between FILE_LOADED and the first frame the library still owns the popups.
+    // If switching screens dismissed the reason for the pause, carry it over once.
+    TheApp().screenChanged.Connect([] {
+        if (!g_pendingNotice || TheApp().PlayerPending()) return;
+        const auto& s = TheApp().player().State();
+        const bool same = s.fileLoaded && s.loadSerial == g_pendingNotice;
+        g_pendingNotice = 0;
+        if (same && s.paused && TheApp().PlayerShown() && !ui::ToastShown(TheApp().main())) ShowPauseNotice();
+    });
     TheApp().config().Subscribe("playback.pauseOnDeviceLoss", [](const std::string&) { Sync(); });
     Sync();
 }

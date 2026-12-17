@@ -30,6 +30,8 @@ struct Track {
     std::wstring title;
     std::wstring lang;
     std::wstring codec;
+    std::wstring codecProfile;
+    int dolbyVisionProfile = 0;
     int channels = 0;   // audio: demux-channel-count, 0 when unknown
     bool selected = false;
     bool external = false;
@@ -60,6 +62,7 @@ struct PlayerState {
     double bufferPercent = 0; // cache-buffering-state
     double cacheTime = 0;     // demuxer-cache-time (seconds ahead)
     double position = 0;
+    double seekTarget = -1;  // UI only. Keep the actual position for history and A/V logic.
     double duration = 0;
     double startAt = 0;       // where this file began: mpv's file-local "start" (watch-later), 0 from the top
     double volume = 100;
@@ -95,6 +98,8 @@ enum PlayerChange : unsigned {
     kChangeEnd       = 1u << 9,  // file reached its end and its last sound has played (not stopped by the user)
     kChangeAdvance   = 1u << 10, // mpv moved on to the file given to QueueNext (gapless)
     kChangeSettled   = 1u << 11, // InfoSettled: State() has the new file's own title, tags and times
+    kChangeChapterList = 1u << 12, // chapter titles/times replaced, not just a move to a new chapter
+    kChangeSeek = 1u << 13,  // update the playhead even within the usual 250 ms tick
 };
 
 class Player {
@@ -182,6 +187,8 @@ public:
     void TogglePause();
     void SetPause(bool paused);
     void SeekAbsolute(double seconds, bool exact);
+    void SeekTimeline(double seconds, bool exact);
+    void FinishTimelineSeek();  // also releases the temporary pause on a timeout
     void SeekRelative(double seconds);
     void SeekChapter(int delta);
     void FrameStep(bool back);
@@ -260,6 +267,7 @@ private:
     void SetLogFile(const std::string& path);
     void StopLogFile();  // while mpv runs; at its shutdown the writer ends by itself
     void Cmd(std::initializer_list<const char*> args);
+    void SendTimelineSeek(bool exact);
     void SetDouble(const char* name, double value);
     void SetString(const char* name, const std::string& value);
     unsigned OnProperty(const mpv_event_property* prop, uint64_t id);
@@ -283,6 +291,12 @@ private:
     bool spdif_ = false;    // audio-spdif is set (passthrough)
     int mpvLogLines_ = 0;   // mpv messages logged for the current file (core/Log.h)
     std::map<uint64_t, PropertyCallback> observers_;
+    uint32_t seekId_ = 0;
+    bool seekAccepted_ = false;
+    bool refineSeek_ = false;
+    bool seekHold_ = false;  // mpv paused for the preview, State().paused is still the user's choice
+    bool pausePending_ = false;
+    bool timelineExact_ = false;
     std::map<uint64_t, std::function<void(bool)>> shots_;  // Screenshot's `done`, by reply id
     uint64_t nextShot_ = 0;
     std::map<std::string, std::string> shaderValues_;  // ApplySetting: the shader options as last sent

@@ -45,11 +45,6 @@ public:
 
 private:
     ScreenColor() = default;
-    struct File {  // what the report says about the file besides its colour parameters
-        std::string codec, profile;
-        int dolbyProfile = 0;
-        bool hdr10Plus = false;
-    };
 
     void Update(bool readScreen);
     void ReadScreen();
@@ -61,15 +56,14 @@ private:
     bool started_ = false;
     HMONITOR monitor_ = nullptr;
     gfx::DisplayFacts facts_;
-    displaycolor::Edid edid_;
     displaycolor::Screen screen_;
     displaycolor::Clip clip_;
-    File file_;
     displaycolor::Choice choice_;
     displaycolor::Plan plan_;
     bool profileMissing_ = false;  // the file chosen in Settings is not there
     bool profileFailed_ = false;   // the profile built from the screen could not be written
-    uint64_t paramsObserver_ = 0;
+    ScopedConnection playerConn_;
+    uint64_t screenSerial_ = 0;
     uint64_t configToken_ = 0, gradeToken_ = 0;
     unsigned reads_ = 0;  // how many times the screen was read: the test command shows it
 };

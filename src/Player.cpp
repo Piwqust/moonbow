@@ -100,6 +100,8 @@ constexpr uint64_t kInfoReply = 1ull << 42;
 constexpr uint64_t kAfReply = 1ull << 43;
 // reply_userdata of Screenshot's command, plus a counter.
 constexpr uint64_t kShotReply = 1ull << 44;
+constexpr uint64_t kSeekReply = 1ull << 45;
+constexpr uint64_t kPauseForSeekReply = 1ull << 46;
 
 bool NodeFlag(const mpv_node* n) {
     return n && n->format == MPV_FORMAT_FLAG && n->u.flag;
@@ -400,6 +402,7 @@ unsigned Player::ProcessEvents() {
                 break;
             }
             case MPV_EVENT_START_FILE: {
+                FinishTimelineSeek();
                 settledSerial_ = 0;
                 state_.startAt = 0;
                 mpvLogLines_ = 0;
@@ -431,6 +434,28 @@ unsigned Player::ProcessEvents() {
                 break;
             }
             case MPV_EVENT_COMMAND_REPLY:
+                if (ev->reply_userdata == kPauseForSeekReply + seekId_ && pausePending_) {
+                    pausePending_ = false;
+                    // A preview must never play audio. If pause failed, go straight to the target.
+                    if (ev->error < 0) {
+                        seekHold_ = false;
+                        refineSeek_ = false;
+                    }
+                    SendTimelineSeek(timelineExact_ && !refineSeek_);
+                    if (state_.seekTarget < 0) changes |= kChangeSeek | kChangeTime;
+                }
+                if (ev->reply_userdata == kSeekReply + seekId_ && state_.seekTarget >= 0) {
+                    seekAccepted_ = ev->error >= 0;
+                    if (!seekAccepted_) {
+                        if (refineSeek_ && FileSettled()) {
+                            refineSeek_ = false;
+                            SendTimelineSeek(true);
+                        } else {
+                            FinishTimelineSeek();
+                        }
+                        if (state_.seekTarget < 0) changes |= kChangeSeek | kChangeTime;
+                    }
+                }
                 if (const auto shot = shots_.find(ev->reply_userdata); shot != shots_.end()) {
                     const auto done = std::move(shot->second);
                     shots_.erase(shot);
@@ -491,6 +516,15 @@ unsigned Player::ProcessEvents() {
                 changes |= kChangeFile | kChangeState;
                 break;
             case MPV_EVENT_PLAYBACK_RESTART:
+                if (state_.seekTarget >= 0 && seekAccepted_) {
+                    if (refineSeek_ && FileSettled()) {
+                        refineSeek_ = false;
+                        SendTimelineSeek(true);
+                    } else {
+                        FinishTimelineSeek();
+                    }
+                    if (state_.seekTarget < 0) changes |= kChangeSeek | kChangeTime | kChangeState;
+                }
                 if (state_.fileLoaded && state_.shownSerial != state_.loadSerial) {
                     Trace("playback started");
                     state_.shownSerial = state_.loadSerial;
@@ -525,6 +559,7 @@ unsigned Player::ProcessEvents() {
                 break;
             }
             case MPV_EVENT_END_FILE: {
+                FinishTimelineSeek();
                 auto* end = static_cast<mpv_event_end_file*>(ev->data);
                 // Property changes come after queued events, so the duration is still this
                 // file's; by START_FILE of the next one it can already be gone.
@@ -566,6 +601,7 @@ unsigned Player::OnProperty(const mpv_event_property* prop, uint64_t id) {
         case kPropTimePos: state_.position = dbl(); return kChangeTime;
         case kPropDuration: state_.duration = dbl(); return kChangeTime;
         case kPropPause:
+            if (seekHold_) return 0;  // internal pause, no play-button flash
             state_.paused = flag();
             if (!state_.paused) holdResume_ = false;
             SyncCrossfade();
@@ -587,7 +623,9 @@ unsigned Player::OnProperty(const mpv_event_property* prop, uint64_t id) {
                 state_.fileLoaded = false;
                 state_.position = state_.duration = 0;
                 state_.videoFps = 0;
+                const bool hadChapters = !state_.chapters.empty();
                 state_.chapters.clear();
+                if (hadChapters) return kChangeState | kChangeChapters | kChangeChapterList;
             }
             return kChangeState;
         case kPropWidth: state_.videoW = i64(); return kChangeVideoSize;
@@ -621,12 +659,14 @@ unsigned Player::OnProperty(const mpv_event_property* prop, uint64_t id) {
         }
         case kPropChapterList: {
             state_.chapters.clear();
-            if (const mpv_node* n = node(); n && n->format == MPV_FORMAT_NODE_ARRAY)
+            if (const mpv_node* n = node(); n && n->format == MPV_FORMAT_NODE_ARRAY) {
+                state_.chapters.reserve(static_cast<size_t>(n->u.list->num));
                 for (int i = 0; i < n->u.list->num; ++i) {
                     const mpv_node& c = n->u.list->values[i];
                     state_.chapters.push_back({NodeString(MapGet(c, "title")), NodeDouble(MapGet(c, "time"))});
                 }
-            return kChangeChapters;
+            }
+            return kChangeChapters | kChangeChapterList;
         }
         case kPropMetadata: {
             state_.artist.clear();
@@ -655,6 +695,10 @@ unsigned Player::OnProperty(const mpv_event_property* prop, uint64_t id) {
                     track.title = NodeString(MapGet(t, "title"));
                     track.lang = NodeString(MapGet(t, "lang"));
                     track.codec = NodeString(MapGet(t, "codec"));
+                    if (track.type == L"video") {
+                        track.codecProfile = NodeString(MapGet(t, "codec-profile"));
+                        track.dolbyVisionProfile = static_cast<int>(NodeInt(MapGet(t, "dolby-vision-profile")));
+                    }
                     track.channels = static_cast<int>(NodeInt(MapGet(t, "demux-channel-count")));
                     track.selected = NodeFlag(MapGet(t, "selected"));
                     track.external = NodeFlag(MapGet(t, "external"));
@@ -767,6 +811,7 @@ void Player::Unobserve(uint64_t id) {
 
 void Player::Open(const std::wstring& path) {
     ++touches_;
+    FinishTimelineSeek();
     CancelCrossfade();
     if (beforeLeave) beforeLeave();
     settledSerial_ = 0;
@@ -816,6 +861,7 @@ bool Player::IsMusic(const std::wstring& path) {
 
 void Player::Stop() {
     ++touches_;
+    FinishTimelineSeek();
     CancelCrossfade();
     if (beforeLeave) beforeLeave();
     settledSerial_ = 0;
@@ -878,6 +924,7 @@ std::string Player::CopyBackHwdec(const std::string& hwdec) {
 }
 
 void Player::TogglePause() {
+    if (seekHold_) return SetPause(!state_.paused);
     ++touches_;
     if (!state_.fileLoaded) return;
     // Play after Stop continues where Stop was pressed: Stop shows 0:00 but loses nothing.
@@ -892,6 +939,11 @@ void Player::TogglePause() {
 
 void Player::SetPause(bool paused) {
     ++touches_;
+    if (seekHold_) {
+        // A key press, audio focus change or unplugged headset wins over auto-resume.
+        state_.paused = paused;
+        return;
+    }
     SetProperty("pause", paused);
 }
 
@@ -906,6 +958,7 @@ void Player::StopAtStart() {
 
 void Player::SeekAbsolute(double seconds, bool exact) {
     ++touches_;
+    FinishTimelineSeek();
     if (!state_.fileLoaded) return;
     holdResume_ = false;
     CancelCrossfade();
@@ -913,8 +966,53 @@ void Player::SeekAbsolute(double seconds, bool exact) {
     Cmd({"seek", pos.c_str(), exact ? "absolute+exact" : "absolute+keyframes"});
 }
 
+void Player::SeekTimeline(double seconds, bool exact) {
+    if (!mpv_ || !FileSettled() || !state_.seekable || !(state_.duration > 0)) return;
+    ++touches_;
+    holdResume_ = false;
+    CancelCrossfade();
+    // Click feedback is immediate, even if a long GOP is still decoding. Only
+    // the most recent request can hand the playhead back to mpv on restart.
+    state_.seekTarget = std::clamp(seconds, 0.0, state_.duration);
+    // A long GOP can take hundreds of ms to decode. First show a keyframe,
+    // then refine without playing any of the intervening audio. No double
+    // reads on streams and no jump backwards for fine adjustments.
+    timelineExact_ = exact;
+    refineSeek_ = exact && !state_.eof && state_.hasVideo && state_.seekTarget > 0 &&
+                  state_.seekTarget < state_.duration && std::abs(state_.seekTarget - state_.position) > 1 &&
+                  loadedPath_.size() > 2 && loadedPath_[1] == L':' && library::IsMediaPath(loadedPath_);
+    // Rapid input can replace the target while the same pause is being acknowledged.
+    if (pausePending_) return;
+    if (refineSeek_ && !seekHold_) {
+        const char* pause[] = {"set", "pause", "yes", nullptr};
+        if (api_.mpv_command_async(mpv_, kPauseForSeekReply + ++seekId_, pause) >= 0) {
+            seekHold_ = pausePending_ = true;
+            return;
+        }
+        refineSeek_ = false;
+    }
+    SendTimelineSeek(exact && !refineSeek_);
+}
+
+void Player::FinishTimelineSeek() {
+    state_.seekTarget = -1;
+    pausePending_ = seekAccepted_ = refineSeek_ = false;
+    if (seekHold_) {
+        seekHold_ = false;
+        if (!state_.paused) SetProperty("pause", false);
+    }
+}
+
+void Player::SendTimelineSeek(bool exact) {
+    seekAccepted_ = false;
+    const std::string pos = std::to_string(state_.seekTarget);
+    const char* args[] = {"seek", pos.c_str(), exact ? "absolute+exact" : "absolute+keyframes", nullptr};
+    if (api_.mpv_command_async(mpv_, kSeekReply + ++seekId_, args) < 0) FinishTimelineSeek();
+}
+
 void Player::SeekRelative(double seconds) {
     ++touches_;
+    FinishTimelineSeek();
     if (!state_.fileLoaded) return;
     holdResume_ = false;
     CancelCrossfade();
@@ -926,6 +1024,7 @@ void Player::SeekRelative(double seconds) {
 
 void Player::SeekChapter(int delta) {
     ++touches_;
+    FinishTimelineSeek();
     if (!state_.fileLoaded || state_.chapters.empty()) return;
     holdResume_ = false;
     CancelCrossfade();
@@ -935,6 +1034,7 @@ void Player::SeekChapter(int delta) {
 
 void Player::FrameStep(bool back) {
     ++touches_;
+    FinishTimelineSeek();
     if (!state_.fileLoaded) return;
     CancelCrossfade();
     Cmd({back ? "frame-back-step" : "frame-step"});

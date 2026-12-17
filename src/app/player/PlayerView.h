@@ -77,7 +77,7 @@ private:
     int layoutMode_ = -1;      // fullscreen | hide-UI | PiP bits of the last layout
     bool thinShown_ = false;
     bool covered_ = false;          // CoverPicture: waiting for the first frame
-    ui::AnimFloat picture_{1.0f};   // 0 = the picture area is black, 1 = the picture shows
+    ui::AnimFloat picture_{1.0f, ui::AnimFloat::Impact::Paint};  // 0 = black, 1 = the picture shows
     float thinW_ = 0;
     int thinPx_ = -1;
     uint64_t configToken_ = 0;
@@ -136,7 +136,7 @@ private:
     ui::Widget* overlay_ = nullptr;
     ui::IconButton* next_ = nullptr;
     bool compact_ = false;  // one row (thumbnail, title, play) in a small window
-    ui::AnimFloat hover_;
+    ui::AnimFloat hover_{0, ui::AnimFloat::Impact::Paint};
     ScopedConnection playerConn_, imagesConn_, queueConn_;
 };
 

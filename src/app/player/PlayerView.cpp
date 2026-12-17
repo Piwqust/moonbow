@@ -649,7 +649,11 @@ PlayerView::PlayerView(MainWindow* window) : window_(window) {
     playerConn_ = Connect(TheApp().playerChanged, [this](unsigned m) {
         if (covered_ && TheApp().OpeningSince() < 0) {
             covered_ = false;
-            picture_.To(1.0f, 200, ui::Ease::Out);
+            // mpv has presented the first picture. Uncover local video in this paint.
+            if (PS().hasVideo && PS().shownSerial == PS().loadSerial && PS().path.find(L"://") == std::wstring::npos)
+                picture_.Set(1.0f);
+            else
+                picture_.To(1.0f, 90, ui::Ease::Out);
             Invalidate();
         }
         if (m & (kChangeError | kChangeFile)) error_->Refresh();
@@ -765,9 +769,9 @@ void PlayerView::OnLayout() {
     }
     // A song opened at launch has the music view before it loads: no video layout in between.
     const QueueItem* opening = TheApp().OpeningSince() >= 0 ? TheApp().queue().CurrentItem() : nullptr;
-    // A torrent can take long to open, and until then the state is still the previous file's (loaded,
-    // without tracks): its name says what is coming.
-    if (opening && s.fileLoaded && !torrent::IsStreamUrl(opening->path)) opening = nullptr;
+    // During replacement mpv clears the old tracks before reporting the new ones. Don't
+    // build the music screen and request a cover for a video in that gap.
+    if (opening && TheApp().player().FileSettled() && !s.tracks.empty()) opening = nullptr;
     const bool audioOnly = opening ? library::KindOf(opening->path) == library::MediaKind::Audio
                                    : s.fileLoaded && !s.hasVideo;
     const float barH = bar_->BarHeight(rect.w);

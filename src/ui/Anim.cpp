@@ -83,8 +83,12 @@ void AnimFloat::Step(double nowMs) {
 
 uint64_t AnimFloat::TickAll(double nowMs) {
     auto& list = ActiveList();
-    if (!list.empty()) ++g_steps;
-    for (AnimFloat* a : list) a->Step(nowMs);  // Step never adds or removes: no copy each frame
+    bool layout = false;
+    for (AnimFloat* a : list) {
+        layout |= a->impact_ == Impact::Layout;
+        a->Step(nowMs);
+    }
+    if (layout) ++g_steps;
     list.erase(std::remove_if(list.begin(), list.end(), [](AnimFloat* a) { return !a->active_; }), list.end());
     return g_steps;
 }

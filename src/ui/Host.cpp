@@ -460,12 +460,6 @@ bool Host::Create(const HostOptions& options) {
     ApplyDwmAttributes();
     // No SWP_FRAMECHANGED here: WM_NCCALCSIZE already ran during CreateWindowExW with
     // options_ set, and the extra frame change costs ~10 ms before the first paint.
-    // Drag and drop is registered after the first frame (RegisterDragDrop costs a few ms).
-    Post([this] {
-        if (!hwnd_ || dropTarget_) return;
-        dropTarget_ = new DropTarget(this);
-        if (FAILED(RegisterDragDrop(hwnd_, dropTarget_))) DragAcceptFiles(hwnd_, TRUE);  // OLE not initialized
-    });
     if (gfx::Gpu::Get().Ready()) surface_.Attach(hwnd_, RenderDpi());
     return true;
 }
@@ -495,8 +489,10 @@ void Host::OnThemeChanged() {
 void Host::OnDeviceReady() {
     if (!hwnd_) return;
     surface_.Attach(hwnd_, RenderDpi());
+    // Let pending work (notably mpv ready) run before the first WM_PAINT. Keep
+    // synchronous draws for secondary windows and device recovery.
     RequestLayout();
-    Render();
+    if (!options_.mainWindow || gpuPainted_) Render();
 }
 
 void Host::Show(int cmd) {
@@ -520,6 +516,13 @@ void Host::Reveal() {
     }
     SetPropW(hwnd_, kRevealedProp, reinterpret_cast<HANDLE>(1));
     if (options_.mainWindow) Trace(gpuPainted_ ? "revealed" : "revealed (no frame yet)");
+    // A Post from Create runs before WM_PAINT and ahead of the launch file. Register
+    // only once the window is visible, outside the paint (OLE can pump messages).
+    Post([this] {
+        if (!hwnd_ || dropTarget_) return;
+        dropTarget_ = new DropTarget(this);
+        if (FAILED(RegisterDragDrop(hwnd_, dropTarget_))) DragAcceptFiles(hwnd_, TRUE);
+    });
 }
 
 void Host::ShowContent() {
@@ -685,7 +688,7 @@ Widget* Host::ShowPopup(std::unique_ptr<Widget> content, const PopupOptions& opt
     popup.previousFocus = focus_;
     // Opened with a key (Shift+F10, a shortcut, Enter on a menu button): there at once.
     const bool animate = options.animate && !(g_inKey && !options.passthrough);
-    popup.appear = std::make_unique<AnimFloat>(animate ? 0.0f : 1.0f);
+    popup.appear = std::make_unique<AnimFloat>(animate ? 0.0f : 1.0f, AnimFloat::Impact::Paint);
     if (animate) popup.appear->To(1.0f, 140, Ease::Out);
     Widget* raw = popup.content.get();
     popups_.push_back(std::move(popup));
@@ -863,7 +866,8 @@ void Host::RequestLayout() {
 
 void Host::Post(std::function<void()> fn) {
     posted_.push_back(std::move(fn));
-    PostMessageW(hwnd_, WM_APP_POST, 0, 0);
+    // WM_APP_POST takes the entire batch before invoking it, including on re-entry.
+    if (posted_.size() == 1) PostMessageW(hwnd_, WM_APP_POST, 0, 0);
 }
 
 UINT_PTR Host::StartTimer(UINT ms, std::function<void()> fn, bool repeat) {
@@ -981,6 +985,7 @@ void Host::Render() {
     {
         Painter p(ctx);
         if (texts) p.RecordText(texts);
+        if (!contentShown_ && ShowInFirstFrame()) contentAppear_.Set(1.0f);
         PaintBackground(p);
         // Drawn unseen until ContentShown: its layout runs and its images are asked for. A layer,
         // not the painter's opacity: the whole frame fades as one, overlapping parts don't show through.
@@ -2179,8 +2184,8 @@ LRESULT Host::WndProc(UINT msg, WPARAM wp, LPARAM lp) {
 
         case WM_DESTROY:
             a11y::WindowDestroyed(hwnd_);
-            RevokeDragDrop(hwnd_);
             if (dropTarget_) {
+                RevokeDragDrop(hwnd_);
                 dropTarget_->Release();
                 dropTarget_ = nullptr;
             }

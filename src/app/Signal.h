@@ -1,7 +1,7 @@
 #pragma once
+#include <deque>
 #include <functional>
 #include <utility>
-#include <vector>
 
 namespace app {
 
@@ -16,24 +16,37 @@ public:
     }
     void Disconnect(int id) {
         for (auto& s : slots_)
-            if (s.first == id) s.second = nullptr;
+            if (s.first == id) {
+                // A handler can disconnect itself. Keep it alive until it returns.
+                s.first = 0;
+                if (!depth_) s.second = nullptr;
+                dirty_ = true;
+                break;
+            }
     }
     void Emit(Args... args) {
-        // Slots may connect/disconnect while running; iterate by index.
+        // Slots may connect/disconnect while running. Keep indices stable through
+        // nested notifications, and never rebuild an unchanged list on a player tick.
+        struct Dispatch {
+            Signal& signal;
+            ~Dispatch() {
+                if (--signal.depth_ == 0 && signal.dirty_) {
+                    std::erase_if(signal.slots_, [](const auto& s) { return !s.first; });
+                    signal.dirty_ = false;
+                }
+            }
+        } dispatch{*this};
+        ++depth_;
         for (size_t i = 0; i < slots_.size(); ++i)
-            if (slots_[i].second) slots_[i].second(args...);
-        if (slots_.size() > 32) Compact();
+            if (auto& s = slots_[i]; s.first && s.second) s.second(args...);
     }
 
 private:
-    void Compact() {
-        std::vector<std::pair<int, std::function<void(Args...)>>> kept;
-        for (auto& s : slots_)
-            if (s.second) kept.push_back(std::move(s));
-        slots_.swap(kept);
-    }
-    std::vector<std::pair<int, std::function<void(Args...)>>> slots_;
+    // Connecting another handler must not relocate the one currently on the stack.
+    std::deque<std::pair<int, std::function<void(Args...)>>> slots_;
     int next_ = 0;
+    int depth_ = 0;
+    bool dirty_ = false;
 };
 
 // Disconnects automatically when destroyed.

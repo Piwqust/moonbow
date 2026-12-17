@@ -146,7 +146,7 @@ private:
     const Category& cat_;
     SettingsWindow* window_;
     bool selected_ = false;
-    AnimFloat hover_;
+    AnimFloat hover_{0, AnimFloat::Impact::Paint};
 };
 
 class SettingsWindow : public Host {

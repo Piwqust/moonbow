@@ -755,6 +755,15 @@ SkipChapterButton::SkipChapterButton(NextEpisodeCard* card) : Button(L"", Button
             TheApp().player().SeekAbsolute(std::max(0.0, s.duration - 0.5), true);
     };
     playerConn_ = Connect(TheApp().playerChanged, [this](unsigned m) {
+        if (m & kChangeChapterList) {
+            hasIntro_ = hasCredits_ = false;
+            for (const Chapter& c : PS().chapters) {
+                const auto kind = episodes::KindOf(c.title);
+                hasIntro_ |= kind == episodes::ChapterKind::Intro;
+                hasCredits_ |= kind == episodes::ChapterKind::Credits;
+                if (hasIntro_ && hasCredits_) break;
+            }
+        }
         if (m & (kChangeTime | kChangeChapters | kChangeFile | kChangeState)) Update();
     });
     langConn_ = Connect(TheApp().languageChanged, [this] {
@@ -771,26 +780,20 @@ void SkipChapterButton::Update() {
         k = static_cast<int>(episodes::KindOf(s.chapters[static_cast<size_t>(s.chapter)].title));
     // An episode without an intro chapter: the intro found by sound (IntroFinder.h), until 3 s
     // before it ends.
-    if (k == 0 && s.fileLoaded && !s.eof && s.hasVideo) {
-        bool introChapter = false;
-        for (const Chapter& c : s.chapters) introChapter |= episodes::KindOf(c.title) == episodes::ChapterKind::Intro;
-        if (!introChapter)
-            if (const std::optional<intros::Range> r = intros::Find(s.path);
-                r && r->start < s.duration * 0.5 && s.position >= r->start - 0.5 && s.position < r->end - 3) {
-                k = static_cast<int>(episodes::ChapterKind::Intro);
-                skipTo_ = r->end;
-            }
+    if (k == 0 && s.fileLoaded && !s.eof && s.hasVideo && !hasIntro_) {
+        if (const auto r = intros::Find(s.path);
+            r && r->start < s.duration * 0.5 && s.position >= r->start - 0.5 && s.position < r->end - 3) {
+            k = static_cast<int>(episodes::ChapterKind::Intro);
+            skipTo_ = r->end;
+        }
     }
     // The same for the credits, until 3 s before they end.
-    if (k == 0 && s.fileLoaded && !s.eof && s.hasVideo) {
-        bool creditsChapter = false;
-        for (const Chapter& c : s.chapters) creditsChapter |= episodes::KindOf(c.title) == episodes::ChapterKind::Credits;
-        if (!creditsChapter)
-            if (const std::optional<intros::Range> r = intros::FindCredits(s.path);
-                r && r->start > s.duration * 0.5 && s.position >= r->start - 0.5 && s.position < r->end - 3) {
-                k = static_cast<int>(episodes::ChapterKind::Credits);
-                skipTo_ = r->end;
-            }
+    if (k == 0 && s.fileLoaded && !s.eof && s.hasVideo && !hasCredits_) {
+        if (const auto r = intros::FindCredits(s.path);
+            r && r->start > s.duration * 0.5 && s.position >= r->start - 0.5 && s.position < r->end - 3) {
+            k = static_cast<int>(episodes::ChapterKind::Credits);
+            skipTo_ = r->end;
+        }
     }
     // Skipping by itself (Settings > Playback): the button's own jump, once per episode and kind while it
     // plays, so going back to watch an intro again is not skipped a second time.

@@ -9,7 +9,8 @@ enum class Ease : uint8_t { Out, InOut };
 // host keeps rendering frames (vsync-paced); otherwise nothing ticks.
 class AnimFloat {
 public:
-    explicit AnimFloat(float v = 0) : value_(v), from_(v), to_(v) {}
+    enum class Impact : uint8_t { Layout, Paint };
+    explicit AnimFloat(float v = 0, Impact impact = Impact::Layout) : value_(v), from_(v), to_(v), impact_(impact) {}
     ~AnimFloat();
     AnimFloat(const AnimFloat&) = delete;
     AnimFloat& operator=(const AnimFloat&) = delete;
@@ -22,9 +23,8 @@ public:
     void Set(float v);  // jump, no animation
     bool Active() const { return active_; }
 
-    // Advances every active animation to `nowMs`. Returns a count that changes whenever that moved
-    // one: a window whose count is stale lays out again, also for an animation's last step, and for
-    // one another window's frame took.
+    // Advance all animations, but only bump the layout generation for changes in geometry,
+    // including the last step and steps taken while another window was painting.
     static uint64_t TickAll(double nowMs);
     static bool AnyActive();
     static double Now();
@@ -38,6 +38,7 @@ private:
     double start_ = 0;
     float duration_ = 0;
     Ease ease_ = Ease::Out;
+    Impact impact_;
     bool active_ = false;
 };
 

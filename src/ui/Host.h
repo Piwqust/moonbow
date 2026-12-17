@@ -239,6 +239,8 @@ protected:
     // background; the content fades in from it with the first frame that is ready, or
     // ContentCapMs after the show at the latest, so a slow disk never hides it.
     virtual bool ContentReady() { return true; }
+    // A ready screen with its own reveal (the player fades the video separately).
+    virtual bool ShowInFirstFrame() const { return false; }
     // The part of the window that fades in at ContentShown; around it is drawn from the first frame.
     virtual Rect FadeRect() { return {0, 0, ClientSize().w, ClientSize().h}; }
     virtual UINT ContentCapMs() { return 400; }
@@ -265,7 +267,7 @@ private:
     friend class DropTarget;
     class DropTarget* dropTarget_ = nullptr;
     bool dragOver_ = false;
-    AnimFloat dragAnim_{0.0f};
+    AnimFloat dragAnim_{0.0f, AnimFloat::Impact::Paint};
 
     void DoLayout();
     void Render();
@@ -324,7 +326,7 @@ private:
     bool contentShown_ = false;
     bool contentDue_ = false;      // ContentCapMs has passed: the next frame shows it, ready or not
     UINT_PTR contentTimer_ = 0;    // set on the first show
-    AnimFloat contentAppear_{0.0f};
+    AnimFloat contentAppear_{0.0f, AnimFloat::Impact::Paint};
     bool layoutDirty_ = true;
     uint64_t laidOutSteps_ = 0;  // AnimFloat::TickAll's count at this window's last frame
     bool fullscreen_ = false;

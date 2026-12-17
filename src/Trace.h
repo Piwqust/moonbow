@@ -3,6 +3,7 @@
 #include <psapi.h>
 
 #include <cstdio>
+#include <mutex>
 
 // Startup timing. Enabled when the MOONBOW_TRACE environment variable is set; lines go to
 // %TEMP%\moonbow-trace.txt as "<ms since process start> <private MB> <label>". The private bytes
@@ -10,6 +11,10 @@
 inline void Trace(const char* label) {
     static const bool enabled = GetEnvironmentVariableW(L"MOONBOW_TRACE", nullptr, 0) > 0;
     if (!enabled) return;
+    // The UI and the mpv loader can reach adjacent milestones concurrently. A second
+    // writable CRT stream on this file would lose one of them.
+    static std::mutex mutex;
+    std::lock_guard lock(mutex);
     FILETIME create, exit, kernel, user, now;
     GetProcessTimes(GetCurrentProcess(), &create, &exit, &kernel, &user);
     GetSystemTimePreciseAsFileTime(&now);

@@ -86,6 +86,7 @@
 #                         the reply lists the files. Same as tools\dev\dump-tree.ps1.
 #   state                 reply: route, player screen, file loaded, paused, queue size,
 #                         current index, fullscreen, pip, open popups (key=value lines)
+#   seek-state            timeline target (-1 when finished) and last observed time-pos in seconds
 #   prop <name>           reply: <name>=<value>, an mpv property read as a string
 #                         (prop hwdec-current, prop vf, prop frame-drop-count); fails until
 #                         the player has started

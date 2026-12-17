@@ -471,9 +471,12 @@ bool MainWindow::ContentReady() {
     return TheApp().FirstScreenReady();
 }
 
+bool MainWindow::ShowInFirstFrame() const {
+    return TheApp().PlayerShown() && TheApp().FirstScreenReady();
+}
+
 // A big library takes a while to its first screen: meanwhile the title bar and the sidebar are
-// there (and work), only the page fades in. A file opened at start fades in whole: the player
-// comes instead of the library.
+// there (and work), only the page fades in.
 ui::Rect MainWindow::FadeRect() {
     const Size c = ClientSize();
     if (!library_ || library_->rect.w <= 0 || TheApp().OpensFileAtStart() || TheApp().PlayerShown() || Immersive())

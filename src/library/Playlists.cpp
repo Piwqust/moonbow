@@ -26,16 +26,17 @@ bool IsAbsolute(std::wstring_view s) {
     return (s.size() >= 2 && s[1] == L':') || (s.size() >= 2 && s[0] == L'\\' && s[1] == L'\\');
 }
 
-std::wstring Resolve(const std::wstring& base, std::wstring entry) {
-    if (entry.compare(0, 8, L"file:///") == 0) {
+std::wstring Resolve(const std::wstring& base, std::wstring_view line) {
+    if (line.starts_with(L"file:///")) {
         // file:///C:/Movies/a%20b.mkv
+        const std::wstring entry(line);
         wchar_t buf[2048];
         DWORD n = static_cast<DWORD>(std::size(buf));
         if (SUCCEEDED(PathCreateFromUrlW(entry.c_str(), buf, &n, 0))) return buf;
         return entry;
     }
-    if (IsUrl(entry)) return entry;
-    entry = NormalizePath(entry);
+    if (IsUrl(line)) return std::wstring(line);
+    std::wstring entry = NormalizePath(line);
     if (IsAbsolute(entry)) return entry;
     if (!entry.empty() && entry[0] == L'\\') return base.substr(0, 2) + entry;  // "\x\y" on the same drive
     wchar_t buf[MAX_PATH * 4];
@@ -76,11 +77,11 @@ std::wstring AnsiToWide(std::string_view s, unsigned codePage) {
     return out;
 }
 
-void Trim(std::wstring& s) {
+std::wstring_view Trim(std::wstring_view s) {
     size_t b = 0, e = s.size();
     while (b < e && (s[b] == L' ' || s[b] == L'\t' || s[b] == L'\r' || s[b] == L'\n' || s[b] == 0xFEFF)) ++b;
     while (e > b && (s[e - 1] == L' ' || s[e - 1] == L'\t' || s[e - 1] == L'\r' || s[e - 1] == L'\n')) --e;
-    s = s.substr(b, e - b);
+    return s.substr(b, e - b);
 }
 
 }  // namespace
@@ -111,30 +112,30 @@ bool ReadM3u(const std::wstring& path, std::vector<PlaylistItem>* items, unsigne
     std::wstring base = ParentFolder(path);
 
     double pendingDuration = 0;
-    std::wstring pendingTitle;
+    std::wstring_view pendingTitle;
     size_t pos = 0;
     while (pos <= text.size()) {
         size_t nl = text.find(L'\n', pos);
-        std::wstring line = text.substr(pos, nl == std::wstring::npos ? std::wstring::npos : nl - pos);
+        const std::wstring_view line = Trim(std::wstring_view(text).substr(pos, nl - pos));
         pos = nl == std::wstring::npos ? text.size() + 1 : nl + 1;
-        Trim(line);
         if (line.empty()) continue;
         if (line[0] == L'#') {
             if (line.compare(0, 8, L"#EXTINF:") == 0) {
                 // #EXTINF:123,Artist - Title   (attributes like tvg-id="" may precede the comma)
                 size_t comma = line.find(L',', 8);
-                pendingDuration = std::wcstod(line.c_str() + 8, nullptr);
+                // wcstod needs a terminator. Keep the title and other lines as views into text.
+                const std::wstring duration(line.substr(8, comma - 8));
+                pendingDuration = std::wcstod(duration.c_str(), nullptr);
                 if (!std::isfinite(pendingDuration) || pendingDuration < 0) pendingDuration = 0;
-                pendingTitle = comma == std::wstring::npos ? std::wstring() : line.substr(comma + 1);
-                Trim(pendingTitle);
+                pendingTitle = comma == std::wstring::npos ? std::wstring_view() : Trim(line.substr(comma + 1));
             }
             continue;
         }
         PlaylistItem item;
         item.path = Resolve(base, line);
-        item.title = std::move(pendingTitle);
+        item.title = pendingTitle;
         item.duration = pendingDuration;
-        pendingTitle.clear();
+        pendingTitle = {};
         pendingDuration = 0;
         // Checked after Resolve: NormalizePath turns "av:\\..." back into "av://...".
         if (PlaylistMayOpen(item.path, base))

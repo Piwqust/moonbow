@@ -80,23 +80,23 @@ std::vector<std::wstring> ListSiblingMedia(const std::wstring& path, std::string
 
     std::vector<library::FileEntry> found;
     WIN32_FIND_DATAW fd;
-    HANDLE h = FindFirstFileExW((dir + L"*").c_str(), FindExInfoBasic, &fd, FindExSearchNameMatch, nullptr,
-                                FIND_FIRST_EX_LARGE_FETCH);
+    HANDLE h = FindFirstFileExW(library::LongPath(dir + L"*").c_str(), FindExInfoBasic, &fd, FindExSearchNameMatch,
+                                nullptr, FIND_FIRST_EX_LARGE_FETCH);
     if (h == INVALID_HANDLE_VALUE) return files;
     auto ticks = [](FILETIME t) { return (static_cast<uint64_t>(t.dwHighDateTime) << 32) | t.dwLowDateTime; };
     do {
         if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
-        std::wstring full = dir + fd.cFileName;
-        if (LeftOut(fd.dwFileAttributes) && _wcsicmp(full.c_str(), path.c_str()) != 0) continue;
-        if (library::IsMediaPath(full))
-            found.push_back({std::move(full), ticks(fd.ftLastWriteTime), ticks(fd.ftCreationTime),
+        if (LeftOut(fd.dwFileAttributes) && _wcsicmp(fd.cFileName, path.c_str() + slash + 1) != 0) continue;
+        // All entries share a directory. Natural sorting only needs to compare the names.
+        if (library::IsMediaPath(fd.cFileName))
+            found.push_back({fd.cFileName, ticks(fd.ftLastWriteTime), ticks(fd.ftCreationTime),
                              (static_cast<uint64_t>(fd.nFileSizeHigh) << 32) | fd.nFileSizeLow});
     } while (FindNextFileW(h, &fd));
     FindClose(h);
 
     library::SortFileEntries(found, order);
     files.reserve(found.size());
-    for (auto& f : found) files.push_back(std::move(f.path));
+    for (const auto& f : found) files.push_back(dir + f.path);
     return files;
 }
 
@@ -113,8 +113,8 @@ void WalkMedia(const std::wstring& dir, bool recursive, std::string_view order, 
     if (!recursive) return;
     std::vector<std::wstring> subdirs;
     WIN32_FIND_DATAW fd;
-    HANDLE h = FindFirstFileExW((probe + L"*").c_str(), FindExInfoBasic, &fd, FindExSearchLimitToDirectories, nullptr,
-                                FIND_FIRST_EX_LARGE_FETCH);
+    HANDLE h = FindFirstFileExW(library::LongPath(probe + L"*").c_str(), FindExInfoBasic, &fd,
+                                FindExSearchLimitToDirectories, nullptr, FIND_FIRST_EX_LARGE_FETCH);
     if (h != INVALID_HANDLE_VALUE) {
         do {
             if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || LeftOut(fd.dwFileAttributes)) continue;

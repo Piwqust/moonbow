@@ -1578,8 +1578,8 @@ void BuildMedia(Builder& b) {
 
     b.Sec("seeking", L"Seeking", L"Перемотка");
     b.Toggle("playback.seekPrecise", L"Seek precisely", L"Точная перемотка", true)
-        .Desc(L"Jump to the exact frame. Off is faster but lands on the nearest keyframe.",
-              L"Переходить точно на нужный кадр. Без этого быстрее, но переход идёт к ближайшему ключевому кадру.")
+        .Desc(L"Show a keyframe first, then the exact frame. Turn off to stop at the keyframe. Shift-click switches modes once.",
+              L"Сначала показать ключевой кадр, затем точный. Если выключить, останется ключевой кадр. Shift + клик меняет режим на один переход.")
         .MpvBool("hr-seek", "yes", "default");
     b.inferred = true;
     b.Toggle("playback.seekPreview", L"Show a preview over the seek bar", L"Превью кадра над полосой перемотки", true)

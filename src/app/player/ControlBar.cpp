@@ -31,6 +31,7 @@ constexpr float kBarH = 56;
 // At the end of a file mpv's last time-pos is a frame short of the duration ("0:07 / 0:08"):
 // the time and the seek bar show the end itself.
 double ShownPosition(const PlayerState& s) {
+    if (s.seekTarget >= 0) return s.seekTarget;
     return s.eof && s.duration > 0 ? s.duration : s.position;
 }
 
@@ -996,7 +997,7 @@ SeekBar::SeekBar() {
     width = Length::Grow();
     height = Length::Px(32);
     conn_ = Connect(TheApp().playerChanged, [this](unsigned m) {
-        if (Repaints(this, m, kChangeTime | kChangeFile | kChangeChapters)) Invalidate();
+        if (Repaints(this, m, kChangeTime | kChangeFile | kChangeChapterList)) Invalidate();
     });
     liveConn_ = Connect(LiveState::Get().changed, [this] { Invalidate(); });
 }
@@ -1015,23 +1016,38 @@ double SeekBar::TimeAt(float x) const {
 }
 
 bool SeekBar::OnMouseDown(const MouseEvent& e) {
+    if (e.button != MouseButton::Left) return false;
     const PlayerState& s = TheApp().player().State();
-    if (!s.fileLoaded || s.duration <= 0 || !s.seekable) return true;
+    if (!TheApp().player().FileSettled() || s.duration <= 0 || !s.seekable) return true;
     dragging_ = true;
-    dragFrom_ = s.position;
-    dragTime_ = TimeAt(e.x);
-    // A click goes to the exact frame under the pointer; a drag then scrubs by keyframes (fast)
-    // and lands exactly on release.
-    TheApp().player().SeekAbsolute(dragTime_, true);
+    scrubbed_ = false;
+    dragSerial_ = s.loadSerial;
+    dragFrom_ = ShownPosition(s);
+    lastScrubMs_ = AnimFloat::Now();
+    lastSent_ = dragTime_ = TimeAt(e.x);
+    // Shift temporarily inverts the video seek mode. Songs have no video keyframes.
+    exact_ = !s.hasVideo || (TheApp().config().GetBool("playback.seekPrecise") != e.mods.shift);
+    TheApp().SeekTimeline(dragTime_, exact_);
     Invalidate();
     return true;
 }
 
 bool SeekBar::OnMouseMove(const MouseEvent& e) {
     hoverX_ = e.x;
+    if (dragging_ && (dragSerial_ != PS().loadSerial || !TheApp().player().FileSettled())) dragging_ = false;
     if (dragging_) {
-        dragTime_ = TimeAt(e.x);
-        TheApp().player().SeekAbsolute(dragTime_, false);
+        const double t = TimeAt(e.x);
+        if (dragTime_ == t) return true;
+        dragTime_ = t;
+        // A 1000 Hz mouse must not queue a fresh decoder flush on every pixel.
+        // Draw the thumb at full speed. Always commit the final point on release.
+        const double now = AnimFloat::Now();
+        if (now - lastScrubMs_ >= 16 && lastSent_ != t) {
+            scrubbed_ = true;
+            lastScrubMs_ = now;
+            lastSent_ = t;
+            TheApp().SeekTimeline(t, false);
+        }
     }
     Invalidate();
     return true;
@@ -1039,7 +1055,12 @@ bool SeekBar::OnMouseMove(const MouseEvent& e) {
 
 bool SeekBar::OnMouseUp(const MouseEvent& e) {
     // A dropped drag (Esc, a lost capture) goes back to where it began, like the sliders.
-    if (dragging_) TheApp().player().SeekAbsolute(e.cancelled ? dragFrom_ : dragTime_, true);
+    // WM_MOUSEMOVE may have been coalesced. The release coordinate is authoritative.
+    if (dragging_ && dragSerial_ == PS().loadSerial) {
+        const double t = e.cancelled ? dragFrom_ : TimeAt(e.x);
+        if (e.cancelled || t != lastSent_ || (scrubbed_ && exact_))
+            TheApp().SeekTimeline(t, e.cancelled || exact_);
+    }
     dragging_ = false;
     Invalidate();
     return true;
@@ -1116,7 +1137,7 @@ void SeekBar::Paint(Painter& p) {
         if (ui::AnimFloat::ReducedMotion()) {
             p.Fill(t, line.Fade(0.5f), 3.0f);  // no motion: the track lit steadily
         } else {
-            if (!sweep_.Active()) {
+            if (loading && !sweep_.Active()) {
                 sweep_.Set(0);
                 sweep_.To(1, 1100, ui::Ease::InOut);
             }
@@ -1125,6 +1146,9 @@ void SeekBar::Paint(Painter& p) {
             p.Fill({t.x - seg + (t.w + seg) * sweep_.Get(), t.y, seg, t.h}, line, 3.0f);
             p.PopClip();
         }
+    } else if (sweep_.Active()) {
+        // An invisible sweep otherwise keeps every window rendering until the full 1.1 s elapses.
+        sweep_.Set(0);
     }
     if (loading) return;
     if (!s.fileLoaded || s.duration <= 0) return;
@@ -1177,9 +1201,12 @@ void SeekBar::Paint(Painter& p) {
         p.Fill({std::round(ax) - 1, t.y, 2, t.h}, P().accent);
         if (bx > ax) p.Fill({std::round(bx) - 1, t.y, 2, t.h}, P().accent);
     }
+    float lastMark = -1;
     for (const Chapter& c : s.chapters) {
         if (c.time <= 0 || c.time >= s.duration) continue;  // a mark past the end would sit beyond the bar
         const float cx = std::round(t.x + t.w * static_cast<float>(c.time / s.duration));
+        if (cx == lastMark && !overVideo) continue;  // coincident opaque ticks
+        lastMark = cx;
         if (slim)
             // A 4-8 DIP track has no room for a tick inside it: a 2 DIP gap in the track (uosc).
             p.Fill({cx - 1, t.y, 2, t.h}, P().bgChrome);

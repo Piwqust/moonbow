@@ -136,7 +136,41 @@ void ScreenColor::Start() {
     SHCreateDirectoryExW(nullptr, lut.c_str(), nullptr);
     Mpv().ApplySetting("icc-cache-dir", WideToUtf8(lut));
     // The whole map as text: sub-property observers miss changes after a track switch.
-    paramsObserver_ = Mpv().Observe("video-params", MPV_FORMAT_STRING, [this](const mpv_event_property& e) { OnVideoParams(e); });
+    Mpv().Observe("video-params", MPV_FORMAT_STRING, [this](const mpv_event_property& e) { OnVideoParams(e); });
+    // The decoder's original tags and track details are for the report. Never wait on mpv's
+    // core for them while it is opening or reconfiguring the video output.
+    Mpv().Observe("video-dec-params", MPV_FORMAT_STRING, [this](const mpv_event_property& e) {
+        const char* text = e.format == MPV_FORMAT_STRING && e.data ? *static_cast<char**>(e.data) : nullptr;
+        const auto dec = text ? NodeJson(text) : std::nullopt;
+        clip_.markedMatrix = dec && dec->GetString("colormatrix") != "auto";
+        clip_.markedPrimaries = dec && dec->GetString("primaries") != "auto";
+        clip_.markedGamma = dec && dec->GetString("gamma") != "auto";
+        clip_.markedLevels = dec && dec->GetString("colorlevels") != "auto";
+        changed.Emit();
+    });
+    playerConn_ = Connect(TheApp().playerChanged, [this](unsigned m) {
+        if (m & kChangeTracks) changed.Emit();
+        // A new file can have exactly the previous one's video parameters. Recheck Windows
+        // once per load even then, never for every change in a stream's HDR metadata.
+        const auto& s = Mpv().State();
+        if ((m & kChangeSettled) && s.fileLoaded && s.loadSerial != screenSerial_) {
+            screenSerial_ = s.loadSerial;
+            // Start, display changes and moves already supplied this monitor's plan.
+            // Revalidate it after the first frame. DXGI and ICC reads can stall for
+            // several frames. A newer file or a synchronous refresh wins the race.
+            TheApp().RunInBackground([this, monitor = monitor_, read = reads_, serial = screenSerial_] {
+                auto facts = gfx::ReadDisplay(monitor);
+                auto screen = ToScreen(facts, ParseEdid(facts.edid.data(), facts.edid.size()));
+                return [this, read, serial, facts = std::move(facts), screen = std::move(screen)]() mutable {
+                    if (reads_ != read || Mpv().State().loadSerial != serial || facts.gdiName.empty()) return;
+                    facts_ = std::move(facts);
+                    screen_ = std::move(screen);
+                    ++reads_;
+                    Update(false);
+                };
+            });
+        }
+    });
     configToken_ = Cfg().Subscribe("video.", [this](const std::string& key) {
         if (key == "video.colorMode" || key == "video.displayGamma" || key == "video.colorProfile" || key == "video.iccIntent" ||
             key == "video.hdr" || key == "video.hue" || key == "video.saturation" || key == "video.contrast" ||
@@ -162,14 +196,18 @@ void ScreenColor::ReadScreen() {
     monitor_ = w && w->Hwnd() ? MonitorFromWindow(w->Hwnd(), MONITOR_DEFAULTTONEAREST)
                               : MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY);
     facts_ = gfx::ReadDisplay(monitor_);
-    edid_ = ParseEdid(facts_.edid.data(), facts_.edid.size());
-    screen_ = ToScreen(facts_, edid_);
+    screen_ = ToScreen(facts_, ParseEdid(facts_.edid.data(), facts_.edid.size()));
     ++reads_;
 }
 
 void ScreenColor::OnVideoParams(const mpv_event_property& e) {
-    clip_ = {};
-    file_ = {};
+    // video-dec-params is observed separately and may arrive in either order.
+    Clip next;
+    next.markedMatrix = clip_.markedMatrix;
+    next.markedPrimaries = clip_.markedPrimaries;
+    next.markedGamma = clip_.markedGamma;
+    next.markedLevels = clip_.markedLevels;
+    clip_ = std::move(next);
     const char* text = e.format == MPV_FORMAT_STRING && e.data ? *static_cast<char**>(e.data) : nullptr;
     if (auto params = text ? NodeJson(text) : std::nullopt) {
         clip_.video = true;
@@ -186,25 +224,8 @@ void ScreenColor::OnVideoParams(const mpv_event_property& e) {
         clip_.maxCll = params->GetNumber("max-cll");
         clip_.maxFall = params->GetNumber("max-fall");
         clip_.hdr10Plus = params->GetNumber("scene-max-r") > 0 || params->GetNumber("scene-max-g") > 0;
-        // What the file itself says: the fields the decoder left at "auto" were guessed by mpv.
-        if (auto dec = NodeJson(Mpv().GetPropertyString("video-dec-params"))) {
-            clip_.markedMatrix = dec->GetString("colormatrix") != "auto";
-            clip_.markedPrimaries = dec->GetString("primaries") != "auto";
-            clip_.markedGamma = dec->GetString("gamma") != "auto";
-            clip_.markedLevels = dec->GetString("colorlevels") != "auto";
-        }
-        // The video track: its codec and, when the container says, the Dolby Vision profile.
-        if (auto tracks = json::Parse(Mpv().GetPropertyString("track-list")); tracks && tracks->IsArray())
-            for (const json::Value& t : tracks->AsArray()) {
-                if (t.GetString("type") != "video" || !t.GetBool("selected")) continue;
-                file_.codec = t.GetString("codec");
-                file_.profile = t.GetString("codec-profile");
-                clip_.dolbyVisionProfile = static_cast<int>(t.GetInt("dolby-vision-profile"));
-                break;
-            }
     }
-    file_.hdr10Plus = clip_.hdr10Plus;
-    Update(true);  // the screen too: a file is the moment to see Windows' HDR switch from a while ago
+    Update(false);
 }
 
 displaycolor::Choice ScreenColor::ReadChoice() {
@@ -302,32 +323,38 @@ ScreenColor::Report ScreenColor::Describe() const {
     // --- the file ---
     if (clip_.video) {
         std::wstring video;
-        if (const wchar_t* name = CodecName(file_.codec)) video = name;
-        else if (!file_.codec.empty()) video = Utf8ToWide(file_.codec);
-        if (!file_.profile.empty()) video += (video.empty() ? L"" : L" ") + Utf8ToWide(file_.profile);
-        if (clip_.width > 0 && clip_.height > 0)
-            video += (video.empty() ? L"" : L" · ") + std::to_wstring(clip_.width) + L"×" + std::to_wstring(clip_.height);
+        Clip clip = clip_;
+        for (const Track& track : Mpv().State().tracks) {
+            if (track.type != L"video" || !track.selected) continue;
+            if (const wchar_t* name = CodecName(WideToUtf8(track.codec))) video = name;
+            else video = track.codec;
+            if (!track.codecProfile.empty()) video += (video.empty() ? L"" : L" ") + track.codecProfile;
+            clip.dolbyVisionProfile = track.dolbyVisionProfile;
+            break;
+        }
+        if (clip.width > 0 && clip.height > 0)
+            video += (video.empty() ? L"" : L" · ") + std::to_wstring(clip.width) + L"×" + std::to_wstring(clip.height);
         r.file.push_back({Tr(L"Video"), video.empty() ? std::wstring(L"—") : video});
-        r.file.push_back({Tr(L"Color standard"), StandardName(clip_)});
-        r.file.push_back({Tr(L"Range"), clip_.levels == "full" ? Tr(L"Full (0–255)") : Tr(L"Limited (16–235)")});
+        r.file.push_back({Tr(L"Color standard"), StandardName(clip)});
+        r.file.push_back({Tr(L"Range"), clip.levels == "full" ? Tr(L"Full (0–255)") : Tr(L"Limited (16–235)")});
         std::wstring depth;
-        if (const int bits = BitDepth(clip_.pixelFormat)) depth = Fmt(Tr(L"{0} bit"), {std::to_wstring(bits)});
-        const std::string sub = Subsampling(clip_.pixelFormat);
+        if (const int bits = BitDepth(clip.pixelFormat)) depth = Fmt(Tr(L"{0} bit"), {std::to_wstring(bits)});
+        const std::string sub = Subsampling(clip.pixelFormat);
         if (!sub.empty()) depth += (depth.empty() ? L"" : L", ") + Utf8ToWide(sub);
         if (!depth.empty()) r.file.push_back({Tr(L"Depth"), depth});
         std::wstring hdr = Tr(L"None");
-        if (clip_.Hdr() || clip_.dolbyVisionProfile > 0) {
-            hdr = clip_.gamma == "hlg" ? L"HLG" : L"HDR10";
-            if (clip_.dolbyVisionProfile > 0) hdr = Fmt(Tr(L"Dolby Vision, profile {0}"), {std::to_wstring(clip_.dolbyVisionProfile)});
-            if (clip_.hdr10Plus) hdr += L" + HDR10+";
-            if (clip_.maxLuma > 0) hdr += L" · " + Fmt(Tr(L"mastering {0} nits"), {Num(clip_.maxLuma)});
-            if (clip_.maxCll > 0) hdr += L" · MaxCLL " + Num(clip_.maxCll);
-            if (clip_.maxFall > 0) hdr += L" · MaxFALL " + Num(clip_.maxFall);
+        if (clip.Hdr() || clip.dolbyVisionProfile > 0) {
+            hdr = clip.gamma == "hlg" ? L"HLG" : L"HDR10";
+            if (clip.dolbyVisionProfile > 0) hdr = Fmt(Tr(L"Dolby Vision, profile {0}"), {std::to_wstring(clip.dolbyVisionProfile)});
+            if (clip.hdr10Plus) hdr += L" + HDR10+";
+            if (clip.maxLuma > 0) hdr += L" · " + Fmt(Tr(L"mastering {0} nits"), {Num(clip.maxLuma)});
+            if (clip.maxCll > 0) hdr += L" · MaxCLL " + Num(clip.maxCll);
+            if (clip.maxFall > 0) hdr += L" · MaxFALL " + Num(clip.maxFall);
         }
         r.file.push_back({Tr(L"HDR data"), hdr});
         std::wstring marked;
-        if (clip_.Marked() == 4) marked = Tr(L"Yes");
-        else if (clip_.Marked() == 0) marked = Fmt(Tr(L"No: assumed from the frame size or the container ({0})"), {StandardName(clip_)});
+        if (clip.Marked() == 4) marked = Tr(L"Yes");
+        else if (clip.Marked() == 0) marked = Fmt(Tr(L"No: assumed from the frame size or the container ({0})"), {StandardName(clip)});
         else marked = Tr(L"Partly: the rest is guessed");
         r.file.push_back({Tr(L"Marked in the file"), marked});
     }

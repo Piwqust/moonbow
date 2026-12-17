@@ -57,6 +57,7 @@
 #include <shobjidl.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <numeric>
 #include <random>
@@ -141,11 +142,14 @@ std::string ExplorerSortOrder(const std::wstring& dir) {
 }
 
 // playback.folderOrder for the files of `dir` (a folder path without the trailing backslash).
-std::string FolderOrder(const Config& config, std::wstring dir) {
-    const std::string order = config.GetString("playback.folderOrder");
+std::string FolderOrder(const std::string& order, std::wstring dir) {
     if (order != "explorer") return order;
     if (!dir.empty() && dir.back() == L':') dir += L'\\';  // Explorer shows a drive as "C:\"
+    // The shell query can need a round trip to Explorer. Folder walks run on their own STA.
+    const HRESULT co = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    if (FAILED(co)) return "name";
     const std::string shown = ExplorerSortOrder(dir);
+    CoUninitialize();
     return shown.empty() ? "name" : shown;
 }
 
@@ -156,11 +160,6 @@ std::wstring FolderOf(const std::wstring& path) {
 
 bool IsUrl(const std::wstring& s) {
     return s.find(L"://") != std::wstring::npos;
-}
-
-bool IsDirectory(const std::wstring& path) {
-    const DWORD a = GetFileAttributesW(library::LongPath(path).c_str());
-    return a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY);
 }
 
 bool IsPlaylistFile(const std::wstring& path) {
@@ -502,36 +501,6 @@ void App::OnWorkerDone() {
         if (!quitting_) fn();
 }
 
-void App::ExpandFolders(std::vector<std::wstring> paths, std::function<void(std::vector<std::wstring>)> then) {
-    auto isFolder = [](const std::wstring& p) { return !IsUrl(p) && IsDirectory(p); };
-    if (std::none_of(paths.begin(), paths.end(), isFolder)) {
-        then(std::move(paths));
-        return;
-    }
-    // The settings and an Explorer window's sort order are read here, on the UI thread.
-    std::vector<std::pair<std::wstring, std::string>> entries;  // a path; for a folder, its order
-    for (std::wstring& p : paths) {
-        std::string order = isFolder(p) ? FolderOrder(config_, p) : std::string();
-        entries.emplace_back(std::move(p), std::move(order));
-    }
-    const bool recursive = config_.GetString("library.openFolder") != "folder";
-    ++folderWalks_;
-    launchWalk_ = launchWalk_ || launchAt_ >= 0;
-    RunInBackground([this, entries = std::move(entries), recursive, then = std::move(then)]() -> std::function<void()> {
-        std::vector<std::wstring> files;
-        for (const auto& [path, order] : entries) {
-            if (order.empty())
-                files.push_back(path);
-            else
-                for (std::wstring& f : MediaInFolder(path, recursive, order)) files.push_back(std::move(f));
-        }
-        return [this, files = std::move(files), then] {  // `this` is used on the UI thread only
-            if (--folderWalks_ == 0) launchWalk_ = false;
-            then(files);
-        };
-    });
-}
-
 void App::PlayByItself(const std::function<void()>& play) {
     const uint64_t request = openRequest_;
     play();
@@ -606,7 +575,10 @@ int App::Run(HINSTANCE instance, std::vector<std::wstring> args) {
         queue_.SetShuffle(config_.GetBool("playback.shuffle"));
     }
     queue_.changed.Connect([this] {
-        if (!settingCurrent_) SyncNextInPlayer();
+        if (!settingCurrent_) {
+            ++folderJob_;
+            SyncNextInPlayer();
+        }
     });
     queue_.reordered.Connect([this] { RememberFolderOrder(); });
     Trace("config loaded");
@@ -617,6 +589,10 @@ int App::Run(HINSTANCE instance, std::vector<std::wstring> args) {
     // From now on other launches find this window: theirs join these files (OnCopyData).
     forwarded_ = pendingOpen_;
     forwardedAt_ = ui::AnimFloat::Now();
+    // Both HWNDs now exist. Load mpv in parallel with window placement and shell integration.
+    UpdatePowerSaving();  // MpvOptions reads it
+    if (!config_.GetBool("performance.lazyPlayerInit") || !pendingOpen_.empty())
+        EnsurePlayerStarted(pendingOpen_.empty());
     RestoreWindowPlacement();
     if (!IsWindowVisible(main_->Hwnd())) main_->Show();
     if (!pendingOpen_.empty()) {
@@ -636,17 +612,13 @@ int App::Run(HINSTANCE instance, std::vector<std::wstring> args) {
     InitDetachedWindows();
     system_.Attach(main_->Hwnd());
     Trace("window shown");
-    // The GPU device started in wWinMain; libmpv starts after the window is up.
     gfx::Gpu::Get().NotifyWhenReady(main_->Hwnd(), ui::Host::kDeviceReadyMessage);
-    // MpvOptions already expands general.extraOptions (quotes, --no-x) and puts it last.
-    UpdatePowerSaving();  // before the options: they read it
     // AC/battery and energy saver changes reach the main window as WM_POWERBROADCAST (for the
     // process's life: the handles are not kept).
     static const GUID kAcDcPowerSource = {0x5d3e9a59, 0xe9d5, 0x4b00, {0xa6, 0xbd, 0xff, 0x34, 0xff, 0x51, 0x65, 0x48}};
     static const GUID kPowerSavingStatus = {0xe00958c0, 0xc213, 0x4ace, {0xac, 0x77, 0xfe, 0xcc, 0xed, 0x2e, 0xee, 0xa5}};
     RegisterPowerSettingNotification(main_->Hwnd(), &kAcDcPowerSource, DEVICE_NOTIFY_WINDOW_HANDLE);
     RegisterPowerSettingNotification(main_->Hwnd(), &kPowerSavingStatus, DEVICE_NOTIFY_WINDOW_HANDLE);
-    if (!config_.GetBool("performance.lazyPlayerInit") || !pendingOpen_.empty()) EnsurePlayerStarted();
 
     // Stores and the library scan load after the window is up.
     history_.Load();
@@ -660,10 +632,14 @@ int App::Run(HINSTANCE instance, std::vector<std::wstring> args) {
     library_.SetWatchNotify(main_->Hwnd(), kLibraryWatchMessage);
     library_.SetWatchEnabled(config_.GetBool("library.watchFolders"));
     thumbnails_.SetNotifyWindow(main_->Hwnd(), kThumbnailsMessage);
-    if (config_.GetBool("library.scanOnStartup"))
-        library_.Rescan();
+    // A double-click on one video shouldn't compete for disk and CPU with a full
+    // library scan. Release it at the first picture, or after a bounded wait even
+    // if the input is unreadable, a slow share or a folder with a video extension.
+    if (!library_.Roots().empty() && pendingOpen_.size() == 1 && !IsUrl(pendingOpen_.front()) &&
+        library::KindOf(pendingOpen_.front()) == library::MediaKind::Video)
+        scanTimer_ = main_->StartWorkTimer(1000, [this] { StartLibraryScan(); });
     else
-        library_.ShowCached();  // the last scan's files, without walking the folders
+        StartLibraryScan();
     started_ = true;
     ControlLayoutChanged().Connect([this] { SetUiValue("controls.layout", CurrentControlLayout().Serialize()); });
     main_->StartTimer(3000, [this] { FlushStores(true); }, true);
@@ -747,10 +723,27 @@ int App::Run(HINSTANCE instance, std::vector<std::wstring> args) {
     return static_cast<int>(msg.wParam);
 }
 
-void App::EnsurePlayerStarted() {
+void App::StartLibraryScan() {
+    if (scanTimer_) main_->CancelTimer(scanTimer_);
+    scanTimer_ = 0;
+    if (quitting_ || library_.Generation() != 0) return;  // already scanned by a folder change
+    if (config_.GetBool("library.scanOnStartup"))
+        library_.Rescan();
+    else
+        library_.ShowCached();
+}
+
+void App::EnsurePlayerStarted(bool warmVideo) {
     if (playerStarted_ || quitting_ || !main_) return;
     playerStarted_ = true;
-    player_.SetStartOptions(MpvOptions(config_));
+    auto options = MpvOptions(config_);
+    // Eager library start only. Prepare the hidden child output while the user chooses
+    // a file. Avoid starting a second GPU device for music, lazy loading or power saving.
+    // Keep explicit command-line options last and leave custom mpv.conf setups alone.
+    if (warmVideo && !powerSaving_ && config_.GetBool("video.enabled") && route().section != Section::Music &&
+        GetFileAttributesW(DataFilePath(L"mpv.conf").c_str()) == INVALID_FILE_ATTRIBUTES)
+        options.insert(options.begin(), {"force-window", "yes"});
+    player_.SetStartOptions(std::move(options));
     player_.rememberPosition = config_.GetBool("privacy.rememberPosition");
     player_.onTrackChoice = OnTrackChoice;
     player_.audioResumeAt = [this](const std::wstring& path) { return AudioResumePoint(path); };
@@ -786,6 +779,10 @@ void App::OnPlayerReady(bool ok) {
 void App::OnPlayerEvents() {
     if (quitting_) return;  // mpv is being destroyed on the shutdown thread
     unsigned changes = player_.ProcessEvents();
+    if (seekTimer_ && player_.State().seekTarget < 0) {
+        main_->CancelTimer(seekTimer_);
+        seekTimer_ = 0;
+    }
     if (!changes) return;
     const PlayerState& s = player_.State();
     if (changes & (kChangeState | kChangeFile | kChangeTracks))
@@ -827,8 +824,8 @@ void App::OnPlayerEvents() {
     }
     // Before CheckPlayerHold: the player it shows has its picture.
     if (openAt_ >= 0 && ((changes & kChangeError) || (s.loadSerial > openSerial_ && s.shownSerial == s.loadSerial))) {
-        openAt_ = -1;
-        if (main_) main_->RequestRender();  // the loading line goes
+        EndOpening();
+        if (scanTimer_) StartLibraryScan();
     }
     if (const QueueItem* item = PlayingItem();
         item && (changes & kChangeSettled) && s.loadSerial != recordedSerial_ && config_.GetBool("privacy.saveHistory")) {
@@ -892,14 +889,23 @@ void App::OnPlaybackEnded() {
     const std::string finished = config_.GetString("playback.whenFinished");
     const QueueItem* item = queue_.CurrentItem();
     if (finished == "next" && item && item->path.find(L"://") == std::wstring::npos) {
-        // Continue with the file after this one in its folder.
-        const auto siblings = ListSiblingMedia(item->path, FolderOrder(config_, FolderOf(item->path)));
-        for (size_t i = 0; i + 1 < siblings.size(); ++i)
-            if (_wcsicmp(siblings[i].c_str(), item->path.c_str()) == 0) {
-                const std::wstring next = siblings[i + 1];
+        // The user can move on, edit the queue or replay while Explorer or a share answers.
+        ++folderWalks_;
+        RunInBackground([this, file = item->path, sort = config_.GetString("playback.folderOrder"),
+                         job = ++folderJob_, touches = player_.Touches()] {
+            const auto siblings = ListSiblingMedia(file, FolderOrder(sort, FolderOf(file)));
+            std::wstring next;
+            for (size_t i = 0; i + 1 < siblings.size(); ++i)
+                if (_wcsicmp(siblings[i].c_str(), file.c_str()) == 0) {
+                    next = siblings[i + 1];
+                    break;
+                }
+            return [this, job, touches, next] {
+                if (--folderWalks_ == 0) launchWalk_ = false;
+                if (job != folderJob_ || next.empty() || player_.Touches() != touches || !player_.State().eof) return;
                 PlayByItself([this, &next] { BuildFolderQueue(next); });
-                return;
-            }
+            };
+        });
     } else if (finished == "close") {
         Quit();
     }
@@ -1104,38 +1110,95 @@ bool AddedAsSubtitles(const std::vector<std::wstring>& paths) {
     return true;
 }
 
-// Missing files: say so instead of playing something else from that folder.
-std::vector<std::wstring> ExistingOnly(const std::vector<std::wstring>& paths) {
-    std::vector<std::wstring> existing;
-    std::wstring missing;
-    for (const auto& p : paths) {
-        if (IsUrl(p) || GetFileAttributesW(library::LongPath(p).c_str()) != INVALID_FILE_ATTRIBUTES)
-            existing.push_back(p);
-        else if (missing.empty())
-            missing = p;
-    }
-    if (!missing.empty())
-        ShowToast(TheApp().main(), Fmt(Tr(L"File not found: {0}"), {FileNameOf(missing)}), "info", 4000);
-    return existing;
+void MissingFile(const std::wstring& path) {
+    ShowToast(TheApp().main(), Fmt(Tr(L"File not found: {0}"), {FileNameOf(path)}), "info", 4000);
 }
 
-// The entries of an .m3u as queue items; false (with a toast) when it can't be read.
-bool ReadPlaylistItems(const std::wstring& path, std::vector<QueueItem>* out) {
-    std::vector<library::PlaylistItem> entries;
+// Read and expand the inputs without touching the UI or the live library. In particular,
+// an .m3u8 can contain tens of thousands of entries. Only the result crosses threads.
+struct QueueInputs {
+    std::vector<QueueItem> items;
+    std::wstring missing, unreadable, name;
     size_t blocked = 0;
-    if (!library::ReadM3u(path, &entries, 0, &blocked) || (entries.empty() && !blocked)) {
-        ShowToast(TheApp().main(), Fmt(Tr(L"Couldn't read the playlist {0}"), {FileNameOf(path)}), "info", 4000);
-        return false;
+    std::vector<size_t> streams;  // torrent titles need the UI thread's metadata store
+
+    void Add(std::wstring path) {
+        if (torrent::IsStreamUrl(path)) streams.push_back(items.size());
+        auto title = IsUrl(path) ? path : FileNameOf(path);
+        items.push_back({std::move(path), std::move(title)});
     }
-    if (blocked)
-        ShowToast(TheApp().main(),
-                  Fmt(Tr(L"Skipped lines a playlist may not open: {0}"), {std::to_wstring(blocked)}), "info", 6000);
-    if (entries.empty()) return false;
-    for (auto& e : entries) out->push_back({std::move(e.path), std::move(e.title), e.duration});
-    return true;
-}
+
+    void Playlist(const std::wstring& path) {
+        std::vector<library::PlaylistItem> entries;
+        size_t skipped = 0;
+        if (!library::ReadM3u(path, &entries, 0, &skipped) || (entries.empty() && !skipped)) {
+            if (unreadable.empty()) unreadable = path;
+            return;
+        }
+        blocked += skipped;
+        if (items.empty()) items.reserve(entries.size());
+        for (auto& e : entries) items.push_back({std::move(e.path), std::move(e.title), e.duration});
+    }
+
+    void Finish() {
+        if (!missing.empty()) MissingFile(missing);
+        if (!unreadable.empty())
+            ShowToast(TheApp().main(), Fmt(Tr(L"Couldn't read the playlist {0}"), {FileNameOf(unreadable)}), "info", 4000);
+        if (blocked)
+            ShowToast(TheApp().main(),
+                      Fmt(Tr(L"Skipped lines a playlist may not open: {0}"), {std::to_wstring(blocked)}), "info", 6000);
+        for (size_t i : streams) items[i].title = torrents::Title(items[i].path);
+    }
+};
 
 }  // namespace
+
+void App::CollectInputs(std::vector<std::wstring> paths, bool append) {
+    ++folderWalks_;
+    launchWalk_ = launchWalk_ || launchAt_ >= 0;
+    pendingAdds_ = std::make_shared<std::vector<std::wstring>>();
+    collectingRequest_ = openRequest_;
+    RunInBackground([this, paths = std::move(paths), append, request = openRequest_, adds = pendingAdds_,
+                     recursive = config_.GetString("library.openFolder") != "folder",
+                     sort = config_.GetString("playback.folderOrder")]() mutable {
+        QueueInputs result;
+        result.items.reserve(paths.size());
+        std::wstring only;
+        size_t found = 0;
+        for (auto& path : paths) {
+            const bool url = IsUrl(path);
+            const DWORD attr = url ? 0 : GetFileAttributesW(library::LongPath(path).c_str());
+            if (attr == INVALID_FILE_ATTRIBUTES) {
+                if (result.missing.empty()) result.missing = path;
+                continue;
+            }
+            if (++found == 1 && paths.size() > 1) only = path;
+            if (attr & FILE_ATTRIBUTE_DIRECTORY) {
+                for (auto& file : MediaInFolder(path, recursive, FolderOrder(sort, path))) result.Add(std::move(file));
+            } else if (!url && (append || paths.size() == 1) && IsPlaylistFile(path)) {
+                if (!append) result.name = library::StemOf(path);
+                result.Playlist(path);
+            } else {
+                result.Add(std::move(path));
+            }
+        }
+        return [this, append, request, adds, found, only = std::move(only), result = std::move(result)]() mutable {
+            if (--folderWalks_ == 0) launchWalk_ = false;
+            if (pendingAdds_ == adds) pendingAdds_.reset();
+            if (request != openRequest_) return;
+            result.Finish();
+            // Exactly one surviving input from a selection keeps the single-file rules
+            // (including discs, playlists and the folder queue).
+            if (!append && found == 1 && !only.empty())
+                Open({only});
+            else if (append && !result.items.empty())
+                AppendItems(std::move(result.items));
+            else if (!result.items.empty())
+                PlayQueueItems(std::move(result.items), 0, std::move(result.name));
+            if (!adds->empty()) Enqueue(*adds);
+        };
+    });
+}
 
 void App::Enqueue(const std::vector<std::wstring>& paths) {
     if (paths.empty()) return;
@@ -1148,32 +1211,34 @@ void App::Enqueue(const std::vector<std::wstring>& paths) {
         return;
     }
     if (AddedAsSubtitles(paths)) return;
-    ExpandFolders(ExistingOnly(paths), [this](const std::vector<std::wstring>& files) {
-        std::vector<QueueItem> items;
-        for (const auto& p : files) {
-            if (!IsUrl(p) && IsPlaylistFile(p))
-                ReadPlaylistItems(p, &items);  // its tracks, not the .m3u as one line
-            else
-                items.push_back(ItemFor(p));
-        }
-        if (items.empty()) return;
-        const long long added = static_cast<long long>(items.size());
-        const int first = static_cast<int>(queue_.Items().size());
-        queue_.Add(std::move(items));
-        // Nothing plays yet: the first added item starts, as with the queue's own "+" button.
-        if (!player_.State().fileLoaded && pendingOpen_.empty() && pendingIndex_ < 0) {
-            PlayByItself([this, first] { PlayIndex(first, false); });
-            return;
-        }
-        ShowToast(main_.get(), Fmt(Tr(L"Added to the queue: {0}"), {std::to_wstring(added)}), "list");
-    });
+    if (pendingAdds_ && collectingRequest_ == openRequest_) {
+        pendingAdds_->insert(pendingAdds_->end(), paths.begin(), paths.end());
+        return;
+    }
+    if (paths.size() == 1 && (IsUrl(paths[0]) || !IsPlaylistFile(paths[0]))) {
+        const DWORD attr = IsUrl(paths[0]) ? 0 : GetFileAttributesW(library::LongPath(paths[0]).c_str());
+        if (attr == INVALID_FILE_ATTRIBUTES) return MissingFile(paths[0]);
+        if (!(attr & FILE_ATTRIBUTE_DIRECTORY)) return AppendItems({ItemFor(paths[0])});
+    }
+    CollectInputs(paths, true);
+}
+
+void App::AppendItems(std::vector<QueueItem> items) {
+    const long long added = static_cast<long long>(items.size());
+    const int first = static_cast<int>(queue_.Items().size());
+    queue_.Add(std::move(items));
+    if (!player_.State().fileLoaded && pendingOpen_.empty() && pendingIndex_ < 0 && openAt_ < 0) {
+        PlayByItself([this, first] { PlayIndex(first, false); });
+        return;
+    }
+    ShowToast(main_.get(), Fmt(Tr(L"Added to the queue: {0}"), {std::to_wstring(added)}), "list");
 }
 
 // A folder's queue in the order the user gave it last time (ui.json "queue.folderOrders":
 // {"<folder, lower case>": ["<name relative to it>", ...]}, the latest last, at most 200 folders).
-std::vector<std::wstring> App::SavedFolderOrder(const std::wstring& folder) const {
+static std::vector<std::wstring> SavedFolderOrder(const std::wstring& folder, const std::string& orders) {
     std::vector<std::wstring> out;
-    const auto doc = json::Parse(UiValue("queue.folderOrders"));
+    const auto doc = json::Parse(orders);
     if (!doc) return out;
     if (const json::Value* list = doc->Find(json::ToUtf8(library::PathKey(folder))))
         for (const json::Value& v : list->AsArray())
@@ -1200,36 +1265,49 @@ void App::RememberFolderOrder() {
     SetUiValue("queue.folderOrders", json::Serialize(doc));
 }
 
-void App::BuildFolderQueue(const std::wstring& file) {
+void App::BuildFolderQueue(std::wstring file) {
     if (!config_.GetBool("playback.folderAsPlaylist")) {
         PlayQueueItems({ItemFor(file)}, 0);
         return;
     }
     const std::wstring folder = FolderOf(file);
-    std::vector<std::wstring> siblings =
-        ApplySavedOrder(ListSiblingMedia(file, FolderOrder(config_, folder)), folder, SavedFolderOrder(folder));
-    // Same kind only: a song doesn't pull the folder's videos into the queue (nor a film its .ac3).
-    const bool audio = library::KindOf(file) == library::MediaKind::Audio;
-    std::vector<QueueItem> items;
-    int index = -1;
-    for (const auto& s : siblings) {
-        if ((library::KindOf(s) == library::MediaKind::Audio) != audio) continue;
-        if (_wcsicmp(s.c_str(), file.c_str()) == 0) index = static_cast<int>(items.size());
-        items.push_back(ItemFor(s));
-    }
-    // A file the sibling scan doesn't list (no media extension: a .pls) plays alone; its folder's
-    // first file must not play in its place.
-    if (index < 0) {
-        items = {ItemFor(file)};
-        index = 0;
-    }
-    const size_t slash = file.find_last_of(L"\\/");
-    PlayQueueItems(std::move(items), index, slash == std::wstring::npos ? L"" : FileNameOf(file.substr(0, slash)));
+    // Start the chosen file immediately. The worker only fills in the queue around it.
+    PlayQueueItems({ItemFor(file)}, 0, FileNameOf(folder));
     folderQueue_ = folder;
+    if (folder.empty() || !library::IsMediaPath(file)) return;
+    ++folderWalks_;
+    RunInBackground([this, job = ++folderJob_, file = std::move(file), folder,
+                     sort = config_.GetString("playback.folderOrder"), orders = UiValue("queue.folderOrders")] {
+        auto paths = ApplySavedOrder(ListSiblingMedia(file, FolderOrder(sort, folder)), folder,
+                                     SavedFolderOrder(folder, orders));
+        const auto kind = library::KindOf(file);
+        std::vector<QueueItem> items;
+        items.reserve(paths.size());
+        int index = -1;
+        for (auto& path : paths) {
+            if (library::KindOf(path) != kind) continue;
+            if (_wcsicmp(path.c_str(), file.c_str()) == 0) index = static_cast<int>(items.size());
+            auto title = FileNameOf(path);
+            items.push_back({std::move(path), std::move(title)});
+        }
+        return [this, job, index, items = std::move(items)]() mutable {
+            if (--folderWalks_ == 0) launchWalk_ = false;
+            if (job != folderJob_ || index < 0 || items.size() < 2 || !queue_.CurrentItem()) return;
+            // Keep the exact path handed to mpv and any title/duration learned during the walk.
+            items[static_cast<size_t>(index)] = *queue_.CurrentItem();
+            if (pendingIndex_ >= 0) pendingIndex_ = index;
+            settingCurrent_ = true;
+            queue_.Set(std::move(items), index, queue_.Name());
+            settingCurrent_ = false;
+            // idle-active may still reflect the previous file while loadfile is in flight.
+            SyncNextInPlayer(openAt_ >= 0);
+        };
+    });
 }
 
 void App::Open(const std::vector<std::wstring>& paths) {
     if (paths.empty()) return;
+    if (AddedAsSubtitles(paths)) return;  // keep an in-flight folder queue for the same video
     if (main_) EnsurePlayerStarted();
     ++openRequest_;
     if (!engineReady_ && !main_) {
@@ -1239,6 +1317,7 @@ void App::Open(const std::vector<std::wstring>& paths) {
     }
     // Magnet links, info hashes and .torrent files stream (app/Torrents).
     if (torrents::Any(paths)) {
+        ++folderJob_;
         const std::vector<std::wstring> inputs = paths;
         // A launch's request is taken here: a link waiting for its file list must not open again
         // once mpv is ready.
@@ -1246,50 +1325,61 @@ void App::Open(const std::vector<std::wstring>& paths) {
         torrents::Open(inputs);
         return;
     }
-    if (AddedAsSubtitles(paths)) return;
-    const std::vector<std::wstring> existing = ExistingOnly(paths);
-    if (existing.empty()) return;
-    if (existing.size() != paths.size()) {
-        Open(existing);
+    if (paths.size() > 1 || (!IsUrl(paths[0]) && IsPlaylistFile(paths[0]))) {
+        pendingOpen_.clear();
+        pendingIndex_ = -1;
+        ++folderJob_;
+        CollectInputs(paths, false);
         return;
     }
-    // Playlist files become the queue.
-    if (paths.size() == 1 && IsPlaylistFile(paths[0])) {
-        std::vector<QueueItem> items;
-        if (!ReadPlaylistItems(paths[0], &items)) return;
-        std::wstring name = FileNameOf(paths[0]);
-        if (const size_t dot = name.find_last_of(L'.'); dot != std::wstring::npos) name.resize(dot);
-        PlayQueueItems(std::move(items), 0, std::move(name));
-        return;
-    }
-    if (paths.size() == 1 && !IsUrl(paths[0])) {
+    if (!IsUrl(paths[0])) {
+        const DWORD attr = GetFileAttributesW(library::LongPath(paths[0]).c_str());
+        if (attr == INVALID_FILE_ATTRIBUTES) return MissingFile(paths[0]);
+        const bool folderInput = (attr & FILE_ATTRIBUTE_DIRECTORY) != 0;
+        // Ordinary media needs just the one attribute query above, including on a share.
+        if (!folderInput && library::IsMediaPath(paths[0])) return BuildFolderQueue(paths[0]);
         // A DVD or Blu-ray (an .iso, a disc folder): mpv plays it as a disc, with its menus.
         if (const std::wstring disc = library::DiscEntry(paths[0]); !disc.empty()) {
             std::wstring title = paths[0];
             while (title.size() > 3 && (title.back() == L'\\' || title.back() == L'/')) title.pop_back();
             title = FileNameOf(title);
-            if (const size_t dot = title.find_last_of(L'.'); dot != std::wstring::npos && !IsDirectory(paths[0]))
+            if (const size_t dot = title.find_last_of(L'.'); dot != std::wstring::npos && !folderInput)
                 title.resize(dot);
             QueueItem item = ItemFor(disc);
             item.title = title;
             PlayQueueItems({item}, 0, title);
             return;
         }
-        if (IsDirectory(paths[0])) {
+        if (folderInput) {
             std::wstring folder = paths[0];
             while (folder.size() > 3 && (folder.back() == L'\\' || folder.back() == L'/')) folder.pop_back();
             pendingOpen_.clear();  // the walk takes a launch's request (and any queue waiting for mpv)
             pendingIndex_ = -1;
-            ExpandFolders({folder}, [this, folder, request = openRequest_](const std::vector<std::wstring>& files) {
-                if (request != openRequest_) return;  // something else was asked for since
+            ++folderJob_;
+            ++folderWalks_;
+            launchWalk_ = launchWalk_ || launchAt_ >= 0;
+            // Build the entire ordered queue on the worker. Posting only paths used to copy
+            // thousands of strings and parse every saved folder order on the UI thread.
+            RunInBackground([this, folder, request = openRequest_, recursive = config_.GetString("library.openFolder") != "folder",
+                             sort = config_.GetString("playback.folderOrder"), orders = UiValue("queue.folderOrders")] {
+                auto paths = ApplySavedOrder(MediaInFolder(folder, recursive, FolderOrder(sort, folder)), folder,
+                                             SavedFolderOrder(folder, orders));
                 std::vector<QueueItem> items;
-                for (const auto& f : ApplySavedOrder(files, folder, SavedFolderOrder(folder))) items.push_back(ItemFor(f));
-                if (items.empty()) {
-                    ShowToast(main_.get(), Tr(L"No media files in this folder"), "folder");
-                    return;
+                items.reserve(paths.size());
+                for (auto& path : paths) {
+                    auto title = FileNameOf(path);
+                    items.push_back({std::move(path), std::move(title)});
                 }
-                PlayQueueItems(std::move(items), 0, FileNameOf(folder));
-                folderQueue_ = folder;
+                return [this, request, folder, items = std::move(items)]() mutable {
+                    if (--folderWalks_ == 0) launchWalk_ = false;
+                    if (request != openRequest_) return;
+                    if (items.empty()) {
+                        ShowToast(main_.get(), Tr(L"No media files in this folder"), "folder");
+                        return;
+                    }
+                    PlayQueueItems(std::move(items), 0, FileNameOf(folder));
+                    folderQueue_ = folder;
+                };
             });
             return;
         }
@@ -1298,19 +1388,48 @@ void App::Open(const std::vector<std::wstring>& paths) {
     }
     pendingOpen_.clear();
     pendingIndex_ = -1;
-    ExpandFolders(paths, [this, request = openRequest_](const std::vector<std::wstring>& files) {
-        if (request != openRequest_) return;
-        std::vector<QueueItem> items;
-        for (const auto& p : files) items.push_back(ItemFor(p));
-        PlayQueueItems(std::move(items), 0);
-    });
+    ++folderJob_;
+    PlayQueueItems({ItemFor(paths[0])}, 0);
 }
 
 void App::PlayQueueItems(std::vector<QueueItem> items, int index, std::wstring name, bool showPlayer) {
     if (items.empty()) return;
     folderQueue_.clear();  // the callers that play a folder set it again
-    queue_.Set(std::move(items), index, std::move(name));
+    ++folderJob_;
+    settingCurrent_ = true;  // loadfile replaces the old playlist, including its next item
+    auto previous = queue_.Set(std::move(items), index, std::move(name));
+    settingCurrent_ = false;
     PlayIndex(queue_.Current(), showPlayer);
+    // Switching out of a large playlist can free hundreds of thousands of strings.
+    // Only the old data goes to the pool. If submission fails, free it here.
+    if (previous.size() >= 4096) {
+        using Items = std::vector<QueueItem>;
+        auto old = std::make_unique<Items>(std::move(previous));
+        auto dispose = [](PTP_CALLBACK_INSTANCE, void* data) { delete static_cast<Items*>(data); };
+        if (TrySubmitThreadpoolCallback(dispose, old.get(), nullptr)) old.release();
+    }
+}
+
+void App::SeekTimeline(double seconds, bool exact) {
+    player_.SeekTimeline(seconds, exact);
+    // A damaged index can leave mpv without a restart event. Never leave the
+    // temporary pause or the optimistic time on screen indefinitely.
+    main_->CancelTimer(seekTimer_);
+    seekTimer_ = main_->StartTimer(3000, [this] {
+        seekTimer_ = 0;
+        if (quitting_ || player_.State().seekTarget < 0) return;
+        player_.FinishTimelineSeek();
+        playerChanged.Emit(kChangeSeek | kChangeTime);
+    });
+}
+
+void App::EndOpening() {
+    openAt_ = -1;
+    if (main_) {
+        main_->CancelTimer(loadingTimer_);
+        main_->RequestRender();  // the loading line goes
+    }
+    loadingTimer_ = 0;
 }
 
 void App::PlayIndex(int index, bool showPlayer) {
@@ -1318,18 +1437,23 @@ void App::PlayIndex(int index, bool showPlayer) {
     reconnecting_ = false;  // an open of the person's own (ScheduleReconnect says so again when it is the radio's)
     ++openRequest_;
     settingCurrent_ = true;
-    queue_.SetCurrent(index);
+    if (queue_.Current() != index) queue_.SetCurrent(index);
     settingCurrent_ = false;
     const QueueItem* item = queue_.CurrentItem();
     if (!item) return;
     // The wait runs from the launch for a file given at launch; an open still in flight keeps its
     // loading line.
-    if (openAt_ < 0) openAt_ = launchAt_ >= 0 ? launchAt_ : ui::AnimFloat::Now();
-    openSerial_ = player_.State().loadSerial;
-    if (main_) {
-        const double left = kLoadingLineMs - (ui::AnimFloat::Now() - openAt_);
-        main_->StartTimer(static_cast<UINT>(std::max(1.0, left)), [this] { main_->RequestRender(); });
+    if (openAt_ < 0) {
+        openAt_ = launchAt_ >= 0 ? launchAt_ : ui::AnimFloat::Now();
+        if (main_) {
+            const double left = kLoadingLineMs - (ui::AnimFloat::Now() - openAt_);
+            loadingTimer_ = main_->StartTimer(static_cast<UINT>(std::max(1.0, std::ceil(left))), [this] {
+                loadingTimer_ = 0;
+                main_->RequestRender();
+            });
+        }
     }
+    openSerial_ = player_.State().loadSerial;
     if (!engineReady_) {
         // Keep the queue (a playlist, a folder) as built: reopening the path would rebuild it
         // from the file's folder.
@@ -1346,8 +1470,7 @@ void App::PlayIndex(int index, bool showPlayer) {
     // "Start playing as soon as a file opens"; the next item of a running queue always plays.
     player_.SetPause(!config_.GetBool("playback.autoPlay") && !player_.State().fileLoaded);
     if (showPlayer && !playerShown_) {
-        // At launch there is no screen to keep: the player's frame comes at once (its picture
-        // fades in when it is up). Later the current screen stays until the first frame.
+        // At launch the player's frame comes at once. Later the current screen stays until the first frame.
         // A torrent's first picture waits for peers: the player comes at once and says so.
         if (main_ && main_->ContentShown() && !torrent::IsStreamUrl(item->path))
             HoldPlayer();
@@ -1441,11 +1564,14 @@ void App::Previous() {
 }
 
 void App::StopPlayback() {
+    ++folderJob_;
+    pendingIndex_ = -1;
+    pendingOpen_.clear();
     ++openRequest_;
     failedPath_.clear();
-    openAt_ = -1;
+    EndOpening();
     SaveHistoryPosition();
-    player_.Stop();
+    if (engineReady_) player_.Stop();
     if (main_ && main_->IsFullscreen()) main_->SetFullscreen(false);
     ShowPlayer(false);
 }
@@ -1702,6 +1828,7 @@ void App::GoForward() {
 }
 
 void App::ShowPlayer(bool show) {
+    if (!show && scanTimer_) StartLibraryScan();
     if (show) EnsurePlayerStarted();
     const bool held = playerPending_;
     if (held) {
@@ -2463,6 +2590,12 @@ bool App::AutomationCommand(const std::wstring& command, std::string* reply) {
             "\nqueue=" + std::to_string(queue_.Items().size()) + "\ncurrent=" + std::to_string(queue_.Current()) +
             "\nfullscreen=" + (w->IsFullscreen() ? "1" : "0") + "\npip=" + (w->PictureInPicture() ? "1" : "0") +
             "\npopups=" + std::to_string(w->PopupCount()) + "\n";
+        return true;
+    }
+
+    if (verb == "seek-state") {
+        const auto& s = player_.State();
+        r = "target=" + std::to_string(s.seekTarget) + " position=" + std::to_string(s.position);
         return true;
     }
 

@@ -93,7 +93,7 @@ public:
 
 private:
     std::wstring text_;
-    AnimFloat hover_;
+    AnimFloat hover_{0, AnimFloat::Impact::Paint};
 };
 
 // Square icon button with hover background. `active` paints the icon in the
@@ -110,7 +110,7 @@ public:
     void DebugInfo(std::string& out) const override;
 
 private:
-    AnimFloat hover_;
+    AnimFloat hover_{0, AnimFloat::Impact::Paint};
 };
 
 // Single-line text link / text-only button.
@@ -124,7 +124,7 @@ public:
     void Paint(Painter& p) override;
 
 private:
-    AnimFloat hover_;
+    AnimFloat hover_{0, AnimFloat::Impact::Paint};
 };
 
 // --- inputs -----------------------------------------------------------------------------
@@ -368,7 +368,7 @@ private:
     Rect ThumbRect() const;
     void FadeBarStep();
     AnimFloat offset_;
-    AnimFloat barVisible_;
+    AnimFloat barVisible_{0, AnimFloat::Impact::Paint};
     float contentH_ = 0;
     bool dragging_ = false;
     float dragStartY_ = 0, dragStartOffset_ = 0;

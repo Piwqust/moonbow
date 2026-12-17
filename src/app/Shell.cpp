@@ -69,7 +69,7 @@ public:
 private:
     Section section_;
     NavSidebar* owner_;
-    AnimFloat hover_;
+    AnimFloat hover_{0, AnimFloat::Impact::Paint};
 };
 
 class AddItem : public Widget {
@@ -108,7 +108,7 @@ public:
 
 private:
     NavSidebar* owner_;
-    AnimFloat hover_;
+    AnimFloat hover_{0, AnimFloat::Impact::Paint};
 };
 
 // The folder of what plays, in the player's title bar: a link to it in the library. A Tab stop

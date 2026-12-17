@@ -181,7 +181,7 @@ private:
     bool hoverPlay_ = false;
     // The hovered card (warm_) eases in, the one just left (cooling_) eases out.
     int warm_ = -1, cooling_ = -1;
-    ui::AnimFloat warmIn_{0}, warmOut_{0};
+    ui::AnimFloat warmIn_{0, ui::AnimFloat::Impact::Paint}, warmOut_{0, ui::AnimFloat::Impact::Paint};
     bool dragging_ = false;
     int dropAt_ = -1;
     uint64_t created_ = 0;

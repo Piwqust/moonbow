@@ -33,8 +33,7 @@ inline Episode Parse(const std::wstring& path) {
 }
 
 // `next` continues `cur`: the following episode of the season, or the first of the next season.
-inline bool IsNext(const std::wstring& cur, const std::wstring& next) {
-    const Episode a = Parse(cur), b = Parse(next);
+inline bool IsNext(const std::wstring& cur, const Episode& a, const std::wstring& next, const Episode& b) {
     if (!a.Valid() || !b.Valid()) return false;
     // Same show: the same name before the marker, or (when a name is missing) the same folder.
     const bool sameShow = !a.show.empty() && !b.show.empty()
@@ -44,14 +43,19 @@ inline bool IsNext(const std::wstring& cur, const std::wstring& next) {
     return (b.season == a.season && b.number == a.number + 1) || (b.season == a.season + 1 && b.number == 1);
 }
 
+inline bool IsNext(const std::wstring& cur, const std::wstring& next) {
+    return IsNext(cur, Parse(cur), next, Parse(next));
+}
+
 // The next episode among `candidates` (the season's next number wins over the next season's first).
 inline int FindNext(const std::wstring& cur, const std::vector<std::wstring>& candidates) {
     const Episode a = Parse(cur);
     if (!a.Valid()) return -1;
     int best = -1;
     for (size_t i = 0; i < candidates.size(); ++i) {
-        if (!IsNext(cur, candidates[i])) continue;
-        if (Parse(candidates[i]).season == a.season) return static_cast<int>(i);
+        const Episode b = Parse(candidates[i]);
+        if (!IsNext(cur, a, candidates[i], b)) continue;
+        if (b.season == a.season) return static_cast<int>(i);
         if (best < 0) best = static_cast<int>(i);
     }
     return best;
