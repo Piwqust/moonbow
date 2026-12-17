@@ -27,7 +27,7 @@ namespace {
 
 constexpr int kW = 256, kH = 144;  // the preview box in DIPs; frames are this times the UI scale
 constexpr size_t kMaxFrames = 128;     // grid cache of one file, ~10 MB
-constexpr double kRestMs = 70;         // the cursor rests: decode the exact frame
+constexpr double kRestMs = 40;         // the cursor rests: decode the exact frame
 constexpr double kPrefetchMs = 1500;   // neighbours only while the cursor moved recently
 constexpr double kIdleMs = 30000;      // then the preview instance is shut down
 constexpr double kFrameTimeoutMs = 4000;
@@ -105,7 +105,8 @@ public:
             lru_.clear();
             failed_.clear();
             rest_.reset();
-            restTime_ = -1;
+            last_.reset();
+            restTime_ = triedTime_ = -1;
         }
         const double now = NowMs();
         lastGet_ = now;
@@ -117,7 +118,9 @@ public:
             hasWant_ = true;
             Wake();
         }
-        if (rest_ && std::abs(restTime_ - r.seconds) < 1e-6) return rest_;
+        // Also a little way off: going back to the bucket's keyframe for every pixel the cursor
+        // moves made the picture jump to and fro.
+        if (rest_ && std::abs(restTime_ - r.seconds) < r.step) return rest_;
         if (auto it = grid_.find(r.bucket); it != grid_.end()) {
             lru_.splice(lru_.begin(), lru_, it->second.second);
             return it->second.first;
@@ -126,7 +129,7 @@ public:
         for (long long d = 1; d <= 3; ++d)
             for (long long b : {r.bucket - d, r.bucket + d})
                 if (auto it = grid_.find(b); it != grid_.end()) return it->second.first;
-        return nullptr;
+        return last_;  // a fast sweep: the latest one that is ready, not an empty box
     }
 
     void Stop() {
@@ -191,7 +194,7 @@ private:
             return j;
         }
         const double rested = now - want_.changedAt;
-        if (std::abs(restTime_ - want_.seconds) > 1e-6) {  // tried once, even when it failed
+        if (std::abs(triedTime_ - want_.seconds) > 1e-6) {  // tried once, even when it failed
             if (rested >= kRestMs) {
                 j.kind = Job::Exact;
                 j.time = want_.seconds;
@@ -224,7 +227,8 @@ private:
             lru_.clear();
             failed_.clear();
             rest_.reset();
-            restTime_ = -1;
+            last_.reset();
+            restTime_ = triedTime_ = -1;
             path_.clear();
             want_ = {};
             hasWant_ = false;
@@ -273,9 +277,14 @@ private:
                 std::lock_guard lock(mu_);
                 if (job.path == path_ && job.w == sizeW_ && job.h == sizeH_) {
                     if (job.kind == Job::Exact) {
-                        rest_ = frame;
-                        restTime_ = job.time;
+                        // Given up because the cursor moved on is not a try: it may come back.
+                        if (frame || want_.seconds == job.time) triedTime_ = job.time;
+                        if (frame) {
+                            rest_ = frame;
+                            restTime_ = job.time;
+                        }
                     } else if (frame) {
+                        last_ = frame;
                         lru_.push_front(job.bucket);
                         grid_[job.bucket] = {frame, lru_.begin()};
                         // The same ~10 MB at any scale: fewer frames when they are bigger.
@@ -320,7 +329,7 @@ private:
             {"demuxer-max-back-bytes", "0"}, {"demuxer-seekable-cache", "no"},
             // Decode fast: no bit-exact tricks, one frame early. The loop filter is skipped only on
             // frames nothing refers to: skipping it on the others smeared exact frames deep in a GOP.
-            {"vd-lavc-skiploopfilter", "nonref"}, {"vd-lavc-fast", "yes"}, {"vd-lavc-threads", "4"},
+            {"vd-lavc-skiploopfilter", "nonref"}, {"vd-lavc-fast", "yes"}, {"vd-lavc-threads", "8"},
             {"video-latency-hacks", "yes"}, {"hr-seek-framedrop", "yes"}, {"hwdec-extra-frames", "0"},
             // The thumbnail scale filter (vf) is set per frame size in Decode.
             {"sws-scaler", "area"}, {"sws-allow-zimg", "no"}, {"hwdec", "no"},
@@ -467,8 +476,8 @@ private:
     std::unordered_map<long long, std::pair<std::shared_ptr<const Frame>, std::list<long long>::iterator>> grid_;
     std::list<long long> lru_;
     std::unordered_set<long long> failed_;  // buckets mpv could not decode
-    std::shared_ptr<const Frame> rest_;
-    double restTime_ = -1;
+    std::shared_ptr<const Frame> rest_, last_;  // the exact frame, the latest keyframe
+    double restTime_ = -1, triedTime_ = -1;  // of rest_, of the last exact decode
     // Worker side.
     RenderApi render_;
     mpv_handle* h_ = nullptr;

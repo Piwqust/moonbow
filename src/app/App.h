@@ -102,7 +102,7 @@ public:
     // `showPlayer` = switch to the player screen (off for next/previous, so music
     // keeps playing in the mini player while the user browses the library).
     void PlayIndex(int index, bool showPlayer = true);
-    void SeekTimeline(double seconds, bool exact);
+    void SeekTimeline(double seconds, bool exact, bool scrubbing);
     bool Next(bool userAction = true);  // false at the end of the queue
     // Play after "Stop after this item" stopped at the end goes on with the next item; false when
     // that is not the case (Play then does what it always does).

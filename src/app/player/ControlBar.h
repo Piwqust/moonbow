@@ -90,10 +90,8 @@ private:
     double TimeAt(float x) const;
     ui::Rect Track() const;
     bool dragging_ = false;
-    bool scrubbed_ = false;
     bool exact_ = true;
     uint64_t dragSerial_ = 0;
-    double lastScrubMs_ = 0, lastSent_ = -1;
     double dragTime_ = 0, dragFrom_ = 0;
     float hoverX_ = -1;
     ui::AnimFloat sweep_{0, ui::AnimFloat::Impact::Paint};  // the loading line's run along the track

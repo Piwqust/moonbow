@@ -1,5 +1,6 @@
 #pragma once
 #include "MpvApi.h"
+#include "ScrubPlan.h"
 
 #include <atomic>
 #include <cstdint>
@@ -187,7 +188,9 @@ public:
     void TogglePause();
     void SetPause(bool paused);
     void SeekAbsolute(double seconds, bool exact);
-    void SeekTimeline(double seconds, bool exact);
+    // The seek bar. `scrubbing` while the button is down: playback is held and the picture follows
+    // the pointer as fast as the file decodes. The call without it lands there and plays on.
+    void SeekTimeline(double seconds, bool exact, bool scrubbing);
     void FinishTimelineSeek();  // also releases the temporary pause on a timeout
     void SeekRelative(double seconds);
     void SeekChapter(int delta);
@@ -292,11 +295,13 @@ private:
     int mpvLogLines_ = 0;   // mpv messages logged for the current file (core/Log.h)
     std::map<uint64_t, PropertyCallback> observers_;
     uint32_t seekId_ = 0;
-    bool seekAccepted_ = false;
-    bool refineSeek_ = false;
-    bool seekHold_ = false;  // mpv paused for the preview, State().paused is still the user's choice
-    bool pausePending_ = false;
-    bool timelineExact_ = false;
+    enum class SeekStep : uint8_t { None, Sent, Queued, Running } seekStep_ = SeekStep::None;
+    double sentTarget_ = -1;  // what mpv was asked for last; State().seekTarget can be newer
+    bool sentExact_ = false, timelineExact_ = false;
+    double seekSentAt_ = 0, keyTarget_ = 0;
+    ScrubPlan scrub_;
+    bool scrubbing_ = false;
+    bool seekHold_ = false;  // mpv paused for the seek, State().paused is still the user's choice
     std::map<uint64_t, std::function<void(bool)>> shots_;  // Screenshot's `done`, by reply id
     uint64_t nextShot_ = 0;
     std::map<std::string, std::string> shaderValues_;  // ApplySetting: the shader options as last sent

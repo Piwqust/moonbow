@@ -1410,14 +1410,17 @@ void App::PlayQueueItems(std::vector<QueueItem> items, int index, std::wstring n
     }
 }
 
-void App::SeekTimeline(double seconds, bool exact) {
-    player_.SeekTimeline(seconds, exact);
+void App::SeekTimeline(double seconds, bool exact, bool scrubbing) {
+    player_.SeekTimeline(seconds, exact, scrubbing);
+    if (!main_) return;  // the window goes, and its seek bar with it
+    main_->CancelTimer(seekTimer_);
     // A damaged index can leave mpv without a restart event. Never leave the
     // temporary pause or the optimistic time on screen indefinitely.
-    main_->CancelTimer(seekTimer_);
-    seekTimer_ = main_->StartTimer(3000, [this] {
+    seekTimer_ = main_->StartTimer(scrubbing ? 60 : 3000, [this, exact, scrubbing] {
         seekTimer_ = 0;
-        if (quitting_ || player_.State().seekTarget < 0) return;
+        const double target = player_.State().seekTarget;
+        if (quitting_ || target < 0) return;
+        if (scrubbing) return player_.SeekTimeline(target, exact, true);  // the pointer rests: its exact frame
         player_.FinishTimelineSeek();
         playerChanged.Emit(kChangeSeek | kChangeTime);
     });

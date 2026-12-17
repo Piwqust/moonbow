@@ -5,6 +5,17 @@ The day-by-day development journal (in Russian) is in [`changelog/`](changelog/R
 
 ## Unreleased
 
+### Seeking
+- **The picture follows the pointer while you drag the seek bar.** Move slowly and every picture is the exact frame
+  under the pointer; sweep across a film and up to 125 pictures a second go by; stop, and the exact frame is there. It
+  used to jump from keyframe to keyframe, up to 10 seconds away from the pointer, with snippets of sound in between. Now
+  it is silent until you let go, and Esc still takes you back to where you were.
+- **A click goes straight to its frame.** It used to show another one, seconds earlier, for a moment.
+- **Dragging to the very end no longer opens the next file** before you let go.
+- **The small preview over the bar is steadier.** It no longer falls back to an older frame with every pixel, has no
+  empty box during a fast move, and finds the exact frame about twice as fast in 1080p. It steps aside while you drag,
+  since the video itself shows the place.
+
 ### Color
 - **The color report lists your own picture settings.** Hue, saturation, contrast, brightness and gamma that are not at
   zero, and the colorist's grade or input LUT while they run, show in the report under "Your picture settings" and in

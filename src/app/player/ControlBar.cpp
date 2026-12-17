@@ -1002,7 +1002,10 @@ SeekBar::SeekBar() {
     liveConn_ = Connect(LiveState::Get().changed, [this] { Invalidate(); });
 }
 
-SeekBar::~SeekBar() = default;
+SeekBar::~SeekBar() {
+    // The bar can be rebuilt under the pointer: playback must not stay held.
+    if (dragging_) TheApp().SeekTimeline(dragTime_, exact_, false);
+}
 
 Rect SeekBar::Track() const {
     const float h = compact ? 6.0f : slim ? (hoverX_ >= 0 || dragging_ ? 8.0f : 4.0f) : 26.0f;
@@ -1020,14 +1023,12 @@ bool SeekBar::OnMouseDown(const MouseEvent& e) {
     const PlayerState& s = TheApp().player().State();
     if (!TheApp().player().FileSettled() || s.duration <= 0 || !s.seekable) return true;
     dragging_ = true;
-    scrubbed_ = false;
     dragSerial_ = s.loadSerial;
     dragFrom_ = ShownPosition(s);
-    lastScrubMs_ = AnimFloat::Now();
-    lastSent_ = dragTime_ = TimeAt(e.x);
+    dragTime_ = TimeAt(e.x);
     // Shift temporarily inverts the video seek mode. Songs have no video keyframes.
     exact_ = !s.hasVideo || (TheApp().config().GetBool("playback.seekPrecise") != e.mods.shift);
-    TheApp().SeekTimeline(dragTime_, exact_);
+    TheApp().SeekTimeline(dragTime_, exact_, true);
     Invalidate();
     return true;
 }
@@ -1039,15 +1040,7 @@ bool SeekBar::OnMouseMove(const MouseEvent& e) {
         const double t = TimeAt(e.x);
         if (dragTime_ == t) return true;
         dragTime_ = t;
-        // A 1000 Hz mouse must not queue a fresh decoder flush on every pixel.
-        // Draw the thumb at full speed. Always commit the final point on release.
-        const double now = AnimFloat::Now();
-        if (now - lastScrubMs_ >= 16 && lastSent_ != t) {
-            scrubbed_ = true;
-            lastScrubMs_ = now;
-            lastSent_ = t;
-            TheApp().SeekTimeline(t, false);
-        }
+        TheApp().SeekTimeline(t, exact_, true);
     }
     Invalidate();
     return true;
@@ -1056,11 +1049,8 @@ bool SeekBar::OnMouseMove(const MouseEvent& e) {
 bool SeekBar::OnMouseUp(const MouseEvent& e) {
     // A dropped drag (Esc, a lost capture) goes back to where it began, like the sliders.
     // WM_MOUSEMOVE may have been coalesced. The release coordinate is authoritative.
-    if (dragging_ && dragSerial_ == PS().loadSerial) {
-        const double t = e.cancelled ? dragFrom_ : TimeAt(e.x);
-        if (e.cancelled || t != lastSent_ || (scrubbed_ && exact_))
-            TheApp().SeekTimeline(t, e.cancelled || exact_);
-    }
+    if (dragging_ && dragSerial_ == PS().loadSerial)
+        TheApp().SeekTimeline(e.cancelled ? dragFrom_ : TimeAt(e.x), e.cancelled || exact_, false);
     dragging_ = false;
     Invalidate();
     return true;
@@ -1247,8 +1237,9 @@ void SeekBar::PaintOver(Painter& p) {
         const float hx = std::round(std::clamp(hoverX_, tr.x, tr.Right()));
         const float grow = slim ? 4.0f : 0.0f;
         p.Fill({hx - 1, tr.y - grow, 2, tr.h + 2 * grow}, P().textPrimary.Fade(0.7f), 1);
+        // Not while dragging: the video itself shows the place, and the small one lagged behind it.
+        PaintSeekPreview(p, tr, at, t, bounds);
     }
-    PaintSeekPreview(p, tr, at, t, bounds);
     const Rect tip{ClampedLeft(at, w, tr, bounds), tr.y - 34, w, 26};
     p.Shadow(tip, 4, 8, 3, 0.3f);
     p.Fill(tip, P().bgMenu, 4);

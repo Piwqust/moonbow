@@ -10,6 +10,7 @@
 #include "../src/core/ShellText.h"
 #include "../src/core/Skin.h"
 #include "../src/core/UserChoice.h"
+#include "../src/ScrubPlan.h"
 #include "../src/Util.h"
 #include "../src/app/player/Lyrics.h"
 #include "../src/library/Bookmarks.h"
@@ -3577,6 +3578,32 @@ void TestQueueFolderOrder() {
     CHECK(reordered == 1 && q.Items()[2].path == L"a");
 }
 
+void TestScrubPlan() {
+    ScrubPlan p;
+    p.Press(0, 100);
+    CHECK(p.Exact(0));  // a click
+    // 10 s of video per second: the pointer gets 0.45 s away during an exact seek, keyframes are 2.5 s apart.
+    for (int i = 1; i <= 50; ++i) p.Move(i * 0.008, 100 + i * 0.08);
+    CHECK(std::abs(p.speed - 10) < 0.5 && p.Exact(0.4));
+    // A sweep over a film, backwards too; the hand speeds up within a few moves.
+    for (int i = 1; i <= 10; ++i) p.Move(0.4 + i * 0.008, 104 - i * 4.0);
+    CHECK(p.speed > 250 && !p.Exact(0.48));
+    CHECK(!p.Exact(0.50) && p.Exact(0.54));  // it stopped: the exact frame
+    p.Move(0.6, 64);
+    CHECK(p.Resting(0.6));  // the same place is no move
+    // The same speed is too fast for one file and slow enough for another that decodes quicker.
+    p.Press(1, 0);
+    for (int i = 1; i <= 50; ++i) p.Move(1 + i * 0.008, i * 1.6);
+    CHECK(!p.Exact(1.4));
+    ScrubPlan rare = p;
+    for (int i = 0; i < 30; ++i) p.Took(true, 0.020);
+    CHECK(p.Exact(1.4));
+    // Keyframes 10 s apart: one of them would lie behind the picture that is up.
+    rare.Landed(9.8);
+    rare.Landed(0.2);
+    CHECK(rare.Exact(1.4));
+}
+
 void TestSignalDispatch() {
     app::Signal<int> signal;
     std::vector<int> calls;
@@ -6060,6 +6087,7 @@ const TestCase kTests[] = {
     {"lyrics_words", TestLyricsWords},
     {"lyrics_lrc", TestLyricsLrc},
     {"lyrics_limits", TestLyricsLimits},
+    {"scrub_plan", TestScrubPlan},
     {"signal_dispatch", TestSignalDispatch},
     {"play_queue", TestPlayQueue},
     {"queue_folder_order", TestQueueFolderOrder},

@@ -5,6 +5,7 @@ third_party/_download/
 *.obj
 *.res
 .claude/
+__pycache__/
 dist/
 
 third_party/libtorrent/

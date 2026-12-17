@@ -101,7 +101,12 @@ constexpr uint64_t kAfReply = 1ull << 43;
 // reply_userdata of Screenshot's command, plus a counter.
 constexpr uint64_t kShotReply = 1ull << 44;
 constexpr uint64_t kSeekReply = 1ull << 45;
-constexpr uint64_t kPauseForSeekReply = 1ull << 46;
+// reply_userdata of the "time-pos" read after a keyframe seek from the seek bar.
+constexpr uint64_t kLandedReply = 1ull << 46;
+
+double Seconds() {
+    return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
 
 bool NodeFlag(const mpv_node* n) {
     return n && n->format == MPV_FORMAT_FLAG && n->u.flag;
@@ -403,6 +408,7 @@ unsigned Player::ProcessEvents() {
             }
             case MPV_EVENT_START_FILE: {
                 FinishTimelineSeek();
+                scrub_ = {};
                 settledSerial_ = 0;
                 state_.startAt = 0;
                 mpvLogLines_ = 0;
@@ -434,26 +440,11 @@ unsigned Player::ProcessEvents() {
                 break;
             }
             case MPV_EVENT_COMMAND_REPLY:
-                if (ev->reply_userdata == kPauseForSeekReply + seekId_ && pausePending_) {
-                    pausePending_ = false;
-                    // A preview must never play audio. If pause failed, go straight to the target.
-                    if (ev->error < 0) {
-                        seekHold_ = false;
-                        refineSeek_ = false;
-                    }
-                    SendTimelineSeek(timelineExact_ && !refineSeek_);
-                    if (state_.seekTarget < 0) changes |= kChangeSeek | kChangeTime;
-                }
                 if (ev->reply_userdata == kSeekReply + seekId_ && state_.seekTarget >= 0) {
-                    seekAccepted_ = ev->error >= 0;
-                    if (!seekAccepted_) {
-                        if (refineSeek_ && FileSettled()) {
-                            refineSeek_ = false;
-                            SendTimelineSeek(true);
-                        } else {
-                            FinishTimelineSeek();
-                        }
-                        if (state_.seekTarget < 0) changes |= kChangeSeek | kChangeTime;
+                    seekStep_ = SeekStep::Queued;
+                    if (ev->error < 0) {
+                        FinishTimelineSeek();
+                        changes |= kChangeSeek | kChangeTime;
                     }
                 }
                 if (const auto shot = shots_.find(ev->reply_userdata); shot != shots_.end()) {
@@ -488,6 +479,10 @@ unsigned Player::ProcessEvents() {
                         changes |= kChangeSettled | kChangeMeta;
                     }
                 }
+                if (ev->reply_userdata == kLandedReply && ev->error >= 0) {
+                    const double landed = *static_cast<double*>(static_cast<mpv_event_property*>(ev->data)->data);
+                    scrub_.Landed(keyTarget_ - landed);
+                }
                 if (ev->reply_userdata == kAfReply) {
                     // The passthrough fallback dropped the audio filters: set them again, then seek.
                     const auto* p = ev->error >= 0 ? static_cast<const mpv_event_property*>(ev->data) : nullptr;
@@ -515,15 +510,27 @@ unsigned Player::ProcessEvents() {
                 state_.failedPath.clear();
                 changes |= kChangeFile | kChangeState;
                 break;
+            case MPV_EVENT_SEEK:
+                // The restart of an earlier seek can come after the reply to the latest one.
+                if (seekStep_ == SeekStep::Queued) seekStep_ = SeekStep::Running;
+                break;
             case MPV_EVENT_PLAYBACK_RESTART:
-                if (state_.seekTarget >= 0 && seekAccepted_) {
-                    if (refineSeek_ && FileSettled()) {
-                        refineSeek_ = false;
-                        SendTimelineSeek(true);
-                    } else {
-                        FinishTimelineSeek();
+                if (seekStep_ == SeekStep::Running) {
+                    seekStep_ = SeekStep::None;
+                    state_.position = sentTarget_;  // mpv's own time-pos comes a moment later
+                    const double now = Seconds();
+                    scrub_.Took(sentExact_, now - seekSentAt_);
+                    if (!sentExact_ && getAsync_) {
+                        keyTarget_ = sentTarget_;
+                        getAsync_(mpv_, kLandedReply, "time-pos", MPV_FORMAT_DOUBLE);
                     }
-                    if (state_.seekTarget < 0) changes |= kChangeSeek | kChangeTime | kChangeState;
+                    // The pointer moved on meanwhile, or it rests on a keyframe: the next one.
+                    const bool refine = timelineExact_ && !sentExact_ && (!scrubbing_ || scrub_.Resting(now));
+                    if (state_.seekTarget != sentTarget_ || refine)
+                        SendTimelineSeek(timelineExact_ && (!scrubbing_ || scrub_.Exact(now)));
+                    else if (!scrubbing_)
+                        FinishTimelineSeek();
+                    changes |= state_.seekTarget < 0 ? kChangeSeek | kChangeTime : kChangeTime;
                 }
                 if (state_.fileLoaded && state_.shownSerial != state_.loadSerial) {
                     Trace("playback started");
@@ -966,37 +973,42 @@ void Player::SeekAbsolute(double seconds, bool exact) {
     Cmd({"seek", pos.c_str(), exact ? "absolute+exact" : "absolute+keyframes"});
 }
 
-void Player::SeekTimeline(double seconds, bool exact) {
-    if (!mpv_ || !FileSettled() || !state_.seekable || !(state_.duration > 0)) return;
+void Player::SeekTimeline(double seconds, bool exact, bool scrubbing) {
+    if (!mpv_ || !FileSettled() || !state_.seekable || !(state_.duration > 0)) return FinishTimelineSeek();
     ++touches_;
     holdResume_ = false;
     CancelCrossfade();
     // Click feedback is immediate, even if a long GOP is still decoding. Only
     // the most recent request can hand the playhead back to mpv on restart.
     state_.seekTarget = std::clamp(seconds, 0.0, state_.duration);
-    // A long GOP can take hundreds of ms to decode. First show a keyframe,
-    // then refine without playing any of the intervening audio. No double
-    // reads on streams and no jump backwards for fine adjustments.
     timelineExact_ = exact;
-    refineSeek_ = exact && !state_.eof && state_.hasVideo && state_.seekTarget > 0 &&
-                  state_.seekTarget < state_.duration && std::abs(state_.seekTarget - state_.position) > 1 &&
-                  loadedPath_.size() > 2 && loadedPath_[1] == L':' && library::IsMediaPath(loadedPath_);
-    // Rapid input can replace the target while the same pause is being acknowledged.
-    if (pausePending_) return;
-    if (refineSeek_ && !seekHold_) {
-        const char* pause[] = {"set", "pause", "yes", nullptr};
-        if (api_.mpv_command_async(mpv_, kPauseForSeekReply + ++seekId_, pause) >= 0) {
-            seekHold_ = pausePending_ = true;
-            return;
-        }
-        refineSeek_ = false;
+    scrubbing_ = scrubbing;
+    const double now = Seconds();
+    if (!seekHold_) {
+        // Silent and still from the press until the release has landed; mpv takes commands in order.
+        seekHold_ = true;
+        if (!state_.paused) SetProperty("pause", true);
+        scrub_.Press(now, state_.seekTarget);
+    } else {
+        scrub_.Move(now, state_.seekTarget);
     }
-    SendTimelineSeek(exact && !refineSeek_);
+    const bool fine = exact && (!scrubbing || scrub_.Exact(now));
+    if (state_.seekTarget == sentTarget_ && (sentExact_ || !fine)) {
+        if (seekStep_ == SeekStep::None && !scrubbing) FinishTimelineSeek();  // let go where it stands
+        return;
+    }
+    // One seek at a time while the button is down: the next one starts where the pointer is when
+    // this one's frame is up. Newer seeks cut off older ones in mpv, and the picture would freeze
+    // until the hand stops. Out at once: the release, the first keyframe when the hand speeds up
+    // (mpv drops an exact seek for it), and a move when mpv is stuck.
+    if (scrubbing && seekStep_ != SeekStep::None && now - seekSentAt_ < 1 && (fine || !sentExact_)) return;
+    SendTimelineSeek(fine);
 }
 
 void Player::FinishTimelineSeek() {
-    state_.seekTarget = -1;
-    pausePending_ = seekAccepted_ = refineSeek_ = false;
+    state_.seekTarget = sentTarget_ = -1;
+    seekStep_ = SeekStep::None;
+    scrubbing_ = false;
     if (seekHold_) {
         seekHold_ = false;
         if (!state_.paused) SetProperty("pause", false);
@@ -1004,9 +1016,12 @@ void Player::FinishTimelineSeek() {
 }
 
 void Player::SendTimelineSeek(bool exact) {
-    seekAccepted_ = false;
-    const std::string pos = std::to_string(state_.seekTarget);
-    const char* args[] = {"seek", pos.c_str(), exact ? "absolute+exact" : "absolute+keyframes", nullptr};
+    seekStep_ = SeekStep::Sent;
+    sentTarget_ = state_.seekTarget;
+    sentExact_ = exact;
+    seekSentAt_ = Seconds();
+    const std::string pos = std::to_string(sentTarget_);
+    const char* args[] = {"seek", pos.c_str(), sentExact_ ? "absolute+exact" : "absolute+keyframes", nullptr};
     if (api_.mpv_command_async(mpv_, kSeekReply + ++seekId_, args) < 0) FinishTimelineSeek();
 }
 
