@@ -12,7 +12,7 @@ $ErrorActionPreference = "Stop"
 $root = (Resolve-Path "$PSScriptRoot\..").Path
 
 if ($App) {
-  $exe = @("$root\build\Moonbow.exe", "$root\dist\build\Moonbow.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+  $exe = @("$root\build\Moonbow.exe", "$root\dist\build\Moonbow.exe") | Where-Object { Test-Path $_ } | Sort-Object { (Get-Item $_).LastWriteTime } | Select-Object -Last 1
   if (!$exe) { throw "No Moonbow.exe in build\ or dist\build\: run build.bat first." }
   $dataDir = Join-Path $env:TEMP ("moonbow-fresh-" + (Get-Date -Format "yyyyMMdd-HHmmss"))
   # --new-instance: a running Moonbow of your own would otherwise take the start over.
