@@ -1278,6 +1278,14 @@ void BuildApp(Builder& b) {
               L"Только когда вы открываете каталог: введённый текст, выбранные страна и жанр отправляются на "
               L"radio-browser.info (сначала список его серверов читается с all.api.radio-browser.info). Станция, "
               L"которую вы включаете, открывается по собственному адресу, как любая трансляция.");
+    // app/library/LibPodcasts.cpp (net/Podcasts.cpp).
+    b.Toggle("privacy.podcastSearch", L"Find podcasts by name (Apple Podcasts)", L"Искать подкасты по названию (Apple Podcasts)", false)
+        .Desc(L"For the box in Network › Podcasts: what you type there and the country set in Windows are sent to "
+              L"itunes.apple.com, and the covers it answers with come from Apple's servers. The podcasts you follow are "
+              L"asked for new episodes at their own addresses, when you open the page.",
+              L"Для строки поиска в «Сеть › Подкасты»: введённый текст и страна из настроек Windows отправляются на "
+              L"itunes.apple.com, а обложки найденного берутся с серверов Apple. О новых выпусках подкасты, на которые вы "
+              L"подписаны, спрашиваются по их собственным адресам, когда вы открываете страницу.");
     // app/Scrobbler.cpp.
     b.Toggle("privacy.lastfmSubmit", L"Scrobble songs to Last.fm", L"Скробблить песни в Last.fm", false)
         .Desc(L"After half a song or 4 minutes, its artist, title, album and length are sent to last.fm under your "
@@ -1348,6 +1356,7 @@ void BuildApp(Builder& b) {
     b.Text("privacy.tvmazeServer", L"TVmaze server", L"Сервер TVmaze").Hidden();
     b.Text("privacy.lastfmServer", L"Last.fm server", L"Сервер Last.fm").Hidden();  // app/Scrobbler.cpp
     b.Text("privacy.listenbrainzServer", L"ListenBrainz server", L"Сервер ListenBrainz").Hidden();
+    b.Text("privacy.podcastServer", L"Podcast directory server", L"Сервер каталога подкастов").Hidden();  // net/Podcasts.cpp
     b.Text("privacy.radioServer", L"Station directory server", L"Сервер каталога станций").Hidden();  // net/RadioDirectory.cpp
 
     // ===== Controls =====

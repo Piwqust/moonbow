@@ -8,14 +8,10 @@
 #include "app/MainWindow.h"
 #include "app/dialogs/DialogKit.h"
 #include "app/library/LibraryCommon.h"
-#include "gfx/Gpu.h"
+#include "gfx/Picture.h"
 #include "library/TagWriter.h"
 
-#include <wincodec.h>
-
 #include <algorithm>
-#include <fstream>
-#include <iterator>
 
 namespace app {
 
@@ -68,56 +64,11 @@ struct Shown {  // a box and what it started with
     std::wstring start;
 };
 
-// The picked picture as a file inside a tag: small JPEG and PNG files as they are, the rest (a photo of 10 MB,
-// WebP, BMP) as a JPEG of at most 1200 pixels, or an album would carry it in every song. Empty when it can't be read.
-std::vector<uint8_t> CoverBytes(const std::wstring& path) {
-    constexpr UINT kSide = 1200;
-    std::ifstream in(path, std::ios::binary);
-    std::vector<uint8_t> file{std::istreambuf_iterator<char>(in), {}};
-    const bool jpeg = file.size() > 3 && file[0] == 0xFF && file[1] == 0xD8, png = file.size() > 8 && memcmp(file.data(), "\x89PNG", 4) == 0;
-    if ((jpeg || png) && file.size() <= 1u << 20) return file;
-    const HRESULT co = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-    std::vector<uint8_t> out;
-    {
-        gfx::ComPtr<IWICImagingFactory> wic;
-        gfx::ComPtr<IWICBitmapDecoder> decoder;
-        gfx::ComPtr<IWICBitmapFrameDecode> frame;
-        gfx::ComPtr<IWICBitmapScaler> scaler;
-        gfx::ComPtr<IWICBitmapSource> bgr;
-        gfx::ComPtr<IStream> stream;
-        gfx::ComPtr<IWICBitmapEncoder> encoder;
-        gfx::ComPtr<IWICBitmapFrameEncode> page;
-        UINT w = 0, h = 0;
-        HGLOBAL mem = nullptr;
-        if (SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&wic))) &&
-            SUCCEEDED(wic->CreateDecoderFromFilename(path.c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand, &decoder)) &&
-            SUCCEEDED(decoder->GetFrame(0, &frame)) && SUCCEEDED(frame->GetSize(&w, &h)) && w && h &&
-            SUCCEEDED(wic->CreateBitmapScaler(&scaler))) {
-            const double k = std::min(1.0, static_cast<double>(kSide) / std::max(w, h));
-            w = std::max(1u, static_cast<UINT>(w * k)), h = std::max(1u, static_cast<UINT>(h * k));
-            if (SUCCEEDED(scaler->Initialize(frame.Get(), w, h, WICBitmapInterpolationModeFant)) &&
-                SUCCEEDED(WICConvertBitmapSource(GUID_WICPixelFormat24bppBGR, scaler.Get(), &bgr)) &&
-                SUCCEEDED(CreateStreamOnHGlobal(nullptr, TRUE, &stream)) &&
-                SUCCEEDED(wic->CreateEncoder(GUID_ContainerFormatJpeg, nullptr, &encoder)) &&
-                SUCCEEDED(encoder->Initialize(stream.Get(), WICBitmapEncoderNoCache)) && SUCCEEDED(encoder->CreateNewFrame(&page, nullptr)) &&
-                SUCCEEDED(page->Initialize(nullptr)) && SUCCEEDED(page->WriteSource(bgr.Get(), nullptr)) && SUCCEEDED(page->Commit()) &&
-                SUCCEEDED(encoder->Commit()) && SUCCEEDED(GetHGlobalFromStream(stream.Get(), &mem))) {
-                STATSTG stat{};
-                if (const void* p = GlobalLock(mem); p && SUCCEEDED(stream->Stat(&stat, STATFLAG_NONAME)))
-                    out.assign(static_cast<const uint8_t*>(p), static_cast<const uint8_t*>(p) + stat.cbSize.QuadPart);
-                GlobalUnlock(mem);
-            }
-        }
-    }
-    if (SUCCEEDED(co)) CoUninitialize();
-    return out;
-}
-
 void Save(std::vector<std::wstring> paths, library::TagEdit edit, const std::wstring& picture) {
     App& app = TheApp();
     if (paths.size() > 20) lib::Toast(Tr(L"Saving the tags…"), "save");
     app.RunInBackground([paths = std::move(paths), edit = std::move(edit), picture]() mutable -> std::function<void()> {
-        if (!picture.empty() && (edit.picture = CoverBytes(picture)).empty()) return [] { lib::Toast(Tr(L"This picture can't be read"), "info"); };
+        if (!picture.empty() && (edit.picture = gfx::SmallPicture(picture, 1200, 1u << 20)).empty()) return [] { lib::Toast(Tr(L"This picture can't be read"), "info"); };
         size_t odd = 0, failed = 0;
         for (const std::wstring& p : paths) {
             const library::TagWrite r = library::WriteTags(p, edit);

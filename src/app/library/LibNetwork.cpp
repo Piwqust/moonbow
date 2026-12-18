@@ -1,6 +1,6 @@
-// Network: "Add network stream", saved streams, Podcasts and Radio link groups and recently
-// played URLs (History entries with "://"). Radio starts with a few public stations; every
-// group is a plain list of saved links kept in ui.json.
+// Network: "Add network stream", saved streams, the Radio links and recently played URLs (History
+// entries with "://"); Podcasts have pages of their own (LibPodcasts.cpp). Radio starts with a few
+// public stations; every group is a plain list of saved links kept in ui.json.
 #include "Util.h"
 #include "app/Dialogs.h"
 #include "app/I18n.h"
@@ -45,7 +45,16 @@ std::wstring TitleFromUrl(const std::wstring& url) {
     return last;
 }
 
-void CopyText(const std::wstring& text) {
+void RemoveStream(const std::string& group, const std::wstring& url) {
+    auto list = SavedStreams(group);
+    list.erase(std::remove_if(list.begin(), list.end(), [&](const SavedStream& s) { return s.url == url; }), list.end());
+    SetSavedStreams(group, list);
+    TheApp().libraryChanged.Emit();
+}
+
+}  // namespace
+
+void CopyLink(const std::wstring& text) {
     HWND hwnd = TheApp().main() ? TheApp().main()->Hwnd() : nullptr;
     if (!OpenClipboard(hwnd)) return;
     EmptyClipboard();
@@ -63,17 +72,51 @@ void CopyText(const std::wstring& text) {
     Toast(Tr(L"Link copied"), "link");
 }
 
-const wchar_t* GroupTitle(const std::wstring& g) {
-    if (g == L"radio") return L"Radio";
-    if (g == L"podcasts") return L"Podcasts";
-    return L"Saved Streams";
+void AddLinkItems(std::vector<MenuItem>& m, const std::string& group, const std::wstring& url, const std::wstring& title) {
+    m.push_back(Item(L"Copy Link", "link", [url] { CopyLink(url); }));
+    m.push_back(Item(L"Rename…", "edit", [url, title, group] {
+        ShowTextPrompt(Tr(L"Rename"), Tr(L"Name"), title, Tr(L"Rename"), [url, group](const std::wstring& name) {
+            auto list = SavedStreams(group);
+            for (auto& s : list)
+                if (s.url == url) s.title = name;
+            SetSavedStreams(group, list);
+            TheApp().libraryChanged.Emit();
+        });
+    }));
+    m.push_back(Item(L"Remove", "remove", [url, group] { RemoveStream(group, url); }));
 }
+
+// A saved station or link is gone for good (no undo): ask, as for playlists.
+void AskRemoveLink(const std::string& group, const std::wstring& url, const std::wstring& title) {
+    ShowConfirm(Tr(group == "radio" ? L"Remove station" : L"Remove link"),
+                Fmt(Tr(L"“{0}” will be removed from the list."), {title.empty() ? url : title}), Tr(L"Remove"),
+                [group, url] { RemoveStream(group, url); });
+}
+
+void PromptAddLink(const std::string& group, const wchar_t* label) {
+    ShowTextPrompt(Tr(label), Tr(L"Network URL"), L"", Tr(L"Add"), [group](const std::wstring& url) {
+        if (url.find(L"://") == std::wstring::npos) {
+            Toast(Tr(L"Enter a full address, like https://…"), "info");
+            return;
+        }
+        auto list = SavedStreams(group);
+        for (const auto& s : list)
+            if (s.url == url) return;
+        list.push_back({url, TitleFromUrl(url)});
+        SetSavedStreams(group, list);
+        TheApp().libraryChanged.Emit();
+    }, L"https://");
+}
+
+namespace {
+
+const wchar_t* GroupTitle(const std::wstring& g) { return g == L"radio" ? L"Radio" : L"Saved Streams"; }
 
 class NetworkPage : public Page {
 public:
     NetworkPage(Route r, bool compact) : Page(r, compact, "network") {
         group_ = route_.path;
-        if (!group_.empty() && group_ != L"radio" && group_ != L"podcasts" && group_ != L"saved") group_.clear();
+        if (!group_.empty() && group_ != L"radio" && group_ != L"saved") group_.clear();
         list_ = ListModeFor(key_, true);
         queueName_ = group_.empty() ? std::wstring(Tr(L"Network")) : std::wstring(Tr(GroupTitle(group_)));
         if (group_.empty() && !compact) {
@@ -143,10 +186,6 @@ protected:
             e.Set("streaming", Tr(L"Your streams will appear here"),
                   Tr(L"Open a link to a video, a live stream or a radio station, for example "
                      L"https://example.com/live.m3u8. Links you open or save stay here."));
-        else if (group_ == L"podcasts")
-            e.Set("audio", Tr(L"No podcast episodes yet"),
-                  Tr(L"Paste a link to an episode (MP3, M4A or a video URL) to keep it here."),
-                  {{Tr(L"Add episode link"), ButtonKind::Primary, "add", [this] { PromptAdd(); }}});
         else if (group_ == L"radio")
             e.Set("streaming", Tr(L"No stations"), Tr(L"Find an internet radio station, or add its stream address."),
                   {{Tr(L"Find stations"), ButtonKind::Primary, "search",
@@ -164,8 +203,8 @@ protected:
         const std::string group = e->key;
         // Streams have no file to show; drop the file-only commands MediaMenu added.
         m.push_back(MenuItem::Separator());
-        m.push_back(Item(L"Copy Link", "link", [url] { CopyText(url); }));
         if (group == "history") {
+            m.push_back(Item(L"Copy Link", "link", [url] { CopyLink(url); }));
             m.push_back(Item(L"Save to Saved Streams", "save", [url, title] {
                 auto list = SavedStreams("saved");
                 for (const auto& s : list)
@@ -177,63 +216,21 @@ protected:
             }));
             m.push_back(Item(L"Remove from History", "remove", [url] { RemoveFromHistory(url); }));
         } else {
-            m.push_back(Item(L"Rename…", "edit", [url, title, group] {
-                ShowTextPrompt(Tr(L"Rename"), Tr(L"Name"), title, Tr(L"Rename"), [url, group](const std::wstring& name) {
-                    auto list = SavedStreams(group);
-                    for (auto& s : list)
-                        if (s.url == url) s.title = name;
-                    SetSavedStreams(group, list);
-                    TheApp().libraryChanged.Emit();
-                });
-            }));
-            m.push_back(Item(L"Remove", "remove", [url, group] { RemoveStream(group, url); }));
+            AddLinkItems(m, group, url, title);
         }
     }
 
     void Delete(int index) override {
         const Entry* e = EntryAt(index);
         if (!e || e->kind != EntryKind::Media) return;
-        if (e->key == "history") {
-            RemoveFromHistory(e->path);
-        } else {
-            // A saved station or link is gone for good (no undo): ask, as for playlists.
-            const std::string group = e->key;
-            const std::wstring url = e->path;
-            ShowConfirm(Tr(group == "radio" ? L"Remove station" : L"Remove link"),
-                        Fmt(Tr(L"“{0}” will be removed from the list."), {e->title.empty() ? url : e->title}),
-                        Tr(L"Remove"), [group, url] { RemoveStream(group, url); });
-        }
+        if (e->key == "history") RemoveFromHistory(e->path);
+        else AskRemoveLink(e->key, e->path, e->title);
     }
 
 private:
-    const wchar_t* AddLabel() const {
-        if (group_ == L"radio") return L"Add station…";
-        if (group_ == L"podcasts") return L"Add episode link…";
-        return L"Add stream…";
-    }
+    const wchar_t* AddLabel() const { return group_ == L"radio" ? L"Add station…" : L"Add stream…"; }
 
-    static void RemoveStream(const std::string& group, const std::wstring& url) {
-        auto list = SavedStreams(group);
-        list.erase(std::remove_if(list.begin(), list.end(), [&](const SavedStream& s) { return s.url == url; }), list.end());
-        SetSavedStreams(group, list);
-        TheApp().libraryChanged.Emit();
-    }
-
-    void PromptAdd() {
-        const std::string group = WideToUtf8(group_.empty() ? std::wstring(L"saved") : group_);
-        ShowTextPrompt(Tr(AddLabel()), Tr(L"Network URL"), L"", Tr(L"Add"), [group](const std::wstring& url) {
-            if (url.find(L"://") == std::wstring::npos) {
-                Toast(Tr(L"Enter a full address, like https://…"), "info");
-                return;
-            }
-            auto list = SavedStreams(group);
-            for (const auto& s : list)
-                if (s.url == url) return;
-            list.push_back({url, TitleFromUrl(url)});
-            SetSavedStreams(group, list);
-            TheApp().libraryChanged.Emit();
-        }, L"https://");
-    }
+    void PromptAdd() { PromptAddLink(WideToUtf8(group_.empty() ? std::wstring(L"saved") : group_), AddLabel()); }
 
     void AddStream(const std::wstring& url, const std::wstring& title, const std::string& group, int64_t date) {
         if (!Matches(title + L" " + url)) return;
@@ -243,7 +240,7 @@ private:
         e.path = url;
         e.title = title.empty() ? TitleFromUrl(url) : title;
         e.subtitle = HostOf(url);
-        e.icon = group == "radio" ? "streaming" : group == "podcasts" ? "audio" : "link";
+        e.icon = group == "radio" ? "streaming" : "link";
         e.key = group;
         e.date = date;
         e.favorite = Favorite(url);
@@ -259,11 +256,11 @@ private:
 
     void BuildRoot() {
         const long long stations = static_cast<long long>(SavedStreams("radio").size());
-        const long long episodes = static_cast<long long>(SavedStreams("podcasts").size());
+        const long long shows = static_cast<long long>(SavedStreams("shows").size());
         if (radio_) {
             // The page leads with its cards; the rows below are the links themselves.
             radio_->text = stations > 0 ? CountStations(stations) : std::wstring(Tr(L"Internet radio stations"));
-            podcasts_->text = episodes > 0 ? CountEpisodes(episodes) : std::wstring(Tr(L"Links to episodes you keep"));
+            podcasts_->text = shows > 0 ? CountPodcasts(shows) : std::wstring(Tr(L"Shows and their new episodes"));
             radio_->Invalidate();
             podcasts_->Invalidate();
         } else {
@@ -277,11 +274,11 @@ private:
                 e.kind = EntryKind::Category;
                 e.title = Tr(title);
                 e.icon = icon;
-                e.subtitle = radio ? CountStations(n) : CountEpisodes(n);
+                e.subtitle = radio ? CountStations(n) : CountPodcasts(n);
                 e.count = static_cast<int>(n);
                 AddRoute(std::move(e), Route{Section::Network, path});
             };
-            cat(L"Podcasts", "audio", L"podcasts", episodes, false);
+            cat(L"Podcasts", "audio", L"podcasts", shows, false);
             cat(L"Radio", "streaming", L"radio", stations, true);
         }
         // The group counts say what the search left, as the rows below them do.
@@ -345,6 +342,7 @@ void HubCard::Paint(Painter& p) {
 
 std::unique_ptr<LibraryView> MakeNetworkPage(const Route& route, bool compact) {
     if (route.path == L"stations" && !compact) return MakeRadioPage(route);  // LibRadio.cpp
+    if (route.path.compare(0, 7, L"podcast") == 0) return MakePodcastsPage(route, compact);
     return std::make_unique<NetworkPage>(route, compact);
 }
 

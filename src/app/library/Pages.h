@@ -250,6 +250,14 @@ std::unique_ptr<LibraryView> MakeNetworkPage(const Route& route, bool compact);
 // stations" tabs above it and above the saved list (`current` = 0 or 1).
 std::unique_ptr<LibraryView> MakeRadioPage(const Route& route);
 void AddRadioTabs(ui::Widget* toolbar, int current);
+// Network › Podcasts (LibPodcasts.cpp): "podcasts", or "podcast:<address of the feed>" for one show.
+std::unique_ptr<LibraryView> MakePodcastsPage(const Route& route, bool compact);
+// Saved links (LibNetwork.cpp): their menu items (Copy Link, Rename…, Remove), the question before one is
+// removed with Delete, and the box that adds one.
+void AddLinkItems(std::vector<ui::MenuItem>& menu, const std::string& group, const std::wstring& url, const std::wstring& title);
+void AskRemoveLink(const std::string& group, const std::wstring& url, const std::wstring& title);
+void PromptAddLink(const std::string& group, const wchar_t* label);
+void CopyLink(const std::wstring& url);
 std::unique_ptr<LibraryView> MakePlaylistsPage(const Route& route, bool compact);
 std::unique_ptr<LibraryView> MakeRecentPage(const Route& route, bool compact);
 // "" lists the torrents; a hash shows that torrent's files.

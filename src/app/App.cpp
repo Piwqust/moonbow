@@ -834,7 +834,7 @@ void App::OnPlayerEvents() {
     if (const QueueItem* item = PlayingItem();
         item && (changes & kChangeSettled) && s.loadSerial != recordedSerial_ && config_.GetBool("privacy.saveHistory")) {
         recordedSerial_ = s.loadSerial;
-        if (history_.RecordPlay(item->path, s.title, s.duration)) system_.HistoryChanged();
+        if (history_.RecordPlay(item->path, IsUrl(item->path) ? CurrentTags().title : s.title, s.duration)) system_.HistoryChanged();
         WriteHistory();  // a new file: the one before it keeps its final position
     }
     if ((changes & kChangeTime) && s.fileLoaded) {

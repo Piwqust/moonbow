@@ -30,6 +30,7 @@ std::wstring CountFiles(long long n);  // "12 files" / "12 файлов"
 std::wstring CountAlbums(long long n);
 std::wstring CountStations(long long n);  // "5 станций"
 std::wstring CountEpisodes(long long n);  // "1 выпуск": a podcast's
+std::wstring CountPodcasts(long long n);  // "2 подкаста"
 std::wstring CountShowEpisodes(long long n);  // "1 серия": a show's, as "Next episode" says it
 // The header counts with the page's noun (UX-19): "3 альбома", "2 сериала", "5 плейлистов".
 std::wstring CountArtists(long long n);
@@ -149,7 +150,7 @@ struct SavedStream {
     std::wstring url;
     std::wstring title;
 };
-// group: "saved", "radio", "podcasts"
+// group: "saved", "radio", "podcasts" (links to episodes), "shows" (the feeds of podcasts)
 std::vector<SavedStream> SavedStreams(const std::string& group);
 void SetSavedStreams(const std::string& group, const std::vector<SavedStream>& list);
 void CountPlaylistPlay(const std::string& id);

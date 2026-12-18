@@ -1284,10 +1284,10 @@ void ClearAll() {
                 } while (FindNextFileW(th, &tf));
                 FindClose(th);
             }
-            const std::wstring images = dir + L"\\images";
-            WIN32_FIND_DATAW fd;
-            HANDLE h = FindFirstFileExW((images + L"\\*").c_str(), FindExInfoBasic, &fd, FindExSearchNameMatch, nullptr, 0);
-            if (h != INVALID_HANDLE_VALUE) {
+            for (const std::wstring& images : {dir + L"\\images", dir + L"\\covers"}) {  // covers: net/Podcasts.cpp
+                WIN32_FIND_DATAW fd;
+                HANDLE h = FindFirstFileExW((images + L"\\*").c_str(), FindExInfoBasic, &fd, FindExSearchNameMatch, nullptr, 0);
+                if (h == INVALID_HANDLE_VALUE) continue;
                 do {
                     if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) DeleteFileW((images + L"\\" + fd.cFileName).c_str());
                 } while (FindNextFileW(h, &fd));

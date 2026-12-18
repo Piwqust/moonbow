@@ -2,6 +2,8 @@
 
 #include "app/App.h"
 
+#include <shlwapi.h>
+
 namespace app {
 
 const PlayingTags& CurrentTags() {
@@ -22,6 +24,12 @@ const PlayingTags& CurrentTags() {
     snapshot = snap;
     mpv = {s.title, s.artist, s.album};
     tags = mpv;
+    // An address without tags (a podcast episode, a station): the name it has in its list, not "29.mp3".
+    if (item && item->path == path && !item->title.empty() && path.find(L"://") != std::wstring::npos) {
+        std::wstring plain = path;  // mpv's stand-in title is the end of the address, decoded
+        UrlUnescapeInPlace(plain.data(), 0);
+        if (plain.find(mpv.title) != std::wstring::npos) tags.title = item->title;
+    }
     const library::MediaItem* m = snap && path.find(L"://") == std::wstring::npos ? snap->FindItem(path) : nullptr;
     if (m && !m->title.empty()) tags.title = m->title;
     if (m && !m->artist.empty()) tags.artist = m->artist;
