@@ -1,0 +1,382 @@
+<!-- title: Начальная заставка Moonbow: три варианта; theme: dark; feedback: on -->
+<style>
+@font-face{font-family:Onest;src:url(/*FONT*/) format("woff2");font-weight:100 900}
+/* The product's own look (src/core/Skin.cpp, dark), only inside .mb */
+.mb{--deep:#08090C;--base:#0B0C10;--raised:#131519;--panel:#17191E;--chrome:#191B20;--card:#1C1E24;--sel:#22252B;--menu:#202329;--ln:#23262E;--ln2:#3D4048;
+ --t1:#EEF1F6;--t2:#A7ABB3;--t3:#8E939C;--acc:#EDEDED;--on:#0E0E0E;
+ font-family:Onest,sans-serif;color:var(--t2);background:var(--base);position:relative;overflow:hidden;text-align:left;line-height:1.4;font-size:14px;user-select:none;letter-spacing:0}
+.mb *{box-sizing:border-box}
+.mb svg{display:block;width:100%;height:100%}
+.mb button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;text-align:inherit}
+.mb button:focus-visible{outline:2px solid var(--acc);outline-offset:3px;border-radius:6px}
+.proto{width:1090px;height:760px;border-radius:14px;box-shadow:0 0 0 1px #23262E,0 30px 80px rgba(0,0,0,.55);flex:none}
+.stage{display:flex!important;flex-direction:row!important;gap:44px;align-items:flex-start;flex-wrap:wrap;padding-top:52px}
+.section>h2{font-size:28px;letter-spacing:-.4px;margin-bottom:6px}
+.stage .notes{flex:1 1 360px;max-width:620px;font-size:16px;line-height:1.55} .notes h3{margin:0 0 8px;font-size:17px} .notes ul{list-style:disc;padding-left:20px;margin:0 0 26px} .notes li{margin:0 0 8px} .notes p{margin:0}
+.again{margin-top:14px}
+.mb .btn1,.mb .btn2{height:40px;padding:0 22px;border-radius:5px;font-weight:600;font-size:15px;display:inline-flex;align-items:center;justify-content:center;transition:background .15s,transform .1s}
+.mb .btn1{background:var(--acc);color:var(--on)} .mb .btn1:hover{background:#fff} .mb .btn1:active,.mb .btn2:active{transform:scale(.98)}
+.mb .btn2{background:var(--card);color:var(--t1)} .mb .btn2:hover{background:var(--menu)}
+.mb .lnk{color:var(--t2);font-size:15px;transition:color .15s} .mb .lnk:hover{color:var(--t1)}
+.mb .foot{position:absolute;left:44px;right:44px;bottom:34px;height:40px;display:flex;align-items:center;gap:22px;z-index:4}
+.mb .foot .sp{flex:1}
+.mb .lang{display:flex;gap:14px;font-size:14px;color:var(--t3)} .mb .lang b{color:var(--t1);font-weight:500}
+.mb h2.q{margin:0;font-weight:300;font-size:38px;letter-spacing:-.4px;color:var(--t1);line-height:1.15}
+.mb .sub{font-size:16px;color:var(--t2);margin:10px 0 0}
+.mb .scr{position:absolute;inset:0;transition:opacity .38s ease,transform .5s cubic-bezier(.2,.7,.2,1)}
+.mb .scr.off{opacity:0;pointer-events:none;transform:scale(.985)}
+.mb .scr.zoomoff{opacity:0;pointer-events:none;transform:scale(1.06)}
+
+/* a Moonbow window, 1280x780, scaled by its holder */
+.mwh{position:relative;overflow:hidden;border-radius:10px;background:#0B0C10}
+.mw{width:1280px;height:780px;transform-origin:0 0;position:absolute;left:0;top:0;background:var(--base)}
+.mw .tb{height:40px;background:var(--chrome);display:flex;align-items:center;padding:0 14px;position:relative;color:var(--t2)}
+.mw .tb .i{width:20px;height:20px;margin-right:16px} .mw .tb .n{position:absolute;left:0;right:0;text-align:center;font-size:15px}
+.mw .tb .w{margin-left:auto;display:flex;gap:30px;align-items:center;padding-right:6px}
+.mw .tb .w s{display:block;width:12px;height:12px;border:1.3px solid var(--t2);text-decoration:none}
+.mw .tb .w s.m{height:0;border-width:1.3px 0 0} .mw .tb .w s.c{border:0;position:relative}
+.mw .tb .w s.c:before,.mw .tb .w s.c:after{content:"";position:absolute;left:-2px;top:5px;width:16px;border-top:1.3px solid var(--t2);transform:rotate(45deg)} .mw .tb .w s.c:after{transform:rotate(-45deg)}
+.mw .bd{position:absolute;left:0;right:0;top:40px;bottom:0;display:flex}
+.mw .sd{width:200px;margin:8px 0 8px 8px;background:var(--panel);border-radius:6px;overflow:hidden;transition:width .5s cubic-bezier(.3,.8,.2,1),margin .5s,opacity .35s;flex:none}
+.mw.bare .sd{width:0;margin-left:0;opacity:0}
+.mw .it{height:46px;display:flex;align-items:center;gap:14px;padding:0 14px;font-size:14.5px;white-space:nowrap;overflow:hidden;border-radius:4px;transition:height .42s cubic-bezier(.3,.8,.2,1),opacity .3s,transform .42s}
+.mw .it .i{width:22px;height:22px;flex:none} .mw .it.on{background:var(--sel);color:var(--t1)}
+.mw .it.gone{height:0;opacity:0;transform:translateX(-14px)}
+.mw .mn{flex:1;position:relative;min-width:0}
+.mw .hd{height:70px;display:flex;align-items:center;gap:18px;padding:0 22px 0 28px;border-bottom:1px solid #15171C;color:var(--t1);font-size:17px}
+.mw .hd .i{width:20px;height:20px;color:var(--t3)} .mw .hd .se{margin-left:auto;width:324px;height:32px;border:1px solid #6F737B;border-radius:4px;display:flex;align-items:center;gap:10px;padding:0 10px;font-size:14px;color:var(--t3)}
+.mw .lib{position:absolute;inset:0;transition:opacity .4s}
+.mw .sc{padding:0 28px;overflow:hidden;max-height:360px;opacity:1;transition:max-height .5s cubic-bezier(.3,.8,.2,1),opacity .35s}
+.mw .sc.gone{max-height:0;opacity:0}
+.mw .sc h4{font-size:20px;font-weight:400;color:var(--t1);margin:26px 0 14px;line-height:1.2}
+.mw .rw{display:flex;gap:20px} .mw .cd{flex:none;font-size:15px;color:var(--t1)}
+.mw .cd i{display:block;border-radius:7px;background-size:cover;background-position:center;margin-bottom:10px}
+.mw .cd span{display:block;color:var(--t3);font-size:14px;margin-top:2px}
+.mw .v i{width:318px;height:172px} .mw .a i{width:150px;height:150px} .mw .r i{width:150px;height:96px;background:var(--card);display:grid;place-items:center;color:var(--t2)} .mw .r i b{width:30px;height:30px}
+.mw .ply{position:absolute;left:8px;right:8px;top:0;bottom:0;transition:opacity .4s;background:var(--chrome)}
+.mw .ply .vd{position:absolute;left:0;right:0;top:0;bottom:56px;background:#000;display:grid;place-items:center;text-align:center}
+.mw .ply .cb{position:absolute;left:0;right:0;bottom:0;height:56px;display:flex;align-items:center;gap:20px;padding:0 18px;color:var(--t2)}
+.mw .ply .cb .i{width:20px;height:20px} .mw .ply .cb .pl{width:54px;height:28px;border-radius:4px;background:var(--acc);color:var(--on);display:grid;place-items:center} .mw .ply .cb .sk{flex:1;height:26px;border-radius:3px;background:var(--deep)} .mw .ply .cb .vo{width:86px;height:14px;background:linear-gradient(8deg,transparent 48%,#3D4048 50%)}
+.mw .st h3{font-weight:300;font-size:26px;color:var(--t1);margin:18px 0 6px} .mw .st p{margin:0;font-size:15px;color:var(--t3)}
+.mw .st .bs{display:flex;gap:10px;justify-content:center;margin:24px 0 34px} .mw .st .bs b{height:36px;padding:0 18px;border-radius:4px;background:var(--card);color:var(--t1);display:flex;align-items:center;gap:10px;font-weight:600;font-size:14px} .mw .st .bs b:first-child{background:var(--acc);color:var(--on)} .mw .st .bs .i{width:20px;height:20px}
+.mw .st .lg{width:72px;height:72px;margin:0 auto;color:var(--t2)}
+.mw .rc{display:flex;gap:16px;justify-content:center;text-align:left} .mw .rc div{width:188px;font-size:13.5px;color:var(--t1)} .mw .rc i{display:block;height:100px;border-radius:6px;background-size:cover;background-position:center;margin-bottom:8px;position:relative;overflow:hidden} .mw .rc i:after{content:"";position:absolute;left:0;bottom:0;height:3px;width:var(--p);background:#fff} .mw .rc span{display:block;color:var(--t3);font-size:12.5px;margin-top:1px}
+.mw .hide{opacity:0;pointer-events:none}
+
+/* A */
+.pa canvas{position:absolute;inset:0;width:100%;height:100%}
+.pa .head{position:absolute;left:0;right:0;top:222px;text-align:center}
+.pa .opts{position:absolute;left:44px;right:44px;top:352px;display:flex;gap:26px}
+.pa .o{flex:1;transition:opacity .25s}
+.pa .o .mwh{width:316px;height:193px;box-shadow:0 0 0 1px #23262E,0 18px 40px rgba(0,0,0,.6);transition:box-shadow .25s,transform .35s cubic-bezier(.2,.7,.2,1);opacity:.55;filter:saturate(.6)}
+.pa .o:hover .mwh{opacity:.85;filter:none}
+.pa .o.on .mwh{opacity:1;filter:none;transform:translateY(-6px);box-shadow:0 0 0 2px #EDEDED,0 0 60px rgba(205,222,255,.16),0 24px 50px rgba(0,0,0,.7)}
+.pa .o b{display:block;font-size:19px;font-weight:500;color:var(--t2);margin:16px 0 4px;transition:color .2s} .pa .o.on b{color:var(--t1)}
+.pa .o p{margin:0;font-size:14px;line-height:1.45;color:var(--t3);padding-right:14px} .pa .o.on p{color:var(--t2)}
+
+/* B */
+.pb .lf{position:absolute;left:44px;top:46px;width:366px}
+.pb h2.q{font-size:32px}
+.pb .ps{display:flex;gap:4px;background:var(--deep);border-radius:6px;padding:3px;margin:22px 0 12px} .pb .ps button{flex:1;height:32px;border-radius:4px;text-align:center;font-size:14px;color:var(--t2);transition:background .2s,color .2s} .pb .ps button.on{background:var(--sel);color:var(--t1)}
+.tgs button.tg{display:flex;width:100%;align-items:center;gap:14px;height:54px;border-top:1px solid #15171C} .tgs button.tg:first-child{border-top:0}
+.tgs .i{width:22px;height:22px;flex:none;color:var(--t3);transition:color .2s} .tgs .tx{flex:1;font-size:15px;color:var(--t2);line-height:1.25;transition:color .2s} .tgs .tx span{display:block;font-size:12.5px;color:var(--t3);margin-top:1px}
+.tgs .on .i,.tgs .on .tx{color:var(--t1)}
+.sw{width:40px;height:22px;border-radius:11px;background:#33373F;position:relative;transition:background .2s;flex:none} .sw:after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#A7ABB3;transition:left .2s cubic-bezier(.3,.8,.2,1),background .2s} .on>.sw{background:var(--acc)} .on>.sw:after{left:21px;background:var(--on)}
+.pb .rt{position:absolute;left:452px;right:0;top:0;bottom:0;background:radial-gradient(90% 70% at 60% 35%,#1B2029 0,#0E1015 70%)}
+.pb .rt .mwh{position:absolute;left:44px;top:108px;width:820px;height:500px;box-shadow:0 0 0 1px #2B2F38,0 40px 90px rgba(0,0,0,.65)}
+.pb .rt .cap{position:absolute;left:44px;top:62px;font-size:14px;color:var(--t2)}
+.pb .foot{left:496px}
+
+/* C */
+.pc .head{position:absolute;left:44px;top:44px}
+.pc .gr{position:absolute;left:44px;right:44px;top:158px;display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.pc .ti{height:216px;border-radius:10px;position:relative;overflow:hidden;background:var(--panel);transition:transform .25s cubic-bezier(.2,.7,.2,1),box-shadow .2s}
+.pc .ti .im{position:absolute;inset:0;background-size:cover;background-position:center;opacity:.42;filter:saturate(.35) brightness(.85);transition:opacity .3s,filter .3s,transform .6s cubic-bezier(.2,.7,.2,1)}
+.pc .ti .ic{position:absolute;left:50%;top:40%;width:58px;height:58px;margin:-29px;color:#5E636D;transition:color .25s}
+.pc .ti:after{content:"";position:absolute;inset:40% 0 0;background:linear-gradient(transparent,rgba(6,7,10,.94) 78%)}
+.pc .ti b{position:absolute;z-index:2;left:14px;right:14px;bottom:13px;font-size:15.5px;line-height:1.25;font-weight:500;color:var(--t1)}
+.pc .ti:hover .im{opacity:.7} .pc .ti.on{box-shadow:0 0 0 2px #EDEDED} .pc .ti.on .im{opacity:1;filter:none;transform:scale(1.03)} .pc .ti.on .ic{color:#EEF1F6}
+.pc .ck{position:absolute;z-index:2;right:10px;top:10px;width:26px;height:26px;border-radius:50%;background:rgba(8,9,12,.6);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.4);transition:background .2s} .pc .on .ck{background:var(--acc);box-shadow:none} .pc .ck svg{opacity:0;color:var(--on);padding:4px} .pc .on .ck svg{opacity:1}
+.pc .sum{position:absolute;left:44px;right:44px;top:630px;font-size:17px;color:var(--t1);font-weight:300}
+
+/* folders and the result, shared */
+.fld{display:grid;place-items:center} .fld .bx{width:620px}
+.fld .rowf{display:flex;align-items:center;gap:16px;height:64px;padding:0 18px;background:var(--panel);border-radius:8px;margin-top:8px;width:100%} .fld .rowf .i{width:24px;height:24px;color:var(--t2)} .fld .rowf .tx{flex:1;color:var(--t1);font-size:15.5px;line-height:1.3} .fld .rowf .tx span{display:block;color:var(--t3);font-size:13px}
+.res .mwh{position:absolute;inset:0;border-radius:14px;background:#000}
+
+/* the two small screens */
+.stage>.notes{padding-top:8px}
+.mini2{display:flex;gap:28px;flex-wrap:wrap}
+.setw{width:640px;height:560px;border-radius:12px;box-shadow:0 0 0 1px #23262E;padding:26px 30px} .setw h3{margin:0 0 4px;font-size:20px;font-weight:500;color:var(--t1)} .setw>p{margin:0 0 12px;color:var(--t3);font-size:14px}
+.ctxw{width:500px;height:560px;border-radius:12px;box-shadow:0 0 0 1px #23262E}
+.ctxw .mwh{position:absolute;inset:0;border-radius:12px}
+.ctxm{position:absolute;left:104px;top:208px;width:290px;background:var(--menu);border:1px solid var(--ln);border-radius:10px;padding:6px;box-shadow:0 18px 50px rgba(0,0,0,.6);z-index:3} .ctxm div{height:38px;display:flex;align-items:center;gap:12px;padding:0 12px;border-radius:5px;color:var(--t1);font-size:14.5px} .ctxm div:first-child{background:rgba(255,255,255,.07)} .ctxm .i{width:20px;height:20px;color:var(--t2)}
+</style>
+
+<div class="doc">
+<div class="page">
+<section class="hero">
+  <h1 class="display">Сколько Moonbow вам нужно?</h1>
+  <p class="lead">Заставка будет задавать один вопрос: что вам нужно от плеера. Человек выбирает, и лишнее пропадает из всего приложения, а не только с первого экрана. Ниже три варианта, все живые: нажимайте.</p>
+</section>
+
+<div class="callout primary"><i data-i="info"></i><div><b>Рекомендую A, а внутри него B.</b> Один вопрос и три ответа для всех, а под ссылкой «Собрать по частям» точная настройка для тех, кому она нужна. «Только плеер» это два нажатия: выбрать и «Начать». Ни папок, ни разделов.</div></div>
+
+<section class="section">
+  <h2>A. Три дуги</h2>
+  <p class="muted">В знаке Moonbow ровно три полосы, по одной на каждую ступень: плеер, медиатека, всё. Чем больше выбрано, тем больше дуг светится.</p>
+  <div class="stage frame" data-pick="A. Три дуги">
+    <div><div class="mb proto pa" id="pa"></div><button class="btn outline sm again" data-again="pa">Начать заново</button></div>
+    <div class="notes">
+      <h3>Почему так</h3>
+      <ul>
+        <li>Ответ за секунду, даже если человек ничего не читал: видно, каким станет окно.</li>
+        <li>Похожий вопрос с 2021 года задаёт браузер Vivaldi: «Essentials, Classic или Fully Loaded».</li>
+        <li>«Собрать по частям» открывает список из варианта B. Попробуйте прямо здесь.</li>
+        <li>Папку спрашиваем, только если выбрана медиатека. Тему не спрашиваем: она берётся из Windows.</li>
+      </ul>
+      <h3>Слабое место</h3>
+      <p>Кому нужны, например, только плеер и торренты, тому придётся зайти в «Собрать по частям».</p>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <h2>B. Живое окно</h2>
+  <p class="muted">Слева восемь выключателей, справа ваше будущее окно. Разделы появляются и исчезают сразу.</p>
+  <div class="stage frame" data-pick="B. Живое окно">
+    <div><div class="mb proto pb" id="pb"></div><button class="btn outline sm again" data-again="pb">Начать заново</button></div>
+    <div class="notes">
+      <h3>Почему так</h3>
+      <ul>
+        <li>Полный контроль на одном экране, ничего не спрятано.</li>
+        <li>Сразу понятно, что именно пропадёт.</li>
+        <li>Этот же экран останется в настройках.</li>
+      </ul>
+      <h3>Слабое место</h3>
+      <p>Восемь решений в первую минуту. Новичку это много, он ещё не знает, нужны ли ему «Индикаторы звука».</p>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <h2>C. Что вы будете делать</h2>
+  <p class="muted">Вопрос не про функции, а про человека. Отметил занятия, остальное выключено.</p>
+  <div class="stage frame" data-pick="C. Что вы будете делать">
+    <div><div class="mb proto pc" id="pc"></div><button class="btn outline sm again" data-again="pc">Начать заново</button></div>
+    <div class="notes">
+      <h3>Почему так</h3>
+      <ul>
+        <li>Самый тёплый и наглядный: картинки вместо названий разделов.</li>
+        <li>Любое сочетание собирается без второго экрана.</li>
+        <li>Строка внизу словами говорит, что получится.</li>
+      </ul>
+      <h3>Слабое место</h3>
+      <p>Нужно рассмотреть восемь карточек. И окно, которое получится, видно только в конце.</p>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <h2>Как выглядит «Только плеер»</h2>
+  <p class="muted">Без боковой панели, без медиатеки и без сканирования папок. Открыл, перетащил файл, смотришь. Внизу то, что не досмотрели, если история включена.</p>
+  <div class="mb proto" style="width:1280px;height:780px"><div class="mwh" id="bare" style="position:absolute;inset:0;border-radius:14px"></div></div>
+</section>
+
+<section class="section">
+  <h2>Что значит «выключено»</h2>
+  <p>Часть пропадает везде: в боковой панели, меню, списке команд, настройках и правом клике. Она не работает в фоне и не тратит память. Ваши данные остаются, и при включении всё возвращается.</p>
+  <table>
+    <thead><tr><th>Часть</th><th>Что пропадает</th><th>Только плеер</th><th>Плеер и медиатека</th><th>Всё сразу</th></tr></thead>
+    <tbody>
+      <tr><td>Фильмы и сериалы</td><td>Раздел «Видео», «Продолжить просмотр», сканирование видео, постеры</td><td>нет</td><td>да</td><td>да</td></tr>
+      <tr><td>Музыка</td><td>Раздел «Музыка», альбомы и исполнители, правка тегов</td><td>нет</td><td>да</td><td>да</td></tr>
+      <tr><td>Плейлисты</td><td>Раздел «Плейлисты». Очередь в плеере остаётся</td><td>нет</td><td>да</td><td>да</td></tr>
+      <tr><td>Радио и подкасты</td><td>Раздел «Сеть». Открыть ссылку через <code>Ctrl+N</code> можно всегда</td><td>нет</td><td>нет</td><td>да</td></tr>
+      <tr><td>Торренты</td><td>Раздел «Торренты», приём magnet-ссылок, торрент-движок</td><td>нет</td><td>нет</td><td>да</td></tr>
+      <tr><td>На телевизор</td><td>Строка в плеере и правом клике, поиск устройств</td><td>нет</td><td>да</td><td>да</td></tr>
+      <tr><td>Индикаторы звука</td><td>Окно индикаторов, спектр, гониометр</td><td>нет</td><td>нет</td><td>да</td></tr>
+      <tr><td>Инструменты колориста</td><td>Видеоскопы, цветокоррекция. Их и сейчас можно выключить</td><td>нет</td><td>нет</td><td>да</td></tr>
+    </tbody>
+  </table>
+  <p class="muted">Всегда остаются: любые файлы и папки, субтитры, дорожки, скорость, эквалайзер, снимки кадра, картинка в картинке и пульт с телефона. Кто уже пользуется Moonbow, у того после обновления всё останется включено.</p>
+</section>
+
+<section class="section">
+  <h2>Как передумать</h2>
+  <p class="muted">Два пути, оба без поисков: список в настройках и правый клик по разделу, который надоел.</p>
+  <div class="mini2">
+    <div class="mb setw"><h3>Что есть в Moonbow</h3><p>Выключенное пропадает из всего приложения. Данные остаются.</p><div class="tgs" id="setl"></div></div>
+    <div class="mb ctxw"><div class="mwh" id="ctx"></div><div class="ctxm" id="ctxm"></div></div>
+  </div>
+</section>
+</div>
+</div>
+
+<script>
+(() => {
+const IMG = /*IMG*/{}, IC = /*ICONS*/{};
+const ic = n => `<span class="i">${IC[n] || ''}</span>`;
+const PARTS = [
+  ['video', 'videos', 'Фильмы и сериалы', 'Папки, сезоны, «Продолжить просмотр»'],
+  ['music', 'songs', 'Музыка', 'Альбомы, исполнители, тексты песен'],
+  ['lists', 'playlist', 'Плейлисты', 'Свои подборки видео и музыки'],
+  ['tv', 'tv', 'На телевизор', 'Chromecast и DLNA в вашей сети'],
+  ['net', 'streaming', 'Радио и подкасты', 'Станции, выпуски, ссылки'],
+  ['tor', 'torrent', 'Торренты', 'Смотреть сразу, без скачивания'],
+  ['mtr', 'vu_twotone', 'Индикаторы звука', 'Громкость, спектр, VU-стрелки'],
+  ['col', 'colorist', 'Инструменты колориста', 'Видеоскопы и цветокоррекция']];
+const SETS = { 1: [], 2: ['video', 'music', 'lists', 'tv'], 3: PARTS.map(p => p[0]) };
+const same = (a, b) => a.size === b.length && b.every(x => a.has(x));
+const levelOf = s => same(s, SETS[1]) ? 1 : same(s, SETS[2]) ? 2 : same(s, SETS[3]) ? 3 : 0;
+const img = n => `background-image:url(${IMG[n]})`;
+
+/* a window of Moonbow that follows a set of parts */
+function win(holder, scale) {
+  const w = document.createElement('div'); w.className = 'mw'; w.style.transform = `scale(${scale})`;
+  const it = (k, icon, name, on) => `<div class="it${on ? ' on' : ''}" data-k="${k}">${ic(icon)}${name}</div>`;
+  const vid = (n, t, s) => `<div class="cd"><i style="${img(n)}"></i>${t}<span>${s}</span></div>`;
+  w.innerHTML = `<div class="tb">${ic('moonbow')}${ic('collapse-sidebar')}<div class="n">Moonbow</div><div class="w"><s class="m"></s><s></s><s class="c"></s></div></div>
+  <div class="bd"><div class="sd">${it('lib', 'home_active', 'Главная', 1)}${it('video', 'videos', 'Видео')}${it('music', 'songs', 'Музыка')}${it('net', 'streaming', 'Сеть')}${it('tor', 'torrent', 'Торренты')}${it('lists', 'playlist', 'Плейлисты')}${it('lib', 'recent', 'История')}${it('lib', 'add', 'Добавить')}</div>
+  <div class="mn"><div class="lib"><div class="hd">${ic('arrow_left')}${ic('arrow_right')}Главная<div class="se">${ic('search')}Поиск по медиатеке</div>${ic('more')}</div>
+    <div class="sc v" data-k="video"><h4>Продолжить просмотр</h4><div class="rw">${vid('h1', 'Дом у моря — S01E04', 'осталось 32:18')}${vid('h2', 'Северный ветер — S02E01', 'осталось 23:24')}${vid('h3', 'Высокая вода (2022)', 'осталось 48:44')}</div></div>
+    <div class="sc a" data-k="music"><h4>Послушать снова</h4><div class="rw">${vid('cover', 'Glass Hours', 'Lunar Drift')}${vid('s1', 'Маяк', 'Северный хор')}${vid('s3', 'Тихая гавань', 'Lunar Drift')}${vid('s6', 'Отлив', 'Анна Вер')}${vid('s5', 'Комната у моря', 'Анна Вер')}${vid('s2', 'Сети', 'Северный хор')}</div></div>
+    <div class="sc r" data-k="net"><h4>Радио и подкасты</h4><div class="rw">${['Джаз ночью', 'Новости', 'Ambient', 'Кино вслух', 'Классика'].map(t => `<div class="cd"><i><b>${IC.streaming}</b></i>${t}</div>`).join('')}</div></div>
+    <div class="sc r" data-k="tor"><h4>Торренты</h4><div class="rw">${['Дом у моря S01', 'Высокая вода'].map(t => `<div class="cd"><i><b>${IC.torrent}</b></i>${t}</div>`).join('')}</div></div></div>
+  <div class="ply"><div class="vd"><div class="st"><div class="lg">${IC.moonbow}</div><h3>Перетащите сюда видео или музыку</h3><p>или откройте файл, папку, ссылку</p><div class="bs"><b>${ic('file')}Открыть файл</b><b>${ic('folder')}Открыть папку</b></div>
+    <div class="rc"><div><i style="${img('h1')};--p:30%"></i>Дом у моря — S01E04<span>осталось 32:18</span></div><div><i style="${img('h2')};--p:40%"></i>Северный ветер — S02E01<span>осталось 23:24</span></div><div><i style="${img('h3')};--p:60%"></i>Высокая вода (2022)<span>осталось 48:44</span></div></div></div></div>
+    <div class="cb">${ic('previous')}<div class="pl">${ic('play')}</div>${ic('next')}<span>--:--</span><div class="sk"></div><span>--:--</span>${ic('volume_value-high')}<div class="vo"></div>${ic('audio-tracks')}${ic('subtitles')}${ic('playback-settings')}${ic('list')}${ic('fullscreen')}</div></div></div></div>`;
+  holder.classList.add('mwh'); holder.appendChild(w);
+  return set => {
+    const libs = ['video', 'music', 'lists', 'net', 'tor'].some(k => set.has(k));
+    w.classList.toggle('bare', !libs);
+    w.querySelector('.lib').classList.toggle('hide', !libs); w.querySelector('.ply').classList.toggle('hide', libs);
+    w.querySelectorAll('[data-k]').forEach(e => { const k = e.dataset.k; e.classList.toggle('gone', k === 'lib' ? !libs : !set.has(k)); });
+  };
+}
+
+function toggles(box, set, changed) {
+  box.innerHTML = PARTS.map(p => `<button class="tg" data-k="${p[0]}">${ic(p[1])}<span class="tx">${p[2]}<span>${p[3]}</span></span><span class="sw"></span></button>`).join('');
+  const show = () => box.querySelectorAll('.tg').forEach(b => { const on = set.has(b.dataset.k); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  box.onclick = e => { const b = e.target.closest('.tg'); if (!b) return; const k = b.dataset.k; set.has(k) ? set.delete(k) : set.add(k); show(); changed(); };
+  show(); return show;
+}
+
+/* where the first screen leads: folders when there is a library, then the window itself */
+function ending(root, set, first) {
+  const f = document.createElement('div'); f.className = 'scr fld off';
+  const r = document.createElement('div'); r.className = 'scr res off';
+  root.append(f, r);
+  const h = document.createElement('div'); r.appendChild(h); const upd = win(h, 1090 / 1280);
+  h.querySelector('.mw').style.height = '893px';
+  const finish = () => { upd(set); f.classList.add('zoomoff'); first.forEach(x => x.classList.add('zoomoff')); r.classList.remove('off'); };
+  const go = () => {
+    const v = set.has('video'), m = set.has('music');
+    if (!v && !m) return finish();
+    const what = v && m ? 'фильмы и музыка' : v ? 'фильмы' : 'музыка';
+    const row = (t, p) => `<button class="rowf on">${ic('folder')}<span class="tx">${t}<span>${p}</span></span><span class="sw"></span></button>`;
+    f.innerHTML = `<div class="bx"><h2 class="q">Где лежат ${what}?</h2><p class="sub">Moonbow только читает папки. Ничего не переносит и не копирует.</p><div style="height:20px"></div>${v ? row('Видео', 'C:\\Users\\Вы\\Videos · 214 файлов') : ''}${m ? row('Музыка', 'C:\\Users\\Вы\\Music · 1 830 песен') : ''}<button class="rowf" style="background:none;box-shadow:inset 0 0 0 1px #23262E">${ic('add')}<span class="tx">Другая папка</span></button></div><div class="foot"><span class="sp"></span><button class="lnk">Позже</button><button class="btn1">Готово</button></div>`;
+    f.querySelectorAll('.rowf.on').forEach(x => x.onclick = () => x.classList.toggle('on'));
+    f.querySelector('.lnk').onclick = f.querySelector('.btn1').onclick = finish;
+    first.forEach(x => x.classList.add('off')); f.classList.remove('off');
+  };
+  return go;
+}
+const LANG = '<div class="lang"><b>Русский</b><span>English</span></div>';
+
+/* the moonbow of the site (site/index.src.html) with the three bands of the logo, each with its own light */
+function bow(cv) {
+  const gl = cv.getContext('webgl', { antialias: false, premultipliedAlpha: false });
+  const st = { to: [1, 0, 0], now: [0, 0, 0] };
+  if (!gl) return st;
+  const fs = `precision highp float; uniform vec2 R; uniform float T; uniform vec3 L;
+  float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+  float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+  float fbm(vec2 p){float v=0.,a=.5;for(int i=0;i<4;i++){v+=a*n(p);p*=2.03;a*=.5;}return v;}
+  vec3 spec(float x){vec3 c=mix(vec3(.55,.72,1.),vec3(.62,.95,.82),smoothstep(.0,.45,x));c=mix(c,vec3(1.,.9,.62),smoothstep(.4,.75,x));c=mix(c,vec3(1.,.66,.62),smoothstep(.72,1.,x));return mix(vec3(dot(c,vec3(.33))),c,.6);}
+  vec3 band(vec2 d,float r,float w,float l,float k){float D=length(d),a=atan(d.y,d.x);float x=clamp((D-r)/w*.5+.5,0.,1.);
+    float q=abs(D-r)/w, b=exp(-q*q*q*1.5), al=smoothstep(.66,.97,sin(a));
+    float s=fbm(vec2(a*26.+k*9.+T*.05,(D-r)*14.-T*.10)), dr=.82+.18*sin(a*7.-T*.35+k*2.);
+    float run=exp(-pow((fract(a*.34-T*.035+k*.31)-.5)/.09,2.))*.22;           /* a slow gleam along the band */
+    vec3 c=spec(mix(0.,1.,x)*.5+k*.25)*b*al*(.5+.62*s+run)*dr;
+    float hz=exp(-pow((D-r)/.15,2.))*al*.13;
+    return c*(.07+.92*l)+vec3(.68,.8,1.)*hz*l;}
+  void main(){vec2 uv=gl_FragCoord.xy/R;vec2 p=vec2((uv.x-.5)*R.x/R.y,uv.y);vec2 d=p-vec2(0.,-.17);
+    vec3 col=band(d,.975,.027,L.x,0.)+band(d,1.052,.027,L.y,1.)+band(d,1.129,.027,L.z,2.);
+    vec2 cl=floor(gl_FragCoord.xy/2.);float s=fract(sin(dot(cl,vec2(12.9898,78.233)))*43758.5453);col+=vec3(.85,.9,1.)*step(.99955,s)*(.45+.55*sin(T*1.1+s*9e4))*smoothstep(.5,1.,uv.y)*.6;
+    float g=h(gl_FragCoord.xy+floor(T*14.)),l=dot(col,vec3(.333));col=mix(col,col*step(g,l*2.4)*1.2,.3);col+=(h(gl_FragCoord.xy*.7+T)-.5)*.016;
+    col=1.-exp(-col*1.25);gl_FragColor=vec4(vec3(.043,.047,.063)+col*smoothstep(.5,.8,uv.y)*.95,1.);}`;
+  const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw gl.getShaderInfoLog(o); return o; };
+  const pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}')); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(pr); gl.useProgram(pr);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(pr, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  const U = n => gl.getUniformLocation(pr, n), uR = U('R'), uT = U('T'), uL = U('L');
+  cv.width = 1635; cv.height = 1140; gl.viewport(0, 0, cv.width, cv.height);
+  let seen = true; new IntersectionObserver(e => { seen = e[0].isIntersecting; }).observe(cv);
+  const t0 = performance.now();
+  const draw = now => {
+    if (!cv.isConnected) return;
+    requestAnimationFrame(draw);
+    if (!seen || document.hidden) return;
+    for (let i = 0; i < 3; i++) st.now[i] += (st.to[i] - st.now[i]) * .07;
+    gl.uniform2f(uR, cv.width, cv.height); gl.uniform1f(uT, (now - t0) / 1000 + 8); gl.uniform3f(uL, ...st.now); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  };
+  requestAnimationFrame(draw);
+  return st;
+}
+
+const build = {
+  pa(root) {
+    const set = new Set(SETS[2]); let lvl = 2;
+    const O = [[1, 'Только плеер', 'Открыли файл и смотрите. Ни разделов, ни папок.'], [2, 'Плеер и медиатека', 'Фильмы, сериалы и музыка из ваших папок, плейлисты, вывод на телевизор.'], [3, 'Всё сразу', 'Ещё радио, подкасты, торренты, инструменты для звука и цвета.']];
+    root.innerHTML = `<div class="scr one"><canvas></canvas><div class="head"><h2 class="q">Сколько Moonbow вам нужно?</h2><p class="sub">Остальное не будет мешать и включается в любой момент.</p></div>
+      <div class="opts">${O.map(o => `<button class="o" data-l="${o[0]}"><div></div><b>${o[1]}</b><p>${o[2]}</p></button>`).join('')}</div>
+      <div class="foot">${LANG}<span class="sp"></span><button class="lnk">Собрать по частям</button><button class="btn1">Начать</button></div></div><div class="scr two off pb"></div>`;
+    const one = root.querySelector('.one'), two = root.querySelector('.two'), st = bow(root.querySelector('canvas'));
+    const pick = l => { lvl = l; set.clear(); SETS[l].forEach(x => set.add(x)); st.to = [1, l > 1 ? 1 : 0, l > 2 ? 1 : 0]; root.querySelectorAll('.o').forEach(b => { b.classList.toggle('on', +b.dataset.l === l); b.setAttribute('aria-pressed', +b.dataset.l === l); }); };
+    root.querySelectorAll('.o').forEach(b => { win(b.firstElementChild, 316 / 1280)(new Set(SETS[b.dataset.l])); b.onclick = () => pick(+b.dataset.l); });
+    st.to = [0, 0, 0]; setTimeout(() => { st.to[0] = 1; }, 250); setTimeout(() => pick(2), 700);
+    const go = ending(root, set, [one, two]);
+    one.querySelector('.btn1').onclick = go;
+    one.querySelector('.foot .lnk').onclick = () => { two.innerHTML = ''; parts(two, set, go, () => { two.classList.add('off'); one.classList.remove('off'); const l = levelOf(set); if (l) pick(l); else { root.querySelectorAll('.o').forEach(b => b.classList.remove('on')); } }); one.classList.add('off'); two.classList.remove('off'); };
+  },
+  pb(root) {
+    const set = new Set(SETS[2]); root.innerHTML = '<div class="scr one"></div>'; const one = root.firstElementChild;
+    const go = ending(root, set, [one]); parts(one, set, go);
+  },
+  pc(root) {
+    const set = new Set(['video']);
+    const T = [['video', 'Смотреть фильмы и сериалы', 's4'], ['music', 'Слушать музыку', 'cover'], ['net', 'Слушать радио и подкасты', '', 'streaming'], ['lists', 'Собирать плейлисты', '', 'playlist'],
+      ['tor', 'Смотреть торренты без скачивания', '', 'torrent'], ['tv', 'Выводить на телевизор', 's6'], ['mtr', 'Следить за звуком', 'meters'], ['col', 'Работать с цветом', 'scopes']];
+    root.innerHTML = `<div class="scr one"><div class="head"><h2 class="q">Что вы будете делать в Moonbow?</h2><p class="sub">Отметьте своё. Остальное не появится, пока не позовёте.</p></div>
+      <div class="gr">${T.map(t => `<button class="ti" data-k="${t[0]}">${t[2] ? `<div class="im" style="${img(t[2])}"></div>` : `<div class="ic">${IC[t[3]]}</div>`}<span class="ck">${IC.check_active}</span><b>${t[1]}</b></button>`).join('')}</div>
+      <div class="sum"></div><div class="foot">${LANG}<span class="sp"></span><button class="lnk">Ничего из этого, просто плеер</button><button class="btn1">Начать</button></div></div>`;
+    const one = root.firstElementChild, W = { video: 'фильмами', music: 'музыкой', net: 'радио и подкастами', lists: 'плейлистами', tor: 'торрентами', tv: 'выводом на телевизор', mtr: 'индикаторами звука', col: 'инструментами колориста' };
+    const show = () => {
+      root.querySelectorAll('.ti').forEach(b => { const on = set.has(b.dataset.k); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+      const l = T.filter(t => set.has(t[0])).map(t => W[t[0]]);
+      root.querySelector('.sum').textContent = !l.length ? 'Получится просто плеер.' : l.length === 8 ? 'Получится Moonbow целиком.' : 'Получится плеер с ' + (l.length > 1 ? l.slice(0, -1).join(', ') + ' и ' + l.at(-1) : l[0]) + '.';
+    };
+    one.querySelector('.gr').onclick = e => { const b = e.target.closest('.ti'); if (!b) return; const k = b.dataset.k; set.has(k) ? set.delete(k) : set.add(k); show(); };
+    const go = ending(root, set, [one]);
+    one.querySelector('.btn1').onclick = go; one.querySelector('.foot .lnk').onclick = () => { set.clear(); show(); setTimeout(go, 350); };
+    show();
+  }
+};
+function parts(root, set, go, back) {
+  root.innerHTML = `<div class="rt"><div class="cap">Так будет выглядеть ваш Moonbow</div><div></div></div><div class="lf"><h2 class="q">Соберите свой Moonbow</h2><div class="ps"><button data-l="1">Плеер</button><button data-l="2">Медиатека</button><button data-l="3">Всё</button></div><div class="tgs"></div></div>
+    <div class="foot"><span class="sp"></span>${back ? '<button class="lnk">Назад</button>' : ''}<button class="btn1">Начать</button></div>`;
+  const upd = win(root.querySelector('.rt').lastElementChild, 820 / 1280);
+  const sync = () => { upd(set); const l = levelOf(set); root.querySelectorAll('.ps button').forEach(b => b.classList.toggle('on', +b.dataset.l === l)); };
+  const show = toggles(root.querySelector('.tgs'), set, sync);
+  root.querySelector('.ps').onclick = e => { const b = e.target.closest('button'); if (!b) return; set.clear(); SETS[b.dataset.l].forEach(x => set.add(x)); show(); sync(); };
+  root.querySelector('.btn1').onclick = go; if (back) root.querySelector('.foot .lnk').onclick = back;
+  sync();
+}
+for (const k in build) { const r = document.getElementById(k); build[k](r); document.querySelector(`[data-again="${k}"]`).onclick = () => { r.innerHTML = ''; build[k](r); }; }
+win(document.getElementById('bare'), 1)(new Set());
+toggles(document.getElementById('setl'), new Set(SETS[2]), () => {});
+win(document.getElementById('ctx'), .95)(new Set(SETS[3]));
+document.getElementById('ctxm').innerHTML = `<div>${ic('torrent')}Убрать «Торренты»</div><div>${ic('settings')}Что есть в Moonbow…</div>`;
+})();
+</script>
