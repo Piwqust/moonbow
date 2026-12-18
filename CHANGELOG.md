@@ -7,6 +7,21 @@ The day-by-day development journal (in Russian) is in [`changelog/`](changelog/R
 
 What VLC and Media Player Classic could do and Moonbow could not, one row, key or gesture each.
 
+### On your TV
+- **Play on TV** (the gear in the player, or the right click): DLNA TVs and speakers and Chromecast in your network.
+  Moonbow stays the remote control: pause, seeking, the volume, the queue and the keys work as always, and one button
+  brings the film back to the PC at the same place.
+- **What the TV can't play is converted on the way**, on the graphics card when it can: other formats, HDR for a screen
+  without it, the sound track you chose. Subtitles go along as a part of the picture.
+
+### Podcasts
+- **Follow shows** in Network → Podcasts: the covers, what is new on top, and every episode goes on from where you
+  stopped. Paste the address of a feed, or find a show by name in Apple's directory (off until you turn it on).
+
+### Tags
+- **Edit tags…** in the menu of a song, or of many at once: title, artist, album, year, genre, number and the cover, in
+  MP3, FLAC, M4A, MP4, Ogg and Opus. The sound is never touched, and a file is replaced only when the new one is whole.
+
 ### Picture
 - **Ctrl and the wheel zoom to the pointer**, and a zoomed picture moves when you drag it.
 - **Fill the window, Stretch and 360° video** in Video → Zoom. In a 360° video you drag the picture to look around, and

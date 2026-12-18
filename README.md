@@ -28,6 +28,8 @@ than VLC on the same PC ([measurement](qa/perf/compare)).
 - **Playback.** Every format mpv plays, hardware decoding, HDR, 4K, gapless music and crossfade, A-B loops,
   picture in picture, separate windows, skipping intros and credits, color that fits your screen, 360° video, a zoom
   that goes to the pointer, cameras.
+- **Play on TV.** DLNA TVs and speakers, Chromecast. Moonbow stays the remote control, and what the TV can't play is
+  converted on the way, subtitles included.
 - **Save as.** The whole file or an A-B part of it as MP4, MP3, FLAC, GIF or an exact copy (`Ctrl+S`).
 - **Library.** Films, series by season with Continue Watching (and a way to say by hand what is a series), music by
   album and artist, a live folder watcher, covers in Explorer for audio files.
@@ -37,7 +39,7 @@ than VLC on the same PC ([measurement](qa/perf/compare)).
   for providers that cut BitTorrent.
 - **Subtitles.** Search and download from OpenSubtitles, five styles (Standard, Shadow, Box, Yellow, Classic), dual subtitles.
 - **Music.** Synced lyrics from `.lrc` files and LRCLIB, word-by-word karaoke, a waveform seek bar, Last.fm scrobbling,
-  an internet radio directory.
+  an internet radio directory, podcasts that go on where you stopped, a tag editor for one song or many.
 - **Sound.** EBU R128 loudness meters, non-destructive loudness normalisation (measured once for the whole music
   library, by track or by album), dialogue boost, VU meters, spectrum, goniometer, a pause while another app plays sound.
 - **Colorist.** Waveform, parade, vectorscope, histogram and CIE scopes; false colour, zebras, frame guides,
@@ -88,7 +90,7 @@ The builds are not signed with a paid certificate yet, so SmartScreen asks on th
 | Next subtitles | `V` | Audio meters | `Ctrl+Shift+M` |
 | Video scopes | `Ctrl+Shift+W` | Colour grading | `Ctrl+Shift+A` |
 
-All 93 commands and their keys are in the app under `F1`.
+All 94 commands and their keys are in the app under `F1`.
 
 On the command line: `Moonbow.exe film.mkv --start=1:02:03 --fullscreen --play-and-exit`, and `--enqueue` adds to the
 queue of the window that is open.

@@ -22,6 +22,7 @@
 #     playback.speed_up playback.speed_down playback.speed_reset playback.next_chapter
 #     playback.prev_chapter playback.replay playback.repeat playback.shuffle playback.ab_loop
 #     playback.jump_0 playback.jump_10 ... playback.jump_90 playback.go_to_time playback.show_time
+#     playback.play_on_tv
 #     audio.volume_up audio.volume_down audio.mute audio.cycle audio.delay_up audio.delay_down
 #     subtitles.cycle subtitles.toggle subtitles.delay_up subtitles.delay_down subtitles.bigger
 #     subtitles.smaller subtitles.higher subtitles.lower subtitles.sync_next subtitles.sync_prev
@@ -97,6 +98,11 @@
 #     audio-device <mpv name> (what the player panel does: mpv's device, the setting stays),
 #     resume (the PC woke from sleep), gpu-lost (the next Present fails as a removed device),
 #     display (WM_DISPLAYCHANGE: a screen came, went or changed)
+#   tags <path>[|<path>...]  open Edit Tags for these songs
+#   cast [<part of a name>|off|seek <seconds>]  play on a TV, come back, seek there; the reply lists the
+#                         devices found and what the player shows. --automation never asks the real
+#                         network: the hidden setting network.castDevices names the devices
+#                         ("dlna=http://127.0.0.1:1/d.xml;cast=127.0.0.1:2")
 #   hang <ms>             block the UI thread for that long (the hang watch's test)
 param([Parameter(Mandatory = $true)][int]$ProcessId, [Parameter(Mandatory = $true)][string]$Command,
       [int]$TimeoutMs = 10000, [switch]$Quiet)
