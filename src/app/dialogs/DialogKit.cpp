@@ -1,6 +1,7 @@
 #include "app/dialogs/DialogKit.h"
 #include "ui/Host.h"
 
+#include "app/App.h"
 #include "app/I18n.h"
 #include "app/library/LibraryCommon.h"
 #include "gfx/Text.h"
@@ -644,6 +645,48 @@ std::wstring PickFolder(HWND owner, const std::wstring& initialFolder) {
     gfx::ComPtr<IShellItem> item;
     if (FAILED(dlg->GetResult(&item))) return {};
     return ItemPath(item.Get());
+}
+
+CoverTile::CoverTile() {
+    interactive = true;
+    focusable = true;
+    width = Length::Px(112);
+    height = Length::Px(112);
+    tooltip = Tr(L"Choose a thumbnail");
+    conn_ = Connect(TheApp().images().ready, [this] { Invalidate(); });
+    onClick = [this] { Choose(); };
+}
+
+CoverTile::~CoverTile() {
+    *alive_ = false;
+}
+
+void CoverTile::Paint(Painter& p) {
+    const Palette& c = P();
+    p.Fill(rect, c.bgDeep, 6);
+    ID2D1Bitmap* bmp = nullptr;
+    if (const std::wstring& shown = path.empty() ? current : path; !shown.empty()) {
+        const float s = GetHost() ? GetHost()->Scale() : 1.0f;
+        bmp = TheApp().images().Get(shown, static_cast<int>(112 * s));
+    }
+    if (bmp) {
+        p.Image(bmp, rect.Inset(2), 5, true);
+    } else {
+        const Rect plus = rect.Center(30, 30);
+        p.Fill(plus, IsHot() ? c.bgSelected : c.bgChrome, kRadiusCard);
+        p.Icon("add", plus.Inset(3), IsHot() ? c.textPrimary : c.textSecondary);
+    }
+    p.Stroke(rect, IsHot() ? c.line : c.bgPanel, 6, 2);
+    PaintFocusRing(p, rect, 6);
+}
+
+void CoverTile::Choose() {
+    Host* h = GetHost();
+    const std::shared_ptr<bool> alive = alive_;
+    auto files = PickFiles(h ? h->Hwnd() : nullptr, false, {{Tr(L"Images"), L"*.jpg;*.jpeg;*.png;*.bmp;*.webp;*.gif"}});
+    if (!*alive || files.empty()) return;  // the dialog closed while the picker was up
+    path = files[0];
+    Invalidate();
 }
 
 std::wstring ClipboardText(HWND owner) {

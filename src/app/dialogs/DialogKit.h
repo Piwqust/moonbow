@@ -3,6 +3,7 @@
 // dialog in design/ref (dark header band, body, footer with 100x32 buttons),
 // design buttons, a multi-line text area, key caps, dashed outlines and the
 // Windows file pickers.
+#include "app/Signal.h"
 #include "ui/Controls.h"
 
 #include <functional>
@@ -166,6 +167,21 @@ struct FileFilter {
 std::vector<std::wstring> PickFiles(HWND owner, bool multi, const std::vector<FileFilter>& filters,
                                     const std::wstring& initialFolder = {});
 std::wstring PickFolder(HWND owner, const std::wstring& initialFolder = {});
+
+// A square that shows a picture and opens the file picker for another one.
+class CoverTile : public ui::Widget {
+public:
+    CoverTile();
+    ~CoverTile() override;
+    std::wstring path;     // the picked file
+    std::wstring current;  // whose picture shows until one is picked (an image, or a song with a cover)
+    void Paint(ui::Painter& p) override;
+
+private:
+    void Choose();
+    ScopedConnection conn_;
+    std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
+};
 
 std::wstring ClipboardText(HWND owner);
 void SetClipboardText(HWND owner, const std::wstring& text);

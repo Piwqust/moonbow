@@ -802,6 +802,7 @@ void Page::ShowMenu(int index, Point at) {
         MenuItem pl = Item(L"Add to Playlist", "playlist", nullptr);
         pl.submenu = AddToPlaylistMenu(q);
         items.push_back(std::move(pl));
+        AddTagsItem(items, *q);
         ExtraSelectionMenu(sel, items);
     } else {
         if (e->kind == EntryKind::Media) {

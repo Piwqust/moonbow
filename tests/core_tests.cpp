@@ -22,6 +22,7 @@
 #include "../src/library/Playlists.h"
 #include "../src/library/SeriesOverrides.h"
 #include "../src/library/TagReader.h"
+#include "../src/library/TagWriter.h"
 #include "../src/library/Thumbnails.h"
 #include "../src/app/player/Episodes.h"
 #include "../src/app/player/SubStyle.h"
@@ -3152,6 +3153,8 @@ void TestTagReaderFuzz() {
     }
 }
 
+#include "tag_writer_tests.inc"
+
 // The scan uses the tag reader: album artists, gapless MP3 length, and the "new" badge times.
 void TestLibraryTagReader() {
     const std::wstring dir = FreshDataDir(L"library-tags");
@@ -6101,6 +6104,9 @@ const TestCase kTests[] = {
     {"tag_reader", TestTagReader},
     {"tag_reader_fuzz", TestTagReaderFuzz},
     {"library_tag_reader", TestLibraryTagReader},
+    {"tag_writer", TestTagWriter},
+    {"tag_writer_fuzz", TestTagWriterFuzz},
+    {"tag_writer_files", TestTagWriterFiles},
     {"lyrics_embedded", TestEmbeddedLyrics},
     {"thumbnails", TestThumbnails},
     {"folder_order", TestFolderOrder},

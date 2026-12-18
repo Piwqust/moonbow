@@ -42,6 +42,8 @@ void MarkNotSeries(const std::vector<std::wstring>& paths, bool folder);
 void ForgetSeries(const std::vector<std::wstring>& paths);
 // The --automation verb "series" (tools/dev/command.ps1); false when the arguments make no sense.
 bool RunSeriesTestCommand(const std::wstring& args, std::wstring* reply);
+// Title, artist, album, cover… of songs (library::TagWriter). Files it can't write are left out.
+void ShowTagDialog(std::vector<std::wstring> paths);
 void ShowMediaInfoDialog();
 // Version, libmpv/FFmpeg versions and licences; over `host` (Settings) or the main window.
 void ShowAboutDialog(ui::Host* host = nullptr);

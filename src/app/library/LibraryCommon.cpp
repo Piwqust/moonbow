@@ -11,6 +11,7 @@
 #include "app/dialogs/DialogKit.h"
 #include "app/player/IntroFinder.h"
 #include "library/MediaTypes.h"
+#include "library/TagWriter.h"
 #include "net/Online.h"
 
 #include <shellapi.h>
@@ -642,6 +643,13 @@ void AddSeriesItems(std::vector<MenuItem>& m, const std::wstring& path, bool fol
     if (told) m.push_back(Item(L"Back to Automatic", "replay", [path] { ForgetSeries({path}); }));
 }
 
+void AddTagsItem(std::vector<MenuItem>& menu, const std::vector<QueueItem>& items) {
+    std::vector<std::wstring> songs;
+    for (const QueueItem& q : items)
+        if (library::KindOf(q.path) == library::MediaKind::Audio && !IsUrl(q.path) && library::WritesTags(q.path)) songs.push_back(q.path);
+    if (!songs.empty()) menu.push_back(Item(L"Edit Tags…", "edit", [songs] { ShowTagDialog(songs); }));
+}
+
 std::vector<MenuItem> MediaMenu(const std::wstring& path, SharedQueue queue, int index,
                                 const std::wstring& queueName, bool goToFolder) {
     std::vector<MenuItem> m;
@@ -693,6 +701,7 @@ std::vector<MenuItem> MediaMenu(const std::wstring& path, SharedQueue queue, int
         TheApp().libraryChanged.Emit();  // Home's Favorites row and the heart marks
     });
     m.push_back(std::move(f));
+    AddTagsItem(m, {self});
     if (!IsUrl(path)) {
         m.push_back(MenuItem::Separator());
         m.push_back(Item(L"Show in File Explorer", "open", [path] { ShowInExplorer(path); }));

@@ -117,6 +117,8 @@ SharedQueue ShareQueue(std::vector<QueueItem> items);
 // "Add to playlist" submenu: existing playlists + "New playlist…".
 std::vector<ui::MenuItem> AddToPlaylistMenu(SharedQueue items);
 ui::MenuItem Item(const wchar_t* label, const char* icon, std::function<void()> action, bool enabled = true);
+// "Edit Tags…" for the songs among the items, when there are any whose tags can be written.
+void AddTagsItem(std::vector<ui::MenuItem>& menu, const std::vector<QueueItem>& items);
 // "Library Folders…" for the pages' "More" menus: Settings › Library, where roots are listed.
 ui::MenuItem LibraryFoldersItem();
 

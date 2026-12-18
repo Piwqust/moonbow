@@ -353,51 +353,6 @@ private:
 // New Playlist
 // =============================================================================================
 
-class CoverTile : public Widget {
-public:
-    CoverTile() {
-        interactive = true;
-        focusable = true;
-        width = Length::Px(112);
-        height = Length::Px(112);
-        tooltip = Tr(L"Choose a thumbnail");
-        conn_ = Connect(TheApp().images().ready, [this] { Invalidate(); });
-        onClick = [this] { Choose(); };
-    }
-    ~CoverTile() override { *alive_ = false; }
-    std::wstring path;
-    void Paint(Painter& p) override {
-        const Palette& c = P();
-        p.Fill(rect, c.bgDeep, 6);
-        ID2D1Bitmap* bmp = nullptr;
-        if (!path.empty()) {
-            const float s = GetHost() ? GetHost()->Scale() : 1.0f;
-            bmp = TheApp().images().Get(path, static_cast<int>(112 * s));
-        }
-        if (bmp) {
-            p.Image(bmp, rect.Inset(2), 5, true);
-        } else {
-            const Rect plus = rect.Center(30, 30);
-            p.Fill(plus, IsHot() ? c.bgSelected : c.bgChrome, kRadiusCard);
-            p.Icon("add", plus.Inset(3), IsHot() ? c.textPrimary : c.textSecondary);
-        }
-        p.Stroke(rect, IsHot() ? c.line : c.bgPanel, 6, 2);
-        PaintFocusRing(p, rect, 6);
-    }
-
-private:
-    void Choose() {
-        Host* h = GetHost();
-        const std::shared_ptr<bool> alive = alive_;
-        auto files = PickFiles(h ? h->Hwnd() : nullptr, false, {{Tr(L"Images"), L"*.jpg;*.jpeg;*.png;*.bmp;*.webp;*.gif"}});
-        if (!*alive || files.empty()) return;  // the dialog closed while the picker was up
-        path = files[0];
-        Invalidate();
-    }
-    ScopedConnection conn_;
-    std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
-};
-
 // Dashed drop zone listing the chosen files.
 class FileDropZone : public Widget {
 public:

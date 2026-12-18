@@ -39,6 +39,8 @@ public:
     // Called by the app when the thumbnail service posts completions.
     void OnCompleted();
     void Clear();
+    // Files changed their own pictures: everything is read again.
+    void Reload();
     // New image files appeared outside the thumbnail service (online posters): views repaint
     // and ask Get() again.
     void Refresh() { ready.Emit(); }

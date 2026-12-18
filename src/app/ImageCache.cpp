@@ -185,4 +185,10 @@ void ImageCache::Clear() {
     fades_.clear();
 }
 
+void ImageCache::Reload() {
+    Clear();
+    thumbs_.ClearCache();
+    ready.Emit();
+}
+
 }  // namespace app

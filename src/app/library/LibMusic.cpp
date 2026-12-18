@@ -494,6 +494,7 @@ private:
         MenuItem pl = Item(L"Add to Playlist", "playlist", nullptr);
         pl.submenu = AddToPlaylistMenu(q);
         m.push_back(std::move(pl));
+        if (kind == EntryKind::Album) AddTagsItem(m, *q);
         ShowContextMenu(GetHost(), at, std::move(m));
     }
 

@@ -2447,6 +2447,18 @@ bool App::AutomationCommand(const std::wstring& command, std::string* reply) {
         return true;
     }
 
+    if (verb == "tags") {  // tags <path>[|<path>…]: the Edit Tags dialog for these songs
+        std::vector<std::wstring> paths;
+        for (size_t at = 0; at <= warg.size();) {
+            const size_t bar = std::min(warg.find(L'|', at), warg.size());
+            paths.push_back(warg.substr(at, bar - at));
+            at = bar + 1;
+        }
+        ShowTagDialog(std::move(paths));
+        r = "tags " + arg;
+        return true;
+    }
+
     if (verb == "clip") {
         // clip <from> <to> <path>: write that part of the playing file now, without the dialog; the
         // extension of the path picks the format (.mkv the packets as they are, .mp4, .mp3, .flac, .gif)
