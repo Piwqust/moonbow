@@ -424,6 +424,7 @@ std::string g_coloristView;
 std::string g_coloristAuto;  // the playing video's matrix for colorist.matrix "auto"
 double g_coloristOut = 1.0;
 double g_gradeSplit = 0;  // SetGradeSplit
+std::optional<video::Look> g_look;  // SetLook
 std::optional<double> g_measuredLoudnessLufs;
 std::optional<double> g_albumLoudnessLufs;
 ColorPlan g_colorPlan;  // SetColorPlan
@@ -438,10 +439,16 @@ bool GradeActive(const Config& c) {
     return ColoristShaders(c) && c.GetBool("colorist.gradeOn") && !GradeOf(c).Neutral();
 }
 
+// Its angles are shader parameters too.
+bool LookActive(const Config& c) {
+    return g_look && c.GetString("performance.vo") != "gpu";
+}
+
 // The view's shader goes after every other one: it shows the picture as the others left it.
 std::optional<std::string> BuildGlslShaders(const Config& c) {
     std::string list;
     auto add = [&list](const std::wstring& path) { list += (list.empty() ? "" : ";") + json::ToUtf8(path); };
+    if (LookActive(c)) add(DataDir() + L"\\cache\\shaders\\moonbow-360.glsl");
     if (GpuSharpen(c)) add(DataDir() + L"\\cache\\shaders\\moonbow-cas.glsl");
     const std::wstring folder = DataDir() + L"\\shaders\\";
     for (const std::string& name : EnabledShaders(c)) {
@@ -459,6 +466,11 @@ std::optional<std::string> BuildShaderOpts(const Config& c) {
     auto add = [&opts](const char* name, double v) {
         opts += (opts.empty() ? "" : ",") + std::string(name) + "=" + Num(v);
     };
+    if (LookActive(c)) {
+        add("moonbow_yaw", g_look->yaw);
+        add("moonbow_pitch", g_look->pitch);
+        add("moonbow_fov", g_look->fov);
+    }
     if (GpuSharpen(c)) add(kCasParam, std::min(1.0, c.GetDouble("video.sharpen") / 10.0));
     if (GradeActive(c)) opts += (opts.empty() ? "" : ",") + grade::ShaderOpts(GradeOf(c), g_gradeSplit, g_coloristOut);
     if (!g_coloristView.empty() && ColoristShaders(c)) {
@@ -1471,6 +1483,10 @@ void BuildMedia(Builder& b) {
               L"Moonbow вместо этого ставит на паузу и ждёт вас. Мониторы и цифровые выходы, которые пропадают, когда "
               L"экран засыпает, не считаются.");  // app/AudioDevice
 
+    b.Toggle("playback.pauseOnMinimize", L"Pause a video while Moonbow is minimized", L"Пауза, пока окно с видео свёрнуто", false)
+        .Desc(L"Minimizing the window pauses the video, bringing it back plays on. Music goes on either way.",
+              L"Свернули окно — видео встало на паузу, развернули — играет дальше. Музыка играет в любом случае.");
+
     b.Sec("tracks", L"Tracks", L"Дорожки");
     b.Pick("playback.videoQuality", L"Preferred video quality", L"Предпочтительное качество",
            {{"best", L"Best available", L"Лучшее доступное", "bestvideo+bestaudio/best"},
@@ -1579,7 +1595,7 @@ void BuildMedia(Builder& b) {
     b.Sec("seeking", L"Seeking", L"Перемотка");
     b.Toggle("playback.seekPrecise", L"Seek precisely", L"Точная перемотка", true)
         .Desc(L"Jump to the exact frame. Off is faster but lands on the nearest keyframe. Shift-click on the seek bar does the opposite once.",
-              L"Переходить точно на нужный кадр. Без этого быстрее, но переход идёт к ближайшему ключевому кадру. Shift + клик по шкале один раз делает наоборот.")
+              L"Переходить точно на нужный кадр. Без этого быстрее, но переход идёт к ближайшему ключевому кадру. Shift + щелчок по шкале один раз делает наоборот.")
         .MpvBool("hr-seek", "yes", "default");
     b.inferred = true;
     b.Toggle("playback.seekPreview", L"Show a preview over the seek bar", L"Превью кадра над полосой перемотки", true)
@@ -1604,6 +1620,12 @@ void BuildMedia(Builder& b) {
               L"Каждое видео идёт в маленьком окне поверх остальных (картинка в картинке), а медиатека не мешает. "
               L"Если включён запуск на весь экран, он главнее.")
         .Basic("pip", L"Videos open in a small window in the corner.", L"Видео открывается в маленьком окне в углу.");
+    // app/Desktop: SyncScreenRate.
+    b.Toggle("video.matchRefresh", L"Match the screen to the video in fullscreen", L"Подстраивать частоту экрана под видео", false)
+        .Desc(L"In fullscreen the screen switches to a refresh rate the video fits evenly, such as 48 or 120 Hz for a "
+              L"24 fps film, so motion is smooth without repeated frames. It goes black for a moment while switching.",
+              L"На весь экран монитор переходит на частоту, которая делится на частоту кадров видео, например 48 или "
+              L"120 Гц для фильма 24 к/с: движение идёт ровно, без повторов кадров. При переключении экран на миг гаснет.");
     b.Toggle("video.stopScreensaver", L"Stop the screensaver during playback", L"Отключать заставку при просмотре", true)
         .Desc(L"Keep the screen on while a video is playing.", L"Не давать экрану гаснуть, пока идёт видео.")
         .MpvBool("stop-screensaver");
@@ -3525,6 +3547,10 @@ void SetGradeSplit(double share) {
 
 double GradeSplit() {
     return g_gradeSplit;
+}
+
+void SetLook(const std::optional<video::Look>& look) {
+    g_look = look;
 }
 
 ColoristWeights ColoristLuma(const Config& c) {

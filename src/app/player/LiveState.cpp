@@ -166,12 +166,23 @@ std::string DefaultDeinterlace() {
     return ConfigOption("video.deinterlace", "deinterlace", "no");
 }
 
-// video-zoom of a LiveState zoom mode (they also set video-unscaled).
+// video-zoom of a LiveState zoom mode.
 double ModeZoom(const std::string& mode) {
     if (mode == "quarter") return -2;
     if (mode == "half") return -1;
     if (mode == "double") return 1;
     return 0;
+}
+
+// A zoom mode as mpv options. None outlives its file: video-zoom and video-unscaled are reset by mpv
+// (Player.cpp), the other two are set as file-local options.
+std::vector<std::pair<std::string, std::string>> ZoomModeOptions(const std::string& mode) {
+    const bool unscaled = mode == "quarter" || mode == "half" || mode == "original" || mode == "double";
+    const bool whole = mode == "stretch" || mode == "360";
+    return {{"video-unscaled", unscaled ? "yes" : "no"},
+            {"panscan", mode == "fill" ? "1" : "0"},
+            {"keepaspect", whole ? "no" : ConfigOption("video.keepAspect", "keepaspect", "yes")},
+            {"video-zoom", Num(ModeZoom(mode))}};
 }
 
 bool ExcludedFromMemory(const std::wstring& path) {
@@ -356,6 +367,7 @@ void LiveState::ObserveAll() {
     num("sub-scale", &LiveValues::subScale);
     num("sub-pos", &LiveValues::subPos);
     num("sub-speed", &LiveValues::subSpeed);
+    num("pitch", &LiveValues::pitch);
     num("brightness", &LiveValues::brightness);
     num("contrast", &LiveValues::contrast);
     num("saturation", &LiveValues::saturation);
@@ -434,14 +446,17 @@ void LiveState::ObserveAll() {
     // every new factor rebuilds mpv's filter chain, so wait until the size settles.
     p.Observe("osd-dimensions", MPV_FORMAT_NODE, [this](const mpv_event_property& e) {
         const mpv_node* n = e.format == MPV_FORMAT_NODE ? static_cast<const mpv_node*>(e.data) : nullptr;
-        int64_t w = 0, h = 0;
+        int64_t w = 0, h = 0, ml = 0, mr = 0, mt = 0, mb = 0;  // the margins are negative for a picture larger than the area
         if (n && n->format == MPV_FORMAT_NODE_MAP)
             for (int i = 0; i < n->u.list->num; ++i) {
                 const mpv_node& v = n->u.list->values[i];
                 if (v.format != MPV_FORMAT_INT64) continue;
-                if (std::strcmp(n->u.list->keys[i], "w") == 0) w = v.u.int64;
-                if (std::strcmp(n->u.list->keys[i], "h") == 0) h = v.u.int64;
+                const std::pair<const char*, int64_t*> fields[] = {{"w", &w},   {"h", &h},   {"ml", &ml},
+                                                                   {"mr", &mr}, {"mt", &mt}, {"mb", &mb}};
+                for (const auto& [key, to] : fields)
+                    if (std::strcmp(n->u.list->keys[i], key) == 0) *to = v.u.int64;
             }
+        shownW_ = static_cast<double>(w - ml - mr), shownH_ = static_cast<double>(h - mt - mb);
         if (w == areaW_ && h == areaH_) return;
         const bool first = areaW_ <= 0 || areaH_ <= 0;  // the video window just came up
         areaW_ = w, areaH_ = h;
@@ -510,6 +525,7 @@ void LiveState::ApplyVideoFilters(bool force) {
     std::string fx;
     if (negate) fx = "negate";
     if (grayscale) fx += std::string(fx.empty() ? "" : ",") + "hue=s=0";
+    if (denoise) fx = "hqdn3d" + std::string(fx.empty() ? "" : ",") + fx;
     if (!fx.empty()) add("@lfx:lavfi=[" + fx + "]");
     if (!chain.empty()) {
         ApplyUpscaler();  // d3d11vpp takes D3D11 frames only: out before the frames move to RAM
@@ -540,7 +556,7 @@ void LiveState::ApplyVideoFilters(bool force) {
 }
 
 bool LiveState::CpuFilters() const {
-    return ConfigCpuFilters() || flip != 0 || negate || grayscale;
+    return ConfigCpuFilters() || flip != 0 || negate || grayscale || denoise;
 }
 
 // lavfi filters take frames in RAM. On zero-copy d3d11 frames mpv can't convert them, drops the
@@ -632,9 +648,10 @@ void LiveState::SetFlip(int f) {
     Notify();
 }
 
-void LiveState::SetColorFx(bool n, bool g) {
+void LiveState::SetColorFx(bool n, bool g, bool d) {
     negate = n;
     grayscale = g;
+    denoise = d;
     ApplyVideoFilters();
     Notify();
 }
@@ -646,10 +663,56 @@ void LiveState::SetRecording(const std::wstring& file) {
 
 void LiveState::SetZoomMode(const std::string& mode) {
     zoomMode = mode;
-    const bool unscaled = mode != "fit";
-    Mpv().SetProperty("video-unscaled", std::string(unscaled ? "yes" : "no"));
-    Mpv().SetProperty("video-zoom", ModeZoom(mode));
+    for (const auto& [name, value] : ZoomModeOptions(mode)) Mpv().ApplySetting("file-local-options/" + name, value);
+    for (const char* pan : {"video-pan-x", "video-pan-y"}) Mpv().SetProperty(pan, 0.0);
+    movedAt_ = -1e9;
+    ApplyLook(mode == "360" ? std::optional<video::Look>(video::Look{}) : std::nullopt);
     Notify();
+}
+
+void LiveState::ApplyLook(const std::optional<video::Look>& look) {
+    if (!look && !look_) return;
+    look_ = look;
+    settings::SetLook(look);
+    for (const auto& [name, value] : MpvOptionFor(Cfg(), "video.sharpen"))  // maps both shader options
+        if (name != "vf") Mpv().ApplySetting(name, value);
+}
+
+bool LiveState::PictureMovable() const {
+    const double w = static_cast<double>(areaW_), h = static_cast<double>(areaH_);
+    return look_ || (Mpv().State().hasVideo && w > 0 && video::PictureBox{shownW_, shownH_, w, h}.Larger());
+}
+
+video::PictureBox LiveState::BeginMove() {
+    const double now = ui::AnimFloat::Now();
+    if (now - movedAt_ > 400) {
+        move_ = {v_.zoom, v_.panX, v_.panY};
+        fitW_ = shownW_ / std::exp2(v_.zoom), fitH_ = shownH_ / std::exp2(v_.zoom);
+    }
+    movedAt_ = now;
+    const double k = std::exp2(move_.zoom);
+    return {fitW_ * k, fitH_ * k, static_cast<double>(areaW_), static_cast<double>(areaH_)};
+}
+
+double LiveState::ZoomPictureAt(double delta, double x, double y) {
+    if (look_) {
+        ApplyLook(video::ZoomLook(*look_, delta));
+        return video::Look{}.fov / look_->fov;
+    }
+    const video::PictureBox box = BeginMove();
+    move_ = video::ZoomPicture(move_, delta, x, y, box);
+    Mpv().SetProperty("video-zoom", move_.zoom);
+    Mpv().SetProperty("video-pan-x", move_.panX);
+    Mpv().SetProperty("video-pan-y", move_.panY);
+    return std::exp2(move_.zoom);
+}
+
+void LiveState::DragPicture(double dx, double dy) {
+    if (look_) return ApplyLook(video::DragLook(*look_, dx, dy, static_cast<double>(areaH_)));
+    const video::PictureBox box = BeginMove();
+    move_ = video::DragPicture(move_, dx, dy, box);
+    Mpv().SetProperty("video-pan-x", move_.panX);
+    Mpv().SetProperty("video-pan-y", move_.panY);
 }
 
 void LiveState::SetAspect(const std::string& a) {
@@ -721,7 +784,7 @@ const std::string& LiveState::ToggleDeinterlace() {
 
 void LiveState::ResetPicture() {
     for (const char* name : {"brightness", "contrast", "saturation", "gamma", "hue"}) Mpv().SetProperty(name, 0.0);
-    SetColorFx(false, false);
+    SetColorFx(false, false, false);
 }
 
 // --- audio / subtitles ----------------------------------------------------------------------
@@ -770,8 +833,9 @@ void LiveState::SetSleepTimer(int minutes) {
     Notify();
 }
 
-void LiveState::SetStopAfter(bool on, bool queueNext) {
-    stopAfter = on;
+void LiveState::SetAfterFile(const std::string& what, bool queueNext) {
+    afterFile = what;
+    const bool on = !what.empty();
     // Nothing is queued in mpv while this is on, so keep-open stops at the end of the file, after
     // its last sound (App::OnPlaybackEnded). A pause a little before the end cut that sound off.
     // Repeat One is mpv's loop-file, which never reaches the end: off for this file meanwhile. Not
@@ -943,8 +1007,8 @@ std::string LiveState::FileOptionsFor(const std::wstring& path) {
     add("speed", Num(o.speed.value_or(DefaultSpeed())));
     if (o.aspect) add("video-aspect-override", *o.aspect);
     if (o.zoomMode) {
-        add("video-unscaled", "yes");
-        add("video-zoom", Num(o.zoom.value_or(ModeZoom(*o.zoomMode))));  // Z / Shift+Z on top of the mode
+        for (const auto& [name, value] : ZoomModeOptions(*o.zoomMode))  // Z / Shift+Z on top of the mode
+            add(name.c_str(), name == "video-zoom" && o.zoom ? Num(*o.zoom) : value);
     } else if (o.zoom) {
         add("video-zoom", Num(*o.zoom));
     }
@@ -996,6 +1060,8 @@ void LiveState::BeginFile(bool loaded) {
         // The transforms are per file (reset-on-next-file in Player.cpp; flip is our filter, which
         // mpv keeps): back to the defaults, or to what this file had, which mpv got with loadfile.
         zoomMode = all && fileOpts_.zoomMode ? *fileOpts_.zoomMode : "fit";
+        ApplyLook(zoomMode == "360" ? std::optional<video::Look>(video::Look{}) : std::nullopt);
+        movedAt_ = -1e9;
         aspect = all && fileOpts_.aspect ? *fileOpts_.aspect : "auto";
         const int wantFlip = all && fileOpts_.flip ? *fileOpts_.flip : 0;
         if (flip != wantFlip) {
@@ -1003,8 +1069,8 @@ void LiveState::BeginFile(bool loaded) {
             ApplyVideoFilters();
         }
         if (trackFixPending_) FixTracks();
-        // "Stop after this item" outlives a file the user picks: that one must end too (SetStopAfter).
-        if (stopAfter) p.ApplySetting("file-local-options/loop-file", "no");
+        // "After this file" outlives a file the user picks: that one must end too (SetAfterFile).
+        if (!afterFile.empty()) p.ApplySetting("file-local-options/loop-file", "no");
     }
     Repaint();
 }
@@ -1222,8 +1288,7 @@ void LiveState::ResetFileSettings() {
     if (old.speed) p.SetSpeed(DefaultSpeed());
     if (old.aspect) SetAspect("auto");
     if (old.zoomMode || old.zoom) SetZoomMode("fit");
-    if (old.panX) p.SetProperty("video-pan-x", 0.0);
-    if (old.panY) p.SetProperty("video-pan-y", 0.0);
+    if (old.panX || old.panY) SetZoomMode("fit");
     if (old.rotate) p.SetProperty("video-rotate", std::string("0"));
     if (old.flip) SetFlip(0);
     if (old.deinterlace) p.SetProperty("deinterlace", DefaultDeinterlace());

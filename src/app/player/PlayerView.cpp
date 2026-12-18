@@ -348,6 +348,7 @@ public:
             compareDrag_ = false;
             return true;
         }
+        panning_ = false;
         if (e.button != MouseButton::Left || !down_) return true;  // e.g. the release after a double click
         down_ = false;
         window_->CancelTimer(holdTimer_);
@@ -408,12 +409,13 @@ public:
             return true;
         }
         const bool onLine = GetHost() && colorist.CompareHit(owner_->VideoRect(), e.x, e.y, GetHost()->Scale());
-        cursor = onLine ? IDC_SIZEWE : colorist.Picker() ? IDC_CROSS : IDC_ARROW;
+        cursor = onLine ? IDC_SIZEWE : colorist.Picker() ? IDC_CROSS : panning_ ? IDC_SIZEALL : IDC_ARROW;
         if (colorist.Picker() && GetHost()) {
             colorist.PickerMove(owner_->VideoRect(), e.x, e.y, GetHost()->Scale());
             owner_->Invalidate();
             down_ = false;
         }
+        if (PanTo(e)) return true;
         if (down_ && DragStarted(e)) {
             BeginWindowDrag();
             return true;
@@ -442,6 +444,11 @@ public:
         }
     }
     bool OnWheel(const WheelEvent& e) override {
+        if (const Rect v = owner_->VideoRect(); e.mods.ctrl && !e.horizontal) {  // zoom to the pointer
+            const double s = GetHost()->Scale();
+            ZoomVideo(e.delta * 0.15, (e.x - v.Cx()) * s, (e.y - v.Cy()) * s);
+            return true;
+        }
         VideoWheel(e.delta, e.horizontal);
         return true;
     }
@@ -463,6 +470,28 @@ private:
         edgeSide_ = side;
         edgeAt_ = GetTickCount64();
         Run(side < 0 ? Action::SeekBackward : Action::SeekForward);
+    }
+    // A picture larger than its area, or a 360° one, goes with the hand instead of the window. True
+    // when the move was that.
+    bool PanTo(const MouseEvent& e) {
+        Host* h = GetHost();
+        if (!h || h->Pressed() != this || window_->PictureInPicture() || !Live().PictureMovable()) {
+            panning_ = false;
+            return false;
+        }
+        const float s = h->Scale(), dx = (e.x - downX_) * s, dy = (e.y - downY_) * s;
+        if (!panning_) {
+            if (!down_ || (std::fabs(dx) < GetSystemMetrics(SM_CXDRAG) && std::fabs(dy) < GetSystemMetrics(SM_CYDRAG)))
+                return false;
+            panning_ = true;
+            down_ = clickPending_ = false;
+            window_->CancelTimer(holdTimer_);
+            holdTimer_ = 0;
+            if (holding_) EndHold();
+        }
+        Live().DragPicture(dx, dy);
+        downX_ = e.x, downY_ = e.y;
+        return true;
     }
     // Past the system drag distance a press on the video moves the window (Media Player Classic):
     // drag beats the click and the 2× hold.
@@ -505,6 +534,7 @@ private:
     bool pausedByClick_ = false;
     bool down_ = false, holding_ = false, clickPending_ = false;
     bool compareDrag_ = false;  // dragging the before / after line
+    bool panning_ = false;      // dragging a zoomed or 360° picture
     float downX_ = 0, downY_ = 0;
     double holdSpeed_ = 1;
     UINT_PTR holdTimer_ = 0, revealTimer_ = 0;

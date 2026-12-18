@@ -138,6 +138,8 @@ public:
     // Where an audio file starts, in seconds: 0 from the top (songs). Long audio (podcasts,
     // audiobooks, mixes) goes on where it was left (App, playback.resumeAudio).
     std::function<double(const std::wstring& path)> audioResumeAt;
+    // The next Open starts here instead of where the file was left (--start on the command line); once.
+    double startNextAt = -1;
     // Runs on the UI thread at the start of Open and Stop, while the old file is still loaded.
     std::function<void()> beforeLeave;
     // Read the track list once more after each file loads (TracksConfirmed).

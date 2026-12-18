@@ -56,20 +56,26 @@ bool GenerateContactSheet(const MpvApi& api, HMODULE mpvModule, const std::wstri
 
 // --- A-B clips: what the encoding instance is given for each format (pure, so a test can read it) ---
 
-enum class ClipFormat { Copy, Mp4, Gif };  // Copy: the packets as they are, in Matroska (no re-encoding)
+enum class ClipFormat { Copy, Mp4, Gif, Mp3, Flac };  // Copy: the packets as they are, in Matroska (no re-encoding)
 
-// The format a save path asks for by its extension: .mp4, .gif; anything else (.mkv) is the copy.
+// The format a save path asks for by its extension; anything unknown (.mkv) is the copy.
 inline ClipFormat ClipFormatOf(const std::wstring& path) {
     const size_t dot = path.find_last_of(L'.');
     std::wstring ext = dot == std::wstring::npos ? std::wstring() : path.substr(dot + 1);
     for (wchar_t& c : ext) c = static_cast<wchar_t>(std::towlower(c));
-    return ext == L"mp4" ? ClipFormat::Mp4 : ext == L"gif" ? ClipFormat::Gif : ClipFormat::Copy;
+    return ext == L"mp4"    ? ClipFormat::Mp4
+           : ext == L"gif"  ? ClipFormat::Gif
+           : ext == L"mp3"  ? ClipFormat::Mp3
+           : ext == L"flac" ? ClipFormat::Flac
+                            : ClipFormat::Copy;
 }
 
 struct ClipSource {  // the playing file, as the picture chain needs it
     double fps = 0;
     bool hasAudio = false;
     bool hdr = false;  // PQ or HLG: tone-mapped to SDR for MP4 and GIF
+    int64_t aid = 0;   // the audio track to keep when one is encoded, 0 mpv's pick
+    double duration = 0;
 };
 
 inline constexpr double kGifMaxSeconds = 60;  // a longer GIF is tens of megabytes
@@ -78,13 +84,17 @@ using ClipOptions = std::vector<std::pair<std::string, std::string>>;
 
 // mpv options of the encoding instance. MP4: H.264 8-bit 4:2:0 at most 1080 high, BT.709 in limited range
 // whatever the source was (HDR is tone-mapped first), AAC stereo. GIF: at most 480 wide and 15 fps, with a
-// palette made from the clip itself. Copy: none (the exporter records the packets).
+// palette made from the clip itself. MP3 at 256 kbit/s and FLAC: the sound alone, its channels kept (MP3
+// takes two). Copy: none (the exporter records the packets).
 inline ClipOptions PlanClip(ClipFormat format, const ClipSource& src) {
     // HDR to SDR on the CPU: linear light, BT.709 primaries, a filmic curve, BT.709 limited range again.
     const std::string toSdr =
         "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,"
         "zscale=t=bt709:m=bt709:r=tv,format=yuv420p";
     ClipOptions o;
+    if (format == ClipFormat::Mp3)
+        o = {{"vid", "no"}, {"oac", "libmp3lame"}, {"oacopts", "b=256k"}, {"audio-channels", "stereo"}};
+    if (format == ClipFormat::Flac) o = {{"vid", "no"}, {"oac", "flac"}};
     if (format == ClipFormat::Mp4) {
         // An even height (4:2:0) and never above 1080.
         const std::string size = "scale=w=-2:h='trunc(min(1080,ih)/2)*2':flags=lanczos";
@@ -116,11 +126,14 @@ inline ClipOptions PlanClip(ClipFormat format, const ClipSource& src) {
                                    ",split[a][b];[a]palettegen=stats_mode=diff[p];"
                                    "[b][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle[vo]"}};
     }
+    if (src.aid > 0 && format != ClipFormat::Copy && format != ClipFormat::Gif) o.push_back({"aid", std::to_string(src.aid)});
     return o;
 }
 
 // `info` says what the file is (for the picture chain of MP4 and GIF); the extension of `outPath` picks the format.
+// `percent` follows the work. False, and no file left, when it fails, is cancelled or would write over its source.
 bool ExportAbClip(const MpvApi& api, const std::wstring& videoPath, double startSec, double endSec,
-                  const std::wstring& outPath, const ClipSource& info = {}, const std::atomic<bool>* cancel = nullptr);
+                  const std::wstring& outPath, const ClipSource& info = {}, const std::atomic<bool>* cancel = nullptr,
+                  std::atomic<int>* percent = nullptr);
 
 }  // namespace video

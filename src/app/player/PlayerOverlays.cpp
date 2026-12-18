@@ -408,7 +408,7 @@ NextEpisodeCard::NextEpisodeCard(MainWindow* window) : window_(window) {
         // Cancel = stay on this episode: no automatic switch at its end. A song's card only hides:
         // the music goes on.
         if (!song_ && (fromQueue_ || TheApp().config().GetString("playback.whenFinished") == "next"))
-            Live().SetStopAfter(true);
+            Live().SetAfterFile("stop");
         SetWanted(false);
     };
     playerConn_ = Connect(TheApp().playerChanged, [this](unsigned m) { OnPlayer(m); });
@@ -552,7 +552,7 @@ void NextEpisodeCard::Update() {
 // "Up next · in 8 s", then the song's title and artist as the library knows them.
 void NextEpisodeCard::UpdateSong(long long secs) {
     const Config& c = TheApp().config();
-    const bool autoNext = !c.GetBool("playback.stopAfterEach") && !Live().stopAfter;
+    const bool autoNext = !c.GetBool("playback.stopAfterEach") && Live().afterFile.empty();
     title_->SetText(autoNext ? Fmt(Tr(L"Up next · in {0} s"), {std::to_wstring(secs)}) : Tr(L"Up next"));
     std::wstring title, artist;
     const auto snap = TheApp().library().Current();
@@ -586,7 +586,7 @@ void NextEpisodeCard::PlayNext() {
 
 bool NextEpisodeCard::AutoNext() const {
     const Config& c = TheApp().config();
-    return c.GetBool("playback.folderAsPlaylist") && !c.GetBool("playback.stopAfterEach") && !Live().stopAfter;
+    return c.GetBool("playback.folderAsPlaylist") && !c.GetBool("playback.stopAfterEach") && Live().afterFile.empty();
 }
 
 void NextEpisodeCard::OnEnded() {

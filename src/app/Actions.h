@@ -40,6 +40,9 @@ enum class Action : int {
     ColoristScopes, ColoristViewOff, ColoristFalseColor, ColoristZebras, ColoristClipping, ColoristGuides, ColoristPicker,
     // The Color grading window, the grade on or off (bypass), before / after, its undo history.
     ColoristGrade, ColoristGradeBypass, ColoristCompare, ColoristGradeUndo, ColoristGradeRedo,
+    // What people know from VLC and Media Player Classic.
+    GoToTime, ShowTime, SubtitleHigher, SubtitleLower, SubtitleSyncNext, SubtitleSyncPrev, CopyFrame, SaveAs,
+    OpenCamera, DeleteFile, HidePlayer,
     Count,
 };
 
@@ -87,13 +90,15 @@ void ShowOsd(const std::wstring& text, const char* icon);
 bool VideoSingleClick();
 bool VideoDoubleClick();
 bool VideoWheel(float delta, bool horizontal);
+// Z, and Ctrl+wheel over the video: `x`, `y` in pixels from the middle of the video area stay in place.
+void ZoomVideo(double delta, double x = 0, double y = 0);
 // Volume by `delta` notches at the Settings step (the video and the bar's volume control),
 // unmuting; partial notches (touchpads) add up. `toast` shows the new level.
 void WheelVolume(float delta, bool toast);
 // Speaker icon for a volume level ("close_value-none" when muted).
 const char* VolumeIcon(double volume, bool mute);
 bool Enabled(Action a);
-// The command palette (Ctrl+K) over the main window.
-void ShowCommandPalette();
+// The command palette (Ctrl+K) over the main window. `time`: only the jump to a typed time (Ctrl+G).
+void ShowCommandPalette(bool time = false);
 
 }  // namespace app

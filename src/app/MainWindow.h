@@ -3,6 +3,8 @@
 #include "ui/Controls.h"
 #include "ui/Host.h"
 
+#include <optional>
+
 namespace app {
 
 class TitleBar;
@@ -84,6 +86,7 @@ private:
     static constexpr ULONGLONG kVideoOffMs = 8000;
     UINT_PTR minimizedTimer_ = 0;
     ULONGLONG minimizedAt_ = 0;
+    std::optional<uint32_t> minimizedPause_;  // playback.pauseOnMinimize paused it: Player::Touches then
 
     HWND video_ = nullptr;
     ui::Rect videoRect_{};

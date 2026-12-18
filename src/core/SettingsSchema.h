@@ -14,6 +14,7 @@
 
 #include "Json.h"
 #include "../video/Grade.h"
+#include "../video/PictureMove.h"
 
 #include <optional>
 #include <string>
@@ -241,6 +242,9 @@ grade::Grade GradeOf(const Config& c);
 // setting, like the view: BuildShaderOpts reads it.
 void SetGradeSplit(double share);
 double GradeSplit();
+// A 360° video seen from inside (LiveState's zoom mode "360"): where one looks, nullopt off. Like the
+// view it is no setting: BuildGlslShaders puts its shader first, BuildShaderOpts has the angles.
+void SetLook(const std::optional<video::Look>& look);
 
 // The track languages mpv matches for a language setting ("audio.language", "subtitles.language"),
 // e.g. "ru,rus"; empty for "original" (the file's own pick).

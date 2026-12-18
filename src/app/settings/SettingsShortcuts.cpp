@@ -218,21 +218,32 @@ public:
         presets->pad = {0, 6, 0, 10};
         auto* hint = presets->Add<Label>(Tr(L"Key layout of another player"), TextStyle::Body, Tone::Secondary);
         hint->width = Length::Grow();
-        auto* youtube = presets->Add<Button>(Tr(L"YouTube keys"), ButtonKind::Secondary);
-        youtube->id = "preset-youtube";
-        youtube->minW = kSmallButtonW;  // like the buttons of the rows above: as wide as the caption
-        youtube->tooltip = Tr(L"K, J, L, 0–9, Shift+, and Shift+., C");
-        youtube->onClick = [this] {
-            Host* host = GetHost();
-            Confirm(host, Tr(L"Use YouTube keys?"),
-                    Tr(L"K or Space plays and pauses, J and L seek 10 s, 0–9 jump to 0–90%, Shift+, and Shift+. change the speed, C turns subtitles on and off. Your other changes to shortcuts are reset."),
-                    Tr(L"Use YouTube keys"), [this, host] {
-                        ApplyKeyPreset("youtube");
-                        HideConflicts(nullptr);
-                        Sync();
-                        ShowToast(host, Tr(L"YouTube keys are on"), "hotkeys");
-                    });
+        struct Layout {
+            const char* id;
+            const wchar_t *name, *keys;
         };
+        static constexpr Layout kLayouts[] = {
+            {"vlc", L"VLC", L"Ctrl+arrows seek 1 min and change the volume, E shows the next frame, B and V switch audio and subtitles, A changes the proportions, T shows the time."},
+            {"mpc", L"Media Player Classic", L"Ctrl+arrows step by frame and change the speed, A and S switch audio and subtitles, F5 takes a snapshot, Ctrl+G goes to a time, B hides the player, Del deletes the file."},
+            {"youtube", L"YouTube", L"K or Space plays and pauses, J and L seek 10 s, 0–9 jump to 0–90%, Shift+, and Shift+. change the speed, C turns subtitles on and off."},
+        };
+        for (const Layout& l : kLayouts) {
+            auto* b = presets->Add<Button>(l.name, ButtonKind::Secondary);
+            b->id = std::string("preset-") + l.id;
+            b->minW = kSmallButtonW;  // like the buttons of the rows above: as wide as the caption
+            b->tooltip = Tr(l.keys);
+            b->onClick = [this, l] {
+                Host* host = GetHost();
+                Confirm(host, Fmt(Tr(L"Use the keys of {0}?"), {l.name}),
+                        std::wstring(Tr(l.keys)) + L" " + Tr(L"Your other changes to shortcuts are reset."), Tr(L"Use these keys"),
+                        [this, host, l] {
+                            ApplyKeyPreset(l.id);
+                            HideConflicts(nullptr);
+                            Sync();
+                            ShowToast(host, Fmt(Tr(L"The keys of {0} are on"), {l.name}), "hotkeys");
+                        });
+            };
+        }
         // Column titles, laid out like the rows.
         auto* head = Add<ShortcutLine>();
         head->pad = {0, 6, 0, 0};

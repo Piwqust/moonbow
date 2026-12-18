@@ -28,7 +28,7 @@ struct FileOptions {
     // playback.perFileAll
     std::optional<double> speed;
     std::optional<std::string> aspect;    // "16:9" ... (video-aspect-override)
-    std::optional<std::string> zoomMode;  // quarter, half, original, double (LiveState::zoomMode)
+    std::optional<std::string> zoomMode;  // fill, stretch, half... (LiveState::zoomMode)
     std::optional<double> zoom;           // free zoom (video-zoom, log2) when zoomMode is unset
     std::optional<double> panX, panY;
     std::optional<double> rotate;  // degrees

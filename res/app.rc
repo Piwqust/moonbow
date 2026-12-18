@@ -17,6 +17,8 @@ MOONBOW_CAS RCDATA "shaders/moonbow-cas.glsl"
 MOONBOW_VIEW RCDATA "shaders/moonbow-view.glsl"
 // The colorist's grade (lift, gamma, gain, curves...), written next to the others (src/Player.cpp).
 MOONBOW_GRADE RCDATA "shaders/moonbow-grade.glsl"
+// A 360° video seen from inside (zoom mode "360").
+MOONBOW_360 RCDATA "shaders/moonbow-360.glsl"
 // The frame behind the subtitle example in Settings (generated for Moonbow; app/settings/SettingsSubtitlePreview.cpp).
 MOONBOW_SUB_FRAME RCDATA "images/subtitle-frame.jpg"
 

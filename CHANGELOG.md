@@ -3,6 +3,42 @@
 What changes for the person using Moonbow, newest first. The release notes on GitHub are taken from here.
 The day-by-day development journal (in Russian) is in [`changelog/`](changelog/README.md).
 
+## Unreleased
+
+What VLC and Media Player Classic could do and Moonbow could not, one row, key or gesture each.
+
+### Picture
+- **Ctrl and the wheel zoom to the pointer**, and a zoomed picture moves when you drag it.
+- **Fill the window, Stretch and 360° video** in Video → Zoom. In a 360° video you drag the picture to look around, and
+  Ctrl with the wheel narrows the view. It needs the default video output (gpu-next).
+- **Reduce noise** in Video → Picture.
+- **Copy the frame** to the clipboard: `Ctrl+C`.
+- **Match the screen to the video in fullscreen** (Settings → Video, off): the screen switches to a refresh rate the film
+  fits evenly and goes back when you leave fullscreen.
+
+### Saving
+- **Save as MP4, MP3 or GIF…** (`Ctrl+S`, the app menu) saves the whole file or its A-B part, also as FLAC or an exact
+  copy. It shows the percent and can be stopped, and it never writes over the file it reads.
+
+### Playback
+- **After this file:** go on, stop, close the player, put the PC to sleep or turn it off. The PC waits 30 seconds, and you
+  can cancel. It takes the place of "Stop after this item".
+- **Go to time** (`Ctrl+G`): type `1:23:45`, `+90s` or `45%`, or pick a chapter. **Show the time** (`T`) also says when the
+  film ends.
+- **Pause a video while Moonbow is minimized** (Settings → Playback, off), and **Pause and hide Moonbow** (`Shift+Esc`).
+- **Move the file to the Recycle Bin** (`Shift+Del`) asks first, then the queue goes on.
+- **Open a camera** in the Add menu: webcams, capture cards and virtual cameras.
+
+### Sound and subtitles
+- **Key** in the Audio panel moves the sound up or down by semitones at the same speed.
+- **The next or the previous line is heard now** (`Alt+PgDn`, `Alt+PgUp`) lines the subtitles up in one press.
+  `Alt+↑` and `Alt+↓` move them up and down.
+
+### Keys and command line
+- **The key layouts of VLC and Media Player Classic** beside YouTube's (Settings → Controls).
+- **`--start=1:30`, `--fullscreen`, `--play-and-exit` and `--enqueue`** on the command line; VLC's `--start-time` works too.
+- **Fixed: "Add to the Moonbow queue" in Explorer** opened the file in place of the one playing.
+
 ## 0.7.0 (2026-12-17)
 
 ### Seeking

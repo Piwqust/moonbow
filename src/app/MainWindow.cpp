@@ -6,6 +6,7 @@
 #include "app/Actions.h"
 #include "app/I18n.h"
 #include "app/App.h"
+#include "app/Desktop.h"
 #include "app/Shell.h"
 #include "app/Torrents.h"
 #include "app/player/ControlBar.h"
@@ -373,6 +374,15 @@ bool FullscreenWithoutControls(const MainWindow* w) {
 }  // namespace
 
 void MainWindow::WatchMinimized(bool minimized) {
+    Player& p = TheApp().player();
+    if (minimized && !minimizedPause_ && TheApp().config().GetBool("playback.pauseOnMinimize") && p.State().fileLoaded &&
+        p.State().hasVideo && !p.State().paused && !p.State().eof) {
+        p.SetPause(true);
+        minimizedPause_ = p.Touches();
+    } else if (!minimized && minimizedPause_) {
+        if (p.Touches() == *minimizedPause_ && p.State().fileLoaded) p.SetPause(false);  // nobody touched it meanwhile
+        minimizedPause_.reset();
+    }
     if (!minimized) {
         if (!minimizedTimer_) return;
         CancelTimer(minimizedTimer_);
@@ -716,6 +726,7 @@ bool MainWindow::HandleMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT* result) 
         case WM_SIZE:
             if (titleBar_) titleBar_->Refresh();
             WatchMinimized(wp == SIZE_MINIMIZED);
+            Post([] { desktop::SyncScreenRate(); });  // into or out of fullscreen: after the switch is done
             return false;
         case WM_WINDOWPOSCHANGED:
             // Dragging the window only moves it (SWP_NOSIZE): nothing to lay out or repaint.

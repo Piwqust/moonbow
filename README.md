@@ -25,8 +25,10 @@ than VLC on the same PC ([measurement](qa/perf/compare)).
 
 ## What is inside
 
-- **Playback.** Every format mpv plays, hardware decoding, HDR, 4K, gapless music and crossfade, A-B loops (saved as
-  MP4 or GIF), picture in picture, separate windows, skipping intros and credits, color that fits your screen.
+- **Playback.** Every format mpv plays, hardware decoding, HDR, 4K, gapless music and crossfade, A-B loops,
+  picture in picture, separate windows, skipping intros and credits, color that fits your screen, 360° video, a zoom
+  that goes to the pointer, cameras.
+- **Save as.** The whole file or an A-B part of it as MP4, MP3, FLAC, GIF or an exact copy (`Ctrl+S`).
 - **Library.** Films, series by season with Continue Watching (and a way to say by hand what is a series), music by
   album and artist, a live folder watcher, covers in Explorer for audio files.
 - **Steady.** A report with a dump of every thread when the window freezes, a safe start with default settings after
@@ -41,7 +43,7 @@ than VLC on the same PC ([measurement](qa/perf/compare)).
 - **Colorist.** Waveform, parade, vectorscope, histogram and CIE scopes; false colour, zebras, frame guides,
   colour wheels, curves and `.cube` LUTs, before / after.
 - **Control.** The Ctrl+K command search, a phone remote over Wi-Fi (QR code and PIN), global media keys,
-  a JSON pipe for scripts.
+  the key layouts of VLC, Media Player Classic and YouTube, a JSON pipe for scripts.
 - **Privacy.** No telemetry and no account. Everything online is off until you turn it on, except a daily
   update check you can switch off.
 
@@ -86,7 +88,10 @@ The builds are not signed with a paid certificate yet, so SmartScreen asks on th
 | Next subtitles | `V` | Audio meters | `Ctrl+Shift+M` |
 | Video scopes | `Ctrl+Shift+W` | Colour grading | `Ctrl+Shift+A` |
 
-All 82 commands and their keys are in the app under `F1`.
+All 93 commands and their keys are in the app under `F1`.
+
+On the command line: `Moonbow.exe film.mkv --start=1:02:03 --fullscreen --play-and-exit`, and `--enqueue` adds to the
+queue of the window that is open.
 
 ## Build from source
 

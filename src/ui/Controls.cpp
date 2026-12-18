@@ -1997,6 +1997,13 @@ public:
         wrapped_ = m.lines > 1;
         return {w, wrapped_ ? std::ceil(row + m.height / m.lines) : row};  // two lines at most
     }
+    void SetText(std::wstring text) {
+        if (text == text_) return;
+        text_ = std::move(text);
+        if (interactive) tooltip = text_;
+        InvalidateLayout();
+        Invalidate();
+    }
     void OnLayout() override {
         if (!action_) return;
         const float bw = action_->Measure(rect.w, 32).w;
@@ -2050,9 +2057,9 @@ void CloseToastAfter(Host* host, uint64_t id, UINT ms) {
 
 }  // namespace
 
-void ShowToast(Host* host, std::wstring text, std::string icon, UINT ms, std::wstring actionLabel,
-               std::function<void()> action) {
-    if (!host) return;
+uint64_t ShowToast(Host* host, std::wstring text, std::string icon, UINT ms, std::wstring actionLabel,
+                   std::function<void()> action) {
+    if (!host) return 0;
     static uint64_t nextId = 1;
     DismissToast(host);
     const bool clickable = static_cast<bool>(action);
@@ -2088,12 +2095,20 @@ void ShowToast(Host* host, std::wstring text, std::string icon, UINT ms, std::ws
     a11y::Announce(host, spoken);
     // Long enough to read (3 s at least); one with a button (Undo, Open) also to reach the button.
     CloseToastAfter(host, id, std::max<UINT>(ms, clickable ? 8000 : 3000));
+    return id;
 }
 
 void DismissToast(Host* host) {
     if (!host) return;
     auto it = Toasts().find(host);
     if (it != Toasts().end()) host->ClosePopup(it->second.widget);
+}
+
+bool UpdateToast(Host* host, uint64_t id, std::wstring text) {
+    const auto it = Toasts().find(host);
+    if (it == Toasts().end() || it->second.id != id) return false;
+    static_cast<ToastBubble*>(it->second.widget)->SetText(std::move(text));
+    return true;
 }
 
 bool ToastShown(Host* host) {

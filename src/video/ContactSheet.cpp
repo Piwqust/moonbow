@@ -296,10 +296,30 @@ bool GenerateContactSheet(const MpvApi& api, HMODULE mpvModule, const std::wstri
     return saved;
 }
 
+namespace {
+
+// The same file on disk, whatever the two paths look like.
+bool SameFile(const std::wstring& a, const std::wstring& b) {
+    auto id = [](const std::wstring& path, BY_HANDLE_FILE_INFORMATION* i) {
+        HANDLE h = CreateFileW(library::LongPath(path).c_str(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                               OPEN_EXISTING, 0, nullptr);
+        if (h == INVALID_HANDLE_VALUE) return false;
+        const bool ok = GetFileInformationByHandle(h, i) != FALSE;
+        CloseHandle(h);
+        return ok;
+    };
+    BY_HANDLE_FILE_INFORMATION x{}, y{};
+    return id(a, &x) && id(b, &y) && x.dwVolumeSerialNumber == y.dwVolumeSerialNumber &&
+           x.nFileIndexHigh == y.nFileIndexHigh && x.nFileIndexLow == y.nFileIndexLow;
+}
+
+}  // namespace
+
 bool ExportAbClip(const MpvApi& api, const std::wstring& videoPath, double startSec, double endSec,
-                  const std::wstring& outPath, const ClipSource& info, const std::atomic<bool>* cancel) {
+                  const std::wstring& outPath, const ClipSource& info, const std::atomic<bool>* cancel,
+                  std::atomic<int>* percent) {
     if (!api.mpv_create || videoPath.empty() || videoPath.find(L"://") != std::wstring::npos || outPath.empty() ||
-        !std::isfinite(startSec) || !std::isfinite(endSec) || endSec <= startSec + 0.1)
+        !std::isfinite(startSec) || !std::isfinite(endSec) || endSec <= startSec + 0.1 || SameFile(videoPath, outPath))
         return false;
 
     mpv_handle* h = api.mpv_create();
@@ -314,7 +334,7 @@ bool ExportAbClip(const MpvApi& api, const std::wstring& videoPath, double start
     for (const char* name : {"keep-open", "idle", "gapless-audio", "prefetch-playlist"}) opt(name, "no");
     opt("hr-seek", "yes");
     opt("start", startBuf);
-    opt("end", endBuf);
+    if (info.duration <= 0 || endSec < info.duration - 0.05) opt("end", endBuf);  // else to the very last packet
     const ClipFormat format = ClipFormatOf(outPath);
     if (format == ClipFormat::Copy) {
         opt("vo", "null");
@@ -346,6 +366,9 @@ bool ExportAbClip(const MpvApi& api, const std::wstring& videoPath, double start
         }
         if (ev->event_id == MPV_EVENT_SHUTDOWN) ok = false;
         if ((cancel && cancel->load()) || GetTickCount64() > deadline) ok = false;
+        double at = 0;
+        if (percent && api.mpv_get_property(h, "time-pos", MPV_FORMAT_DOUBLE, &at) >= 0)
+            *percent = std::clamp(static_cast<int>((at - startSec) / (endSec - startSec) * 100), 0, 99);
     }
     api.mpv_terminate_destroy(h);
     if (!ok) {

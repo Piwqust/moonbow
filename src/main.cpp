@@ -91,7 +91,7 @@ Forward ForwardToRunningInstance(const std::vector<std::wstring>& args, uintptr_
     if (!other) return Forward::NoWindow;
     std::wstring payload;
     for (const auto& a : args)
-        if (a == L"--enqueue" || (!a.empty() && a[0] != L'-')) payload += a + L"\n";  // Explorer's "Add to the Moonbow queue"
+        payload += a + L"\n";  // App::TakeOpenOptions reads the switches
     DWORD pid = 0;
     GetWindowThreadProcessId(other, &pid);
     AllowSetForegroundWindow(pid);
@@ -177,7 +177,9 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     std::vector<std::wstring> files;
     for (size_t i = 0; i < args.size(); ++i) {
         if (args[i] == L"--data-dir" || args[i] == L"--scale") { ++i; continue; }
-        if (!args[i].empty() && args[i][0] != L'-') files.push_back(args[i]);
+        const bool option = args[i] == L"--enqueue" || args[i] == L"--fullscreen" || args[i] == L"--play-and-exit" ||
+                            args[i].rfind(L"--start", 0) == 0;
+        if (option || (!args[i].empty() && args[i][0] != L'-')) files.push_back(args[i]);
     }
 
     if (!newInstance && SingleInstanceDisabled()) newInstance = true;

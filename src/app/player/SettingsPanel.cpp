@@ -179,7 +179,13 @@ std::wstring FileSettingsText() {
     if (o.aspect) line(L"Aspect Ratio", Utf8ToWide(*o.aspect));
     if (o.zoomMode) {
         const std::string& m = *o.zoomMode;
-        line(L"Zoom", Tr(m == "quarter" ? L"1:4 Quarter" : m == "half" ? L"1:2 Half" : m == "double" ? L"2:1 Double" : L"1:1 Original"));
+        line(L"Zoom", Tr(m == "fill"      ? L"Fill the window"
+                         : m == "stretch" ? L"Stretch"
+                         : m == "360"     ? L"360° video"
+                         : m == "quarter" ? L"1:4 Quarter"
+                         : m == "half"    ? L"1:2 Half"
+                         : m == "double"  ? L"2:1 Double"
+                                          : L"1:1 Original"));
     } else if (o.zoom) {
         line(L"Zoom", FormatNumber(std::pow(2.0, *o.zoom) * 100, 0) + L"%");
     }
@@ -298,7 +304,20 @@ void AddSyncPage(SyncPage* page, const wchar_t* label, const char* prop, double 
 
 // --- Audio ---
 
-enum AudioPage { kAudioLoudness = 1, kAudioEq, kAudioSync, kAudioOutput, kAudioChannels };
+enum AudioPage { kAudioLoudness = 1, kAudioEq, kAudioSync, kAudioOutput, kAudioChannels, kAudioKey };
+
+// The pitch in semitones: the speed stays as it is.
+double Semitones() {
+    return 12 * std::log2(std::max(0.01, Live().V().pitch));
+}
+void SetSemitones(double n) {
+    TheApp().player().ApplySetting("file-local-options/pitch", json::FormatNumber(std::exp2(std::clamp(n, -12.0, 12.0) / 12)));
+}
+std::wstring SemitoneText(double n) {
+    n = std::round(n * 10) / 10;
+    if (n == 0) return Tr(L"As recorded");
+    return (n > 0 ? L"+" : L"−") + FormatNumber(std::abs(n));
+}
 
 std::vector<Opt> LoudnessOpts() {
     return {{Tr(L"As in the film"), Tr(L"Quiet and loud scenes as they were mixed"), "film"},
@@ -378,6 +397,14 @@ std::unique_ptr<Widget> AudioPanel(int id) {
                 },
                 Tr(L"Output Device"));
             break;
+        case kAudioKey: {
+            Gap(page, 8);
+            Widget* s = AddSection(page);
+            AddStepper(page, s, Tr(L"Key"), 1, Semitones, SetSemitones,
+                       [](double v) { return FormatNumber(std::round(v * 10) / 10); });
+            AddHint(s, Tr(L"In semitones, to sing or play along. The speed stays the same, and the next file plays as recorded."));
+            break;
+        }
         case kAudioChannels:
             AddOptions(page, ChannelOpts(), [] { return Live().stereoMode; },
                        [](const std::string& v) { Live().SetStereoMode(v); }, Tr(L"Channels"));
@@ -419,6 +446,7 @@ std::unique_ptr<Widget> AudioPanel(int id) {
                 return v == "none" ? std::wstring(Tr(L"Off")) : LabelOf(SchemaOpts("audio.eqPreset"), v);
             }, kAudioEq);
             NavRow(page, "recent", L"Synchronization", [] { return SyncText(Live().V().audioDelay); }, kAudioSync);
+            NavRow(page, "music", L"Key", [] { return SemitoneText(Semitones()); }, kAudioKey);
             NavRow(page, "audio-tracks", L"Output", DeviceName, kAudioOutput);
             NavRow(page, "swap", L"Channels", [] { return LabelOf(ChannelOpts(), Live().stereoMode); }, kAudioChannels);
             break;
@@ -446,6 +474,11 @@ std::unique_ptr<Widget> SubtitlesPanel(int id) {
         case kSubSync: {
             AddSyncPage(page, L"Subtitle Track Delay", "sub-delay", &LiveValues::subDelay,
                         L"Words show before they are said? Press +. After? Press −.");
+            for (const Action line : {Action::SubtitleSyncNext, Action::SubtitleSyncPrev}) {
+                auto* row = page->Add<ListRow>(line == Action::SubtitleSyncNext ? "next" : "previous", Tr(Info(line).label),
+                                               [line] { return ShortcutText(line); }, false);
+                row->onClick = [line] { Run(line); };
+            }
             Widget* s = AddSection(page);
             // For subtitles made for another frame rate; typed.
             AddBox(
@@ -550,10 +583,13 @@ std::vector<Opt> QualityOpts() {
 }
 std::vector<Opt> ZoomOpts() {
     return {{Tr(L"Fit to Window"), L"", "fit"},
+            {Tr(L"Fill the window"), Tr(L"No black bars, the edges are cut off"), "fill"},
+            {Tr(L"Stretch"), Tr(L"No black bars, the proportions change"), "stretch"},
             {Tr(L"1:4 Quarter"), L"", "quarter"},
             {Tr(L"1:2 Half"), L"", "half"},
             {Tr(L"1:1 Original"), L"", "original"},
-            {Tr(L"2:1 Double"), L"", "double"}};
+            {Tr(L"2:1 Double"), L"", "double"},
+            {Tr(L"360° video"), Tr(L"Drag the picture to look around"), "360"}};
 }
 std::vector<Opt> AspectOpts() {
     std::vector<Opt> o{{Tr(L"As in the file"), L"", "auto"}};
@@ -575,7 +611,7 @@ std::wstring TurnText() {
 bool PictureChanged() {
     const LiveValues& v = Live().V();
     return v.brightness != 0 || v.contrast != 0 || v.saturation != 0 || v.gamma != 0 || v.hue != 0 || Live().negate ||
-           Live().grayscale;
+           Live().grayscale || Live().denoise;
 }
 
 void AddCropEdges(SyncPage* page, Widget* s) {
@@ -637,6 +673,7 @@ std::unique_ptr<Widget> VideoPanel(int id) {
         case kVideoZoom:
             AddOptions(page, ZoomOpts(), [] { return Live().zoomMode; }, [](const std::string& v) { Live().SetZoomMode(v); },
                        Tr(L"Zoom"));
+            AddHint(AddSection(page), Tr(L"Ctrl and the wheel zoom to the pointer; a zoomed picture moves when you drag it."));
             break;
         case kVideoAspect:
             AddOptions(page, AspectOpts(), [] { return Live().aspect; }, [](const std::string& v) { Live().SetAspect(v); },
@@ -717,14 +754,13 @@ std::unique_ptr<Widget> VideoPanel(int id) {
             prop(L"Gamma", "gamma", &LiveValues::gamma);
             prop(L"Hue", "hue", &LiveValues::hue);
             AddToggle(page, b, Tr(L"Negate Colors"), [] { return Live().negate; },
-                      [](bool on) { Live().SetColorFx(on, Live().grayscale); });
+                      [](bool on) { Live().SetColorFx(on, Live().grayscale, Live().denoise); });
             AddToggle(page, b, Tr(L"Grayscale"), [] { return Live().grayscale; },
-                      [](bool on) { Live().SetColorFx(Live().negate, on); });
+                      [](bool on) { Live().SetColorFx(Live().negate, on, Live().denoise); });
+            AddToggle(page, b, Tr(L"Reduce noise"), [] { return Live().denoise; },
+                      [](bool on) { Live().SetColorFx(Live().negate, Live().grayscale, on); });
             auto* reset = page->Add<ListRow>("refresh", Tr(L"Reset picture"), nullptr, false);
-            reset->onClick = [] {
-                Live().ResetPicture();
-                Live().SetColorFx(false, false);
-            };
+            reset->onClick = [] { Live().ResetPicture(); };
             break;
         }
         default: {
@@ -780,6 +816,13 @@ std::vector<Opt> SleepOpts() {
     for (int m : {15, 30, 45, 60, 90, 120}) o.push_back({Fmt(Tr(L"{0} min"), m), L"", std::to_string(m)});
     return o;
 }
+std::vector<Opt> AfterOpts() {
+    return {{Tr(L"Go on"), Tr(L"The next file, as the queue says"), ""},
+            {Tr(L"Stop"), L"", "stop"},
+            {Tr(L"Close the player"), L"", "close"},
+            {Tr(L"Put the PC to sleep"), L"", "sleep"},
+            {Tr(L"Turn the PC off"), L"", "shutdown"}};
+}
 std::wstring LoopText() {
     const LiveValues& v = Live().V();
     if (std::isnan(v.abA) && std::isnan(v.abB)) return Tr(L"Off");
@@ -824,6 +867,11 @@ std::unique_ptr<Widget> PlaybackPanel(int id) {
             AddOptions(page, SleepOpts(), [] { return std::to_string(Live().sleepMinutes); },
                        [](const std::string& v) { Live().SetSleepTimer(std::atoi(v.c_str())); }, Tr(L"Sleep Timer"));
             break;
+        case kPlayAfter:
+            AddOptions(page, AfterOpts(), [] { return Live().afterFile; },
+                       [](const std::string& v) { Live().SetAfterFile(v); }, Tr(L"After this file"));
+            AddHint(AddSection(page), Tr(L"Once, for the file that plays now. The PC waits 30 seconds, and you can cancel."));
+            break;
         case kPlayLoop: {
             Gap(page, 8);
             Widget* s = AddSection(page);
@@ -846,11 +894,11 @@ std::unique_ptr<Widget> PlaybackPanel(int id) {
                 TheApp().player().SetProperty("ab-loop-b", PS().position);
             };
             AddHint(s, Tr(L"Press A where the part starts and B where it ends; it then plays over and over."));
-            auto* exportClip = page->Add<ListRow>("record", Tr(L"Export A-B loop clip…"), nullptr, false);
+            auto* exportClip = page->Add<ListRow>("save", Tr(Info(Action::SaveAs).label), nullptr, false);
             exportClip->onClick = [] {
                 Later([] {
                     ClosePlayerPanels();
-                    TheApp().ExportAbClip();
+                    TheApp().SaveAs();
                 });
             };
             auto* clear = page->Add<ListRow>("close", Tr(L"Clear the loop"), nullptr, false);
@@ -915,9 +963,7 @@ std::unique_ptr<Widget> PlaybackPanel(int id) {
             withIcon(AddToggle(page, s, Tr(L"Shuffle"), [] { return TheApp().queue().Shuffle(); },
                                [](bool v) { Cfg().SetBool("playback.shuffle", v); }, 44),
                      "shuffle_right");
-            withIcon(AddToggle(page, s, Tr(L"Stop after this item"), [] { return Live().stopAfter; },
-                               [](bool v) { Live().SetStopAfter(v); }, 44),
-                     "stop");
+            NavRow(page, "stop", L"After this file", [] { return LabelOf(AfterOpts(), Live().afterFile); }, kPlayAfter);
             NavRow(page, "sleep", L"Sleep Timer", [] { return LabelOf(SleepOpts(), std::to_string(Live().sleepMinutes)); },
                    kPlaySleep);
             NavRow(page, "replay", L"A-B Loop", LoopText, kPlayLoop);
@@ -1067,8 +1113,9 @@ std::wstring SettingsPageTitle(PanelKind kind, int page) {
     const wchar_t* t = L"";
     switch (kind) {
         case PanelKind::Tracks: {
-            static const wchar_t* k[] = {L"Audio", L"Loudness", L"Equalizer", L"Synchronization", L"Output Device", L"Channels"};
-            t = k[std::clamp(page, 0, 5)];
+            static const wchar_t* k[] = {L"Audio", L"Loudness", L"Equalizer", L"Synchronization", L"Output Device", L"Channels",
+                                         L"Key"};
+            t = k[std::clamp(page, 0, 6)];
             break;
         }
         case PanelKind::Subtitles: {
@@ -1083,8 +1130,9 @@ std::wstring SettingsPageTitle(PanelKind kind, int page) {
             break;
         }
         default: {
-            static const wchar_t* k[] = {L"Playback", L"Speed", L"Repeat", L"Sleep Timer", L"A-B Loop", L"Remembered for this file"};
-            t = k[std::clamp(page, 0, 5)];
+            static const wchar_t* k[] = {L"Playback", L"Speed", L"Repeat", L"Sleep Timer", L"A-B Loop", L"Remembered for this file",
+                                         L"After this file"};
+            t = k[std::clamp(page, 0, 6)];
             break;
         }
     }

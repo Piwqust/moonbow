@@ -90,6 +90,8 @@ public:
                              [] { Run(Action::OpenFolder); }});
             items.push_back({Tr(L"Open network stream"), ShortcutText(Action::OpenNetwork), "streaming", false, true,
                              false, false, [] { Run(Action::OpenNetwork); }});
+            items.push_back({Tr(L"Open a camera"), L"", "capture-device", false, true, false, false,
+                             [] { Run(Action::OpenCamera); }});
             items.push_back({Tr(L"Add torrent"), L"", "torrent", false, true, false, false,
                              [] { torrents::ShowAddDialog(); }});
             ShowMenu(GetHost(), rect, std::move(items), Place::Below, 220);
@@ -325,6 +327,7 @@ void TitleBar::ShowAppMenu() {
     // What acts on the open file shows only with one: two greyed rows in the library are noise.
     if (Enabled(Action::OpenSubtitles)) items.push_back(item(L"Add subtitles", "subtitles", Action::OpenSubtitles));
     if (Enabled(Action::ShowInfo)) items.push_back(item(L"Media information", "info", Action::ShowInfo));
+    if (Enabled(Action::SaveAs)) items.push_back(item(L"Save as MP4, MP3 or GIF…", "save", Action::SaveAs));
     items.push_back(MenuItem::Separator());
     MenuItem windows{Tr(L"Separate windows"), L"", "window"};
     windows.submenu = PanelWindowItems();

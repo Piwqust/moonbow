@@ -5,6 +5,7 @@
 #include "Util.h"
 #include "app/Actions.h"
 #include "app/AudioDevice.h"
+#include "app/Desktop.h"
 #include "app/CrashReport.h"
 #include "app/HangWatch.h"
 #include "app/Stability.h"
@@ -37,6 +38,7 @@
 #include "app/Updater.h"
 #include "app/player/PlayerView.h"
 #include "app/LoudnessScan.h"
+#include "app/library/LibraryCommon.h"
 #include "audio/Loudness.h"
 #include "audio/LoudnessScanner.h"
 #include "audio/WorkerClient.h"
@@ -64,6 +66,7 @@
 #include <sstream>
 #include <thread>
 #include <typeinfo>
+#include <utility>
 
 namespace app {
 
@@ -302,6 +305,7 @@ void App::OnConfigChanged(const std::string& key) {
     if (key == "playback.shuffle") queue_.SetShuffle(config_.GetBool("playback.shuffle"));
     if (key == "playback.stopAfterEach") SyncNextInPlayer();
     if (key == "interface.alwaysOnTop") ApplyWindowOptions();
+    if (key == "video.matchRefresh") desktop::SyncScreenRate();
     if (key == "controls.globalHotkeys" && main_) main_->SyncGlobalHotkeys();
     if (key == "extensions.ipcServer") SyncIpcServer();
     if (key == "network.webRemote" || key == "network.webRemotePort") SyncWebRemote();
@@ -513,8 +517,8 @@ void App::OnThumbnails() {
 
 int App::Run(HINSTANCE instance, std::vector<std::wstring> args) {
     instance_ = instance;
-    for (auto& a : args)
-        if (!a.empty() && a[0] != L'-') pendingOpen_.push_back(a);
+    TakeOpenOptions(&args);
+    pendingOpen_ = std::move(args);
     if (!pendingOpen_.empty()) launchAt_ = ui::AnimFloat::Now();
 
     // Languages of translation files (<exe>\i18n, <data>\i18n) join the list before the settings
@@ -863,17 +867,23 @@ void App::OnPlayerEvents() {
     playerChanged.Emit(changes);
     OnPlayerChangeForOsd(changes);
     system_.Update(changes);
+    if (changes & (kChangeFile | kChangeVideoSize)) desktop::SyncScreenRate();
     if (changes & kChangeEnd) OnPlaybackEnded();
 }
 
 void App::OnPlaybackEnded() {
-    // "Stop after this item": nothing is queued in mpv while it is on, so keep-open stopped at the
+    // "After this file": nothing is queued in mpv while it is on, so keep-open stopped at the
     // end, after the last sound. Nothing is queued now either: mpv would start it at once. Play
     // goes on with the next item (ContinueAfterStop).
-    if (Live().stopAfter) {
+    if (const std::string what = Live().afterFile; !what.empty()) {
         stoppedAfter_ = player_.State().loadSerial;
-        Live().SetStopAfter(false, false);
-        ShowToast(main_.get(), Tr(L"Stopped after this item"), "stop", 2000);
+        Live().SetAfterFile({}, false);
+        if (what == "close")
+            Quit();
+        else if (what == "sleep" || what == "shutdown")
+            PowerAfterFile(what == "sleep");
+        else
+            ShowToast(main_.get(), Tr(L"Stopped after this item"), "stop", 2000);
         return;
     }
     if (ReconnectLiveStream()) return;
@@ -886,7 +896,7 @@ void App::OnPlaybackEnded() {
         return;
     }
     // End of the queue.
-    const std::string finished = config_.GetString("playback.whenFinished");
+    const std::string finished = closeAtEnd_ ? "close" : config_.GetString("playback.whenFinished");
     const QueueItem* item = queue_.CurrentItem();
     if (finished == "next" && item && item->path.find(L"://") == std::wstring::npos) {
         // The user can move on, edit the queue or replay while Explorer or a share answers.
@@ -909,6 +919,20 @@ void App::OnPlaybackEnded() {
     } else if (finished == "close") {
         Quit();
     }
+}
+
+void App::PowerAfterFile(bool sleep) {
+    constexpr UINT kWaitMs = 30000;
+    ShowToast(main_.get(), Tr(sleep ? L"The PC goes to sleep in 30 seconds" : L"The PC turns off in 30 seconds"), "sleep",
+              kWaitMs, Tr(L"Cancel"), [this] {
+                  main_->CancelTimer(powerTimer_);
+                  powerTimer_ = 0;
+              });
+    if (powerTimer_) main_->CancelTimer(powerTimer_);
+    powerTimer_ = main_->StartTimer(kWaitMs, [this, sleep, touches = player_.Touches()] {
+        powerTimer_ = 0;
+        if (player_.Touches() == touches) desktop::PowerOff(sleep);  // played on meanwhile: someone is here
+    });
 }
 
 // mpv picks up a broken connection of a file whose size the server states (it asks again from where it stopped),
@@ -1032,10 +1056,10 @@ void App::FitIfPending() {
     if (!fitPending_ || playerPending_ || s.videoW <= 0 || s.videoH <= 0) return;
     fitPending_ = false;
     FitWindowToVideo();
-    if (config_.GetBool("video.startFullscreen") && s.hasVideo && main_ && !main_->IsFullscreen() &&
-        !main_->PictureInPicture() && playerShown_)
+    const bool full = config_.GetBool("video.startFullscreen") || std::exchange(openFullscreen_, false);
+    if (full && s.hasVideo && main_ && !main_->IsFullscreen() && !main_->PictureInPicture() && playerShown_)
         main_->SetFullscreen(true, config_.GetString("interface.fullscreenScreen") == "primary");
-    else if (config_.GetBool("video.startPip") && !config_.GetBool("video.startFullscreen") && s.hasVideo && main_ &&
+    else if (config_.GetBool("video.startPip") && !full && s.hasVideo && main_ &&
              !main_->IsFullscreen() && !main_->PictureInPicture() && playerShown_)
         main_->SetPictureInPicture(true);
 }
@@ -1487,7 +1511,7 @@ void App::SyncNextInPlayer(bool force) {
     // Nothing plays: an entry left in mpv's playlist would wait there for no reason.
     if (!force && player_.State().idle) return;
     // Repeat One: no entry, OnPlaybackEnded seeks back instead.
-    int i = config_.GetBool("playback.stopAfterEach") || Live().stopAfter ? -1 : queue_.GaplessNextIndex();
+    int i = config_.GetBool("playback.stopAfterEach") || !Live().afterFile.empty() ? -1 : queue_.GaplessNextIndex();
     // mpv would open the next episode of a torrent ahead of time and take bandwidth from this one.
     if (i >= 0 && torrent::IsStreamUrl(queue_.Items()[static_cast<size_t>(i)].path)) i = -1;
     // A station never ends by itself: with an entry waiting, mpv would move on the moment the stream is cut and the
@@ -1677,32 +1701,37 @@ std::wstring PickSaveExportPath(HWND owner, const std::wstring& defaultName, con
     return PickSaveTypedPath(owner, defaultName, {{filterLabel, pattern}}, nullptr, defExt);
 }
 
-// The clip's save dialog: the file type is the format. MP4 and GIF are encoded; Matroska keeps the
-// packets as they are. The last pick is remembered.
-std::wstring PickClipPath(HWND owner, const std::wstring& stem, video::ClipFormat* format) {
+// The save dialog: the file type is the format. Matroska keeps the packets as they are, the others are
+// encoded; a song has only the sound formats. The last pick is remembered.
+std::wstring PickClipPath(HWND owner, const std::wstring& stem, bool hasVideo, video::ClipFormat* format) {
     struct Kind {
         const char* name;
         const wchar_t* ext;
         video::ClipFormat format;
     };
-    const Kind kinds[] = {{"mp4", L".mp4", video::ClipFormat::Mp4},
-                          {"gif", L".gif", video::ClipFormat::Gif},
-                          {"mkv", L".mkv", video::ClipFormat::Copy}};
-    const std::vector<SaveType> types = {{Tr(L"MP4 video, H.264 (.mp4)"), L"*.mp4"},
-                                         {Tr(L"Animated GIF (.gif)"), L"*.gif"},
-                                         {Tr(L"Matroska video, original quality (.mkv)"), L"*.mkv"}};
-    const std::string last = TheApp().UiValue("clip.format", "mp4");
+    std::vector<Kind> kinds = {{"mp3", L".mp3", video::ClipFormat::Mp3}, {"flac", L".flac", video::ClipFormat::Flac}};
+    std::vector<SaveType> types = {{Tr(L"Sound only, MP3 (.mp3)"), L"*.mp3"},
+                                   {Tr(L"Sound only, lossless FLAC (.flac)"), L"*.flac"}};
+    if (hasVideo) {
+        kinds.insert(kinds.begin(), {"mp4", L".mp4", video::ClipFormat::Mp4});
+        types.insert(types.begin(), {Tr(L"MP4 video, H.264 (.mp4)"), L"*.mp4"});
+        kinds.push_back({"gif", L".gif", video::ClipFormat::Gif});
+        types.push_back({Tr(L"Animated GIF (.gif)"), L"*.gif"});
+        kinds.push_back({"mkv", L".mkv", video::ClipFormat::Copy});
+        types.push_back({Tr(L"Matroska video, original quality (.mkv)"), L"*.mkv"});
+    }
+    const std::string last = TheApp().UiValue("clip.format", kinds[0].name);
     UINT index = 1;
-    for (UINT i = 0; i < std::size(kinds); ++i)
+    for (UINT i = 0; i < kinds.size(); ++i)
         if (last == kinds[i].name) index = i + 1;
     std::wstring out = PickSaveTypedPath(owner, stem + kinds[index - 1].ext, types, &index, nullptr);
     if (out.empty()) return {};
-    const Kind& picked = kinds[std::clamp<UINT>(index, 1, static_cast<UINT>(std::size(kinds))) - 1];
-    // A name typed with another extension (.mov) gets the picked type's; .mp4, .gif and .mkv are kept as typed.
+    const Kind& picked = kinds[std::clamp<UINT>(index, 1, static_cast<UINT>(kinds.size())) - 1];
+    // A name typed with another extension (.mov) gets the picked type's; one of the list is kept as typed.
     const size_t dot = out.find_last_of(L'.');
     std::wstring ext = dot == std::wstring::npos ? std::wstring() : out.substr(dot);
     for (wchar_t& c : ext) c = static_cast<wchar_t>(std::towlower(c));
-    if (ext != L".mp4" && ext != L".gif" && ext != L".mkv") out += picked.ext;
+    if (std::none_of(kinds.begin(), kinds.end(), [&](const Kind& k) { return ext == k.ext; })) out += picked.ext;
     *format = video::ClipFormatOf(out);
     for (const Kind& k : kinds)
         if (k.format == *format) TheApp().SetUiValue("clip.format", k.name);
@@ -1713,7 +1742,12 @@ video::ClipSource ClipSourceOf(const PlayerState& s) {
     video::ClipSource c;
     c.fps = s.videoFps;
     c.hdr = s.hdr;
-    for (const Track& t : s.tracks) c.hasAudio |= t.type == L"audio" && !t.external;  // the clip reads the file alone
+    c.duration = s.duration;
+    for (const Track& t : s.tracks)  // the clip reads the file alone; the language is the one that plays
+        if (t.type == L"audio" && !t.external) {
+            c.hasAudio = true;
+            if (t.selected) c.aid = t.id;
+        }
     return c;
 }
 
@@ -1754,45 +1788,104 @@ void App::ExportContactSheet() {
     });
 }
 
-void App::ExportAbClip() {
+void App::SaveAs() {
     if (quitting_ || !main_ || ui::Host::Automation() || !player_.FileSettled() || !player_.Api().mpv_create) return;
     const std::wstring src = player_.LoadedPath();
     if (src.empty() || IsUrl(src)) return;
+    if (saveCancel_) {
+        ShowToast(main_.get(), Tr(L"Wait until the last file is saved"), "info", 4000);
+        return;
+    }
     const LiveValues& lv = Live().V();
-    if (std::isnan(lv.abA) || std::isnan(lv.abB) || lv.abB <= lv.abA + 0.1) return;
+    const bool part = !std::isnan(lv.abA) && !std::isnan(lv.abB) && lv.abB > lv.abA + 0.1;
+    const double a = part ? lv.abA : 0, b = part ? lv.abB : player_.State().duration;
+    const video::ClipSource info = ClipSourceOf(player_.State());
 
     video::ClipFormat format = video::ClipFormat::Copy;
-    const std::wstring out = PickClipPath(main_->Hwnd(), StemOf(src) + L" - Clip", &format);
+    const std::wstring out = PickClipPath(main_->Hwnd(), StemOf(src) + Tr(part ? L" - Clip" : L" - Copy"),
+                                          player_.State().hasVideo, &format);
     if (out.empty()) return;
-    const double a = lv.abA, b = lv.abB;
-    if (format != video::ClipFormat::Copy && !player_.State().hasVideo) {
-        ShowToast(main_.get(), Tr(L"Only a video can be saved as MP4 or GIF"), "info", 5000);
+    if ((format == video::ClipFormat::Mp3 || format == video::ClipFormat::Flac) && !info.hasAudio) {
+        ShowToast(main_.get(), Tr(L"This file has no sound to save"), "info", 5000);
         return;
     }
     if (format == video::ClipFormat::Gif && b - a > video::kGifMaxSeconds) {
-        ShowToast(main_.get(), Tr(L"A GIF can be 60 seconds at most. Shorten the loop, or save an MP4."), "info", 6000);
+        ShowToast(main_.get(), Tr(L"A GIF can be 60 seconds at most: set an A-B loop first."), "info", 6000);
         return;
     }
 
-    // Encoding takes a while: the toast stays until the result replaces it.
-    ShowToast(main_.get(), Tr(format == video::ClipFormat::Copy ? L"Exporting A-B clip…" : L"Encoding the clip…"),
-              "record", format == video::ClipFormat::Copy ? 4000 : 600000);
+    // A film takes minutes: the toast counts and can stop it. It comes back when another one took its place.
+    saveCancel_ = std::make_shared<std::atomic<bool>>(false);
+    auto done = std::make_shared<std::atomic<int>>(0);
+    auto show = [this, done, cancel = saveCancel_, id = uint64_t{0}]() mutable {
+        const std::wstring text = Fmt(Tr(L"Saving… {0}%"), done->load());
+        if (UpdateToast(main_.get(), id, text) || ToastShown(main_.get())) return;
+        id = ShowToast(main_.get(), text, "save", 3600000, Tr(L"Stop"), [cancel] { *cancel = true; });
+    };
+    show();
+    const UINT_PTR ticking = main_->StartTimer(1000, show, true);
     const MpvApi api = player_.Api();
-    const video::ClipSource info = ClipSourceOf(player_.State());
-    RunInBackground([this, api, src, a, b, out, info]() -> std::function<void()> {
-        const bool ok = video::ExportAbClip(api, src, a, b, out, info);
-        return [this, ok, out] {
+    RunInBackground([this, api, src, a, b, out, info, done, ticking, cancel = saveCancel_]() -> std::function<void()> {
+        const bool ok = video::ExportAbClip(api, src, a, b, out, info, cancel.get(), done.get());
+        return [this, ok, out, ticking, cancel] {
             if (quitting_ || !main_) return;
+            main_->CancelTimer(ticking);
+            saveCancel_.reset();
             if (!ok) {
-                ShowToast(main_.get(), Tr(L"Could not export clip"), "info");
+                ShowToast(main_.get(), Tr(*cancel ? L"Stopped, nothing was saved" : L"Could not save the file"), "info");
                 return;
             }
-            ShowToast(main_.get(), Tr(L"Clip exported"), "record", 6000, Tr(L"Open folder"), [out] {
+            ShowToast(main_.get(), Fmt(Tr(L"Saved: {0}"), {FileNameOf(out)}), "save", 6000, Tr(L"Open folder"), [out] {
                 const std::wstring arg = L"/select,\"" + out + L"\"";
                 ui::Host::ShellOpen(nullptr, L"open", L"explorer.exe", arg.c_str(), nullptr, SW_SHOWNORMAL);
             });
         };
     });
+}
+
+void App::OpenCamera() {
+    const std::vector<std::wstring> names = desktop::Cameras();
+    auto open = [this](const std::wstring& name) {
+        // shortcut: a name with ':' or '=' can't be told from lavf's own syntax; use its device path if one turns up.
+        PlayQueueItems({QueueItem{L"av://dshow:video=" + name, name}}, 0);
+    };
+    if (names.empty()) {
+        ShowToast(main_.get(), Tr(L"No camera is connected"), "info", 4000);
+    } else if (names.size() == 1) {
+        open(names[0]);
+    } else {
+        std::vector<ui::MenuItem> items;
+        for (const std::wstring& name : names) {
+            ui::MenuItem m{name, L"", "capture-device"};
+            m.action = [open, name] { open(name); };
+            items.push_back(std::move(m));
+        }
+        const ui::Size c = main_->ClientSize();
+        ui::ShowMenu(main_.get(), {c.w / 2 - 160, c.h / 3, 320, 0}, std::move(items), ui::Place::Below, 320);
+    }
+}
+
+void App::DeleteCurrent() {
+    const QueueItem* item = queue_.CurrentItem();
+    if (!item || IsUrl(item->path)) return;
+    const std::wstring path = item->path;
+    lib::ShowConfirm(Tr(L"Delete this file?"), Fmt(Tr(L"“{0}” will be moved to the Recycle Bin."), {FileNameOf(path)}),
+                     Tr(L"Delete"), [this, path] {
+                         // The queue may have moved on while the question was open.
+                         for (int i = 0; i < static_cast<int>(queue_.Items().size()); ++i)
+                             if (queue_.Items()[static_cast<size_t>(i)].path == path) {
+                                 RemoveFromQueue(i);
+                                 break;
+                             }
+                         RunInBackground([this, path]() -> std::function<void()> {
+                             const bool ok = desktop::Recycle(path);
+                             return [this, ok, path] {
+                                 ShowToast(main_.get(),
+                                           Fmt(Tr(ok ? L"“{0}” is in the Recycle Bin" : L"Could not delete “{0}”"), {FileNameOf(path)}),
+                                           ok ? "remove" : "info", 4000);
+                             };
+                         });
+                     });
 }
 
 void App::Navigate(Route r) {
@@ -1883,6 +1976,8 @@ void App::BeginQuit() {
     // The separate windows close with the app and open again next time.
     CloseDetachedWindows();
     quitting_ = true;
+    desktop::SyncScreenRate();
+    if (saveCancel_) *saveCancel_ = true;
     StopHangWatch();  // a window that is being closed answers nothing
     LoudnessScan::Get().Stop();
     ipc_.Stop();
@@ -2087,7 +2182,7 @@ void App::OnCopyData(const std::wstring& payload) {
         start = end + 1;
     }
     // Explorer's "Add to the Moonbow queue". With nothing playing yet the files open as below.
-    const bool enqueue = std::erase(files, L"--enqueue") > 0;
+    const bool enqueue = TakeOpenOptions(&files);
     if (files.empty()) return;
     if ((enqueue || config_.GetBool("library.enqueue")) && player_.State().fileLoaded) {
         Enqueue(files);
@@ -2117,6 +2212,41 @@ void App::OnCopyData(const std::wstring& payload) {
         return;
     }
     Open(forwarded_);
+}
+
+// "90", "1:30" or "1:02:03" in seconds; -1 for anything else.
+static double ParseClock(const std::wstring& s) {
+    double total = 0;
+    for (const wchar_t* p = s.c_str();;) {
+        wchar_t* end = nullptr;
+        const double part = wcstod(p, &end);
+        if (end == p || !(part >= 0 && part < 1e6)) return -1;
+        total = total * 60 + part;
+        if (!*end) return total;
+        if (*end != L':') return -1;
+        p = end + 1;
+    }
+}
+
+bool App::TakeOpenOptions(std::vector<std::wstring>* files) {
+    bool enqueue = false, full = false, close = false;
+    double start = -1;
+    std::erase_if(*files, [&](const std::wstring& a) {
+        if (a.empty()) return true;
+        if (a[0] != L'-') return false;
+        if (a == L"--enqueue") enqueue = true;
+        if (a == L"--fullscreen") full = true;
+        if (a == L"--play-and-exit") close = true;
+        for (const wchar_t* name : {L"--start=", L"--start-time="})
+            if (a.rfind(name, 0) == 0) start = ParseClock(a.substr(wcslen(name)));
+        return true;
+    });
+    if (!enqueue && !files->empty()) {  // they are about the files that open now
+        openFullscreen_ = full;
+        closeAtEnd_ = close;
+        player_.startNextAt = start;
+    }
+    return enqueue;
 }
 
 void App::OnMainDestroyed() {
@@ -2319,7 +2449,7 @@ bool App::AutomationCommand(const std::wstring& command, std::string* reply) {
 
     if (verb == "clip") {
         // clip <from> <to> <path>: write that part of the playing file now, without the dialog; the
-        // extension of the path picks the format (.mkv the packets as they are, .mp4, .gif)
+        // extension of the path picks the format (.mkv the packets as they are, .mp4, .mp3, .flac, .gif)
         double from = 0, to = 0;
         int used = 0;
         if (sscanf_s(arg.c_str(), "%lf %lf %n", &from, &to, &used) < 2 || used <= 0 || !player_.FileSettled()) {

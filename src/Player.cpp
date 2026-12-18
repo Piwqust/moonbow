@@ -23,6 +23,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <utility>
 
 namespace {
 
@@ -134,6 +135,7 @@ void InstallBuiltinShaders(const std::wstring& dataDir) {
     };
     if (const std::string cas = resource(L"MOONBOW_CAS"); !cas.empty()) install(L"moonbow-cas.glsl", cas);
     if (const std::string grade = resource(L"MOONBOW_GRADE"); !grade.empty()) install(L"moonbow-grade.glsl", grade);
+    if (const std::string look = resource(L"MOONBOW_360"); !look.empty()) install(L"moonbow-360.glsl", look);
     // The colorist's views: one file per view, the view's number in MOONBOW_VIEW.
     const std::string view = resource(L"MOONBOW_VIEW");
     const std::string marker = "#define MOONBOW_VIEW 0";
@@ -831,7 +833,9 @@ void Player::Open(const std::wstring& path) {
     startedPath_ = path;
     // libmpv takes a path over 260 characters only in its "\\?\" form (State().path reads it back plain).
     const std::string utf8 = WideToUtf8(library::LongPath(path));
-    const std::string opts = LoadfileOptions(path);
+    std::string opts = LoadfileOptions(path);
+    if (const double at = std::exchange(startNextAt, -1.0); at >= 0)
+        opts += (opts.empty() ? "" : ",") + std::string("resume-playback=no,start=") + json::FormatNumber(at);
     if (opts.empty())
         Cmd({"loadfile", utf8.c_str(), "replace"});
     else
@@ -849,6 +853,15 @@ std::string Player::LoadfileOptions(const std::wstring& path) const {
         if (!opts.empty()) opts += ',';
         opts += "cache=yes,cache-pause-wait=5,demuxer-max-bytes=48MiB,demuxer-max-back-bytes=8MiB";
         if (const std::string subs = TorrentSubtitles(path); !subs.empty()) opts += "," + subs;
+    }
+    // A camera (App::OpenCamera): what it sees now, not what it saw a second ago. DirectShow's own buffer
+    // of 3 MB is less than one raw 1080p frame.
+    constexpr std::wstring_view kCamera = L"av://dshow:video=";
+    if (path.rfind(kCamera, 0) == 0) {
+        const std::string name = WideToUtf8(path.substr(kCamera.size()));
+        opts += std::string(opts.empty() ? "" : ",") +
+                "cache=no,cache-pause=no,untimed=yes,demuxer-readahead-secs=0,demuxer-lavf-o=rtbufsize=64M,"
+                "force-media-title=%" + std::to_string(name.size()) + "%" + name;
     }
     // Songs always start from the top, also when an older Moonbow saved a position for them. Long
     // audio starts where the history left it (mpv's watch-later can't tell a song from a podcast

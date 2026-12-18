@@ -21,18 +21,19 @@
 #     playback.seek_forward_xl playback.seek_backward_xl playback.frame_step playback.frame_back
 #     playback.speed_up playback.speed_down playback.speed_reset playback.next_chapter
 #     playback.prev_chapter playback.replay playback.repeat playback.shuffle playback.ab_loop
-#     playback.jump_0 playback.jump_10 ... playback.jump_90
+#     playback.jump_0 playback.jump_10 ... playback.jump_90 playback.go_to_time playback.show_time
 #     audio.volume_up audio.volume_down audio.mute audio.cycle audio.delay_up audio.delay_down
 #     subtitles.cycle subtitles.toggle subtitles.delay_up subtitles.delay_down subtitles.bigger
-#     subtitles.smaller
+#     subtitles.smaller subtitles.higher subtitles.lower subtitles.sync_next subtitles.sync_prev
 #     video.fullscreen video.exit_fullscreen video.hide_ui video.pip video.snapshot video.record
 #     video.zoom_in video.zoom_out video.zoom_reset video.aspect video.rotate video.deinterlace
-#     video.statistics
+#     video.statistics video.copy_frame (--automation leaves the clipboard alone and logs the size)
 #     media.open_file media.open_folder media.open_network media.open_subtitles media.close
 #     media.home media.sidebar media.playlist media.search media.back media.forward
-#     media.bookmark media.favorite media.info media.show_in_explorer
-#     app.settings app.shortcuts app.customize app.quit
-#     (media.open_file/open_folder/open_subtitles/show_in_explorer do nothing visible in
+#     media.bookmark media.favorite media.info media.show_in_explorer media.save_as media.delete_file
+#     media.open_camera (opens a camera at once when there is only one: its light goes on)
+#     app.settings app.shortcuts app.customize app.hide app.quit
+#     (media.open_file/open_folder/open_subtitles/save_as/show_in_explorer do nothing visible in
 #     --automation: native dialogs and Explorer are blocked.)
 #   nav <route> [path]    show the library at a route (leaves the player screen):
 #     nav home

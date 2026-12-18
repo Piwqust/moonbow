@@ -447,11 +447,13 @@ Dialog* ShowDialog(Host* host, std::unique_ptr<Dialog> dialog);
 // Transient message at the top center of the window. With an action ("Open folder") the toast
 // takes clicks on its button; without one the mouse passes through it. Screen readers say it
 // (a11y::Announce), and it stays at least 3 s.
-void ShowToast(Host* host, std::wstring text, std::string icon = {}, UINT ms = 3000, std::wstring actionLabel = {},
+uint64_t ShowToast(Host* host, std::wstring text, std::string icon = {}, UINT ms = 3000, std::wstring actionLabel = {},
                std::function<void()> action = {});
 // Closes the toast on screen, if any (e.g. when the file it was about is replaced).
 void DismissToast(Host* host);
 // A toast is on screen (one that is not urgent waits for it instead of replacing it).
 bool ToastShown(Host* host);
+// New text in the toast ShowToast returned `id` for, in place and unspoken (a percentage); false when it is gone.
+bool UpdateToast(Host* host, uint64_t id, std::wstring text);
 
 }  // namespace ui

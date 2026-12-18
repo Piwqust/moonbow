@@ -309,11 +309,77 @@ const std::vector<PresetEntry>& YouTubePreset() {
     return preset;
 }
 
+// {action, its keys as settings.json writes them}.
+using ActionKeys = std::pair<Action, const char*>;
+
+// src/libvlc-module.c of VLC 3.0, the keys for Windows.
+constexpr ActionKeys kVlcKeys[] = {
+    {Action::SeekBackwardShort, "Shift+Left"}, {Action::SeekForwardShort, "Shift+Right"},
+    {Action::SeekBackward, "Alt+Left; Left"},  {Action::SeekForward, "Alt+Right; Right"},
+    {Action::SeekBackwardLong, "Ctrl+Left"},   {Action::SeekForwardLong, "Ctrl+Right"},
+    {Action::SeekBackwardXL, "Ctrl+Alt+Left"}, {Action::SeekForwardXL, "Ctrl+Alt+Right"},
+    {Action::VolumeUp, "Ctrl+Up; Up"},         {Action::VolumeDown, "Ctrl+Down; Down"},
+    {Action::FrameStep, "E"},                  {Action::SpeedUp, "]; NumAdd"},
+    {Action::SpeedDown, "[; -; NumSubtract"},  {Action::SpeedReset, "="},
+    {Action::ShowTime, "T"},                   {Action::GoToTime, "Ctrl+T"},
+    {Action::ToggleShuffle, "R"},              {Action::ToggleRepeat, "L"},
+    {Action::NextChapter, "Shift+N"},          {Action::PreviousChapter, "Shift+P"},
+    {Action::CycleAudio, "B"},                 {Action::CycleSubtitles, "V"},
+    {Action::ToggleSubtitles, "Shift+V"},      {Action::SubtitleDelayUp, "H"},
+    {Action::SubtitleDelayDown, "G"},          {Action::AudioDelayUp, "K"},
+    {Action::AudioDelayDown, "J"},             {Action::CycleAspect, "A"},
+    {Action::Snapshot, "Shift+S"},             {Action::Record, "Shift+R"},
+    {Action::ZoomIn, "Z"},                     {Action::ZoomOut, "Shift+Z"},
+    {Action::Deinterlace, "D"},                {Action::HideUI, "Ctrl+H"},
+    {Action::OpenFolder, "Ctrl+F"},            {Action::SaveAs, "Ctrl+R"},
+    {Action::ShowInfo, "Ctrl+I"},              {Action::Back, "BrowserBack"},
+    {Action::Forward, "BrowserForward"},       {Action::SubtitleReplayLine, ""},
+    {Action::Search, "F3"},
+};
+
+// src/mpc-hc/AppSettings.cpp of MPC-HC.
+constexpr ActionKeys kMpcKeys[] = {
+    {Action::Stop, ".; MediaStop"},            {Action::FrameStep, "Ctrl+Right"},
+    {Action::FrameBackStep, "Ctrl+Left"},      {Action::SeekForwardShort, "Shift+Right"},
+    {Action::SeekBackwardShort, "Shift+Left"}, {Action::SeekForwardLong, ""},
+    {Action::SeekBackwardLong, ""},            {Action::GoToTime, "Ctrl+G"},
+    {Action::SpeedUp, "Ctrl+Up"},              {Action::SpeedDown, "Ctrl+Down"},
+    {Action::SpeedReset, "Ctrl+R"},            {Action::AudioDelayUp, "NumAdd"},
+    {Action::AudioDelayDown, "NumSubtract"},   {Action::DeleteFile, "Delete"},
+    {Action::Snapshot, "F5; Alt+I"},           {Action::OpenSubtitles, "Ctrl+L"},
+    {Action::SaveAs, ""},                      {Action::CloseMedia, "Ctrl+C"},
+    {Action::CopyFrame, "Ctrl+Shift+C"},       {Action::ColoristClipping, ""},
+    {Action::ShowInfo, "Shift+F10"},           {Action::ShowInExplorer, "Ctrl+Shift+F10"},
+    {Action::Quit, "Alt+X"},                   {Action::OpenFile, "Ctrl+O; Ctrl+Q"},
+    {Action::TogglePlaylist, "Ctrl+7"},        {Action::HideUI, "1"},
+    {Action::Mute, "Ctrl+M"},                  {Action::HidePlayer, "B"},
+    {Action::Settings, "O"},                   {Action::CycleAudio, "A"},
+    {Action::CycleSubtitles, "S"},             {Action::ToggleSubtitles, "W"},
+    {Action::ToggleStats, "Ctrl+J; Ctrl+4"},   {Action::ShowTime, "Ctrl+I"},
+    {Action::SubtitlePrevLine, "Y"},           {Action::SubtitleNextLine, "U"},
+    {Action::SubtitleSyncNext, "Alt+PageDown"}, {Action::SubtitleSyncPrev, "Alt+PageUp"},
+    {Action::SubtitleDelayDown, "F1"},         {Action::SubtitleDelayUp, "F2"},
+    {Action::SubtitleBigger, "Ctrl+NumAdd"},   {Action::SubtitleSmaller, "Ctrl+NumSubtract"},
+    {Action::ZoomIn, "Num9"},                  {Action::ZoomOut, "Num1"},
+    {Action::ZoomReset, "Num5"},               {Action::KeyboardShortcuts, "Ctrl+/"},
+};
+
+template <size_t N>
+std::vector<PresetEntry> PresetOf(const ActionKeys (&keys)[N]) {
+    std::vector<PresetEntry> p;
+    for (const auto& [action, text] : keys) {
+        std::vector<KeyBinding> list = ParseList(text);
+        if (list.empty()) list.push_back({0, ui::Mods{}});  // no key
+        p.push_back({action, std::move(list)});
+    }
+    return p;
+}
+
 }  // namespace
 
 bool ApplyKeyPreset(std::string_view id) {
-    if (id != "youtube") return false;
-    const std::vector<PresetEntry>& preset = YouTubePreset();
+    if (id != "youtube" && id != "vlc" && id != "mpc") return false;
+    const std::vector<PresetEntry> preset = id == "youtube" ? YouTubePreset() : id == "vlc" ? PresetOf(kVlcKeys) : PresetOf(kMpcKeys);
     for (const ActionInfo& info : AllActions())
         if (info.action != Action::None) SetBindings(info.action, {});
     // The preset's keys leave every action they are not assigned to.

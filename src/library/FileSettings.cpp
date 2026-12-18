@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <set>
 
 namespace library {
 
@@ -68,8 +69,8 @@ FileOptions ReadOptions(const json::Value& v) {
     if (o.loudnessLufs && (*o.loudnessLufs < -70.0 || *o.loudnessLufs > 10.0)) o.loudnessLufs.reset();
     // The strings go into mpv's loadfile options ("a=1,b=2"): only the values Moonbow writes.
     if (o.aspect && o.aspect->find_first_not_of("0123456789.:") != std::string::npos) o.aspect.reset();
-    if (o.zoomMode && *o.zoomMode != "quarter" && *o.zoomMode != "half" && *o.zoomMode != "original" &&
-        *o.zoomMode != "double")
+    static const std::set<std::string> kZoomModes = {"fill", "stretch", "quarter", "half", "original", "double", "360"};
+    if (o.zoomMode && !kZoomModes.contains(*o.zoomMode))
         o.zoomMode.reset();
     if (o.deinterlace && *o.deinterlace != "yes" && *o.deinterlace != "no" && *o.deinterlace != "auto")
         o.deinterlace.reset();

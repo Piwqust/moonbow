@@ -4,6 +4,7 @@
 // color effects, sleep timer, "stop after this item", setting presets).
 #include "app/Signal.h"
 #include "library/FileSettings.h"
+#include "video/PictureMove.h"
 
 #include <cmath>
 #include <cstdint>
@@ -20,6 +21,7 @@ struct AudioDevice {
 
 struct LiveValues {
     double audioDelay = 0, subDelay = 0, subScale = 1, subPos = 100, subSpeed = 1;
+    double pitch = 1;  // the sound's pitch, a factor: 2^(semitones / 12)
     double brightness = 0, contrast = 0, saturation = 0, gamma = 0, hue = 0;
     double zoom = 0, rotate = 0, panX = 0, panY = 0;
     double aspectOverride = -1;   // video-aspect-override, -1: none
@@ -56,14 +58,15 @@ public:
 
     // --- Moonbow-managed video tweaks ---------------------------------------------------
     int flip = 0;                          // 0 none, 1 horizontal, 2 vertical
-    std::string zoomMode = "fit";          // fit, quarter, half, original, double
+    // fit, fill (no bars, the edges cut), stretch, quarter, half, original, double, 360 (seen from inside)
+    std::string zoomMode = "fit";
     std::string aspect = "auto";           // auto, 16:9, 4:3, ...
     // Crop starts from the video.crop setting for every file; the quick settings change it for
     // the current one. Applied as mpv's video-crop (the GPU cuts the picture, no frame copies).
     std::string crop = "none";             // none, 16:9, 4:3, 21:9, 2.35:1, custom
     double cropT = 0, cropB = 0, cropL = 0, cropR = 0;  // custom crop, source pixels
     std::string deinterlace = "auto";      // auto, yes, no
-    bool negate = false, grayscale = false;
+    bool negate = false, grayscale = false, denoise = false;
     void SetFlip(int f);
     void SetZoomMode(const std::string& mode);
     void SetAspect(const std::string& a);
@@ -71,7 +74,12 @@ public:
     void ApplyCrop();
     void SetDeinterlace(const std::string& d);
     const std::string& ToggleDeinterlace();  // returns the new value
-    void SetColorFx(bool negate, bool grayscale);
+    void SetColorFx(bool negate, bool grayscale, bool denoise);
+    // Moving the picture by hand (video/PictureMove.h); pixels from the middle of the video area.
+    // A picture larger than its area, or a 360° one, follows a drag.
+    bool PictureMovable() const;
+    double ZoomPictureAt(double delta, double x, double y);  // returns the scale it went to (1 = fits)
+    void DragPicture(double dx, double dy);
     void ResetPicture();  // brightness... hue back to 0
 
     // AI upscaling / RTX Video HDR (video.superResolution, video.trueHdr): a d3d11vpp filter on
@@ -90,9 +98,11 @@ public:
     // --- playback ----------------------------------------------------------------------
     int sleepMinutes = 0;  // 0 = off
     void SetSleepTimer(int minutes);
-    bool stopAfter = false;  // pause at the end of the current item (one-shot)
+    // What happens when the playing file ends, once: "" goes on, "stop", "close" (the player),
+    // "sleep", "shutdown" (the PC; App::OnPlaybackEnded).
+    std::string afterFile;
     // `queueNext` off when the item has ended: mpv would start a newly queued one at once.
-    void SetStopAfter(bool on, bool queueNext = true);
+    void SetAfterFile(const std::string& what, bool queueNext = true);
 
     // --- presets (ui.json "player.presets") -----------------------------------------------
     struct Preset {
@@ -141,6 +151,8 @@ private:
     void ApplyHwdec();
     void LoadCropSetting();
     void ApplyAudioFilters();
+    void ApplyLook(const std::optional<video::Look>& look);
+    video::PictureBox BeginMove();  // the picture's box, and move_ caught up with mpv
     void Notify();   // something changed: repaint, and remember it for the file
     void Repaint();  // the panels show something new
     // Per-file settings.
@@ -169,6 +181,13 @@ private:
     int64_t outW_ = 0, outH_ = 0;  // after the filters (video-out-params): video-crop's frame
     std::string appliedCrop_;      // last video-crop sent to mpv
     int64_t areaW_ = 0, areaH_ = 0;  // video area (osd-dimensions), the upscaler's target
+    double shownW_ = 0, shownH_ = 0;  // the picture in it, larger than the area when zoomed
+    // The picture as the last move left it: mpv's answers come frames later, and wheel notches
+    // faster than that must add up. Taken from mpv again after a pause in the moves.
+    video::PictureAt move_;
+    double fitW_ = 0, fitH_ = 0;  // the shown size at zoom 0 during these moves
+    double movedAt_ = -1e9;
+    std::optional<video::Look> look_;
     uintptr_t areaTimer_ = 0;
     std::string appliedHwdec_;     // hwdec mpv runs with (copy-back while CPU filters are on)
     std::string appliedExtraFrames_;  // hwdec-extra-frames mpv has

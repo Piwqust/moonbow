@@ -104,7 +104,7 @@ public:
     void PlayIndex(int index, bool showPlayer = true);
     void SeekTimeline(double seconds, bool exact, bool scrubbing);
     bool Next(bool userAction = true);  // false at the end of the queue
-    // Play after "Stop after this item" stopped at the end goes on with the next item; false when
+    // Play after "After this file: stop" stopped at the end goes on with the next item; false when
     // that is not the case (Play then does what it always does).
     bool ContinueAfterStop();
     void Previous();
@@ -125,7 +125,12 @@ public:
     void OpenUrl(const std::wstring& url);
     void ScanCurrentLoudness();
     void ExportContactSheet();
-    void ExportAbClip();
+    // The playing file, or its A-B part, as MP4, MP3, FLAC, GIF or an exact copy: the type picked in the
+    // save dialog is the format.
+    void SaveAs();
+    void OpenCamera();
+    // Asks, then moves the playing file to the Recycle Bin; the queue goes on.
+    void DeleteCurrent();
     bool HasMedia() const;
 
     // --- navigation ---------------------------------------------------------------
@@ -242,6 +247,10 @@ private:
     bool ReconnectLiveStream();
     bool ScheduleReconnect(int index, uint64_t serial);
     void OnAdvanced();
+    void PowerAfterFile(bool sleep);  // in 30 s, unless the person is there
+    // What a command line asks for besides the files, VLC's names included: --enqueue, --start=1:30
+    // (--start-time), --fullscreen, --play-and-exit. Takes them out of the list; true with --enqueue.
+    bool TakeOpenOptions(std::vector<std::wstring>* files);
     void FitWindowToVideo();
     void FitIfPending();  // once per file, when the video size is known and the player shows
     void HoldPlayer();
@@ -309,7 +318,10 @@ private:
     bool powerSaving_ = false;
     std::atomic<bool> quitting_{false};
     int queuedIndex_ = -1;      // queue index of the file handed to Player::QueueNext
-    uint64_t stoppedAfter_ = 0;  // loadSerial of the file "Stop after this item" stopped at its end
+    uint64_t stoppedAfter_ = 0;  // loadSerial of the file "After this file: stop" stopped at its end
+    UINT_PTR powerTimer_ = 0;    // PowerAfterFile
+    bool openFullscreen_ = false, closeAtEnd_ = false;  // TakeOpenOptions
+    std::shared_ptr<std::atomic<bool>> saveCancel_;     // SaveAs at work
     int reconnects_ = 0;            // ReconnectLiveStream: tries since the stream was last cut
     ULONGLONG lastLoadTick_ = 0;    // when a file last loaded: a stream cut within a minute of it is the same outage
     bool reconnecting_ = false;     // the open in flight (or waiting on the timer) is ours, not the person's

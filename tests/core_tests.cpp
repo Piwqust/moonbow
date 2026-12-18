@@ -50,6 +50,8 @@
 #include "../src/video/ContactSheet.h"
 #include "../src/video/DisplayColor.h"
 #include "../src/video/Grade.h"
+#include "../src/video/PictureMove.h"
+#include "../src/video/RefreshRate.h"
 #include "../src/video/Scopes.h"
 
 #include <windows.h>
@@ -1488,6 +1490,13 @@ void TestFileSettings() {
         const library::FileOptions* c = fs.Find(L"C:\\c.mkv");
         CHECK(c && !c->aid && !c->audioDelay && c->rotate == 180);
     }
+    WriteFile(file, R"({"version":1,"files":[{"path":"C:\\a.mkv","used":1,"zoomMode":"fill"},
+        {"path":"C:\\b.mkv","used":2,"zoomMode":"360"}]})");
+    {
+        library::FileSettings fs;
+        CHECK(fs.Load() && fs.size() == 2 && fs.Find(L"C:\\a.mkv")->zoomMode == "fill" &&
+              fs.Find(L"C:\\b.mkv")->zoomMode == "360");
+    }
 
     // The wrong shape is kept as a backup, not loaded as empty and overwritten.
     WriteFile(file, R"({"files":{}})");
@@ -2027,6 +2036,18 @@ void TestClipPlan() {
     slow.fps = 0;  // unknown
     CHECK(has(get(PlanClip(ClipFormat::Gif, slow), "lavfi-complex"), "[vid1]fps=15,"));
     CHECK(has(get(PlanClip(ClipFormat::Gif, hdr), "lavfi-complex"), "tonemap=tonemap=hable"));
+
+    // Sound alone, of the track that is heard.
+    CHECK(ClipFormatOf(L"a.Mp3") == ClipFormat::Mp3 && ClipFormatOf(L"a.flac") == ClipFormat::Flac);
+    ClipSource sound;
+    sound.hasAudio = true;
+    sound.aid = 2;
+    for (const ClipFormat f : {ClipFormat::Mp3, ClipFormat::Flac}) {
+        const ClipOptions o = PlanClip(f, sound);
+        CHECK(get(o, "vid") == "no" && get(o, "aid") == "2" && get(o, "ovc") == "<none>");
+        CHECK(get(o, "oac") == (f == ClipFormat::Mp3 ? "libmp3lame" : "flac"));
+    }
+    CHECK(get(PlanClip(ClipFormat::Mp4, sound), "aid") == "2");
 }
 
 // Episodes numbered without a season (anime releases, "E05"), and names that must stay films.
@@ -6030,6 +6051,7 @@ void TestQrCode() {
 #include "series_override_tests.inc"
 #include "audiofocus_tests.inc"
 #include "stability_tests.inc"
+#include "picture_tests.inc"
 
 struct TestCase {
     const char* name;
@@ -6172,6 +6194,8 @@ const TestCase kTests[] = {
     {"safe_start", TestSafeStart},
     {"reconnect_policy", TestReconnectPolicy},
     {"audio_device_loss", TestAudioDeviceLoss},
+    {"picture_move", TestPictureMove},
+    {"refresh_rate", TestRefreshRate},
 };
 
 }  // namespace

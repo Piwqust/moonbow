@@ -4,6 +4,7 @@
 
 #include "Util.h"
 #include "app/App.h"
+#include "app/Desktop.h"
 #include "app/Dialogs.h"
 #include "app/I18n.h"
 #include "app/MainWindow.h"
@@ -62,6 +63,8 @@ const std::vector<ActionInfo>& Table() {
         {Action::ToggleRepeat, "playback.repeat", L"Repeat", L"Playback", {{'L', kNone}}},
         {Action::ToggleShuffle, "playback.shuffle", L"Shuffle", L"Playback", {{'H', kNone}}},
         {Action::ABLoop, "playback.ab_loop", L"A-B loop", L"Playback", {{'L', kShift}}},
+        {Action::GoToTime, "playback.go_to_time", L"Go to time", L"Playback", {{'G', kCtrl}}},
+        {Action::ShowTime, "playback.show_time", L"Show the time", L"Playback", {{'T', kNone}}},
         // The keyboard's volume keys are Windows' (its flyout), unless audio.volumeKeys (ActionForKey).
         {Action::VolumeUp, "audio.volume_up", L"Volume up", L"Audio", {{VK_UP, kNone}}},
         {Action::VolumeDown, "audio.volume_down", L"Volume down", L"Audio", {{VK_DOWN, kNone}}},
@@ -78,11 +81,16 @@ const std::vector<ActionInfo>& Table() {
         {Action::SubtitlePrevLine, "subtitles.prev_line", L"Previous subtitle line", L"Subtitles", {{VK_OEM_COMMA, kShift}}},
         {Action::SubtitleNextLine, "subtitles.next_line", L"Next subtitle line", L"Subtitles", {{VK_OEM_PERIOD, kShift}}},
         {Action::SubtitleReplayLine, "subtitles.replay_line", L"Replay subtitle line", L"Subtitles", {{'R', kNone}}},
+        {Action::SubtitleSyncNext, "subtitles.sync_next", L"The next line is heard now", L"Subtitles", {{VK_NEXT, kAlt}}},
+        {Action::SubtitleSyncPrev, "subtitles.sync_prev", L"The previous line is heard now", L"Subtitles", {{VK_PRIOR, kAlt}}},
+        {Action::SubtitleHigher, "subtitles.higher", L"Subtitles higher", L"Subtitles", {{VK_UP, kAlt}}},
+        {Action::SubtitleLower, "subtitles.lower", L"Subtitles lower", L"Subtitles", {{VK_DOWN, kAlt}}},
         {Action::Fullscreen, "video.fullscreen", L"Fullscreen", L"Video", {{'F', kNone}, {VK_RETURN, kAlt}, {VK_F11, kNone}}},
         {Action::ExitFullscreen, "video.exit_fullscreen", L"Exit fullscreen", L"Video", {{VK_ESCAPE, kNone}}},
         {Action::HideUI, "video.hide_ui", L"Hide UI", L"Video", {{VK_OEM_5, kCtrl}}},
         {Action::PictureInPicture, "video.pip", L"Picture in Picture", L"Video", {{'P', kCtrlShift}}},
         {Action::Snapshot, "video.snapshot", L"Snapshot", L"Video", {{'S', kCtrlShift}}},
+        {Action::CopyFrame, "video.copy_frame", L"Copy the frame", L"Video", {{'C', kCtrl}}},
         {Action::Record, "video.record", L"Record", L"Video", {{'R', kCtrlShift}}},
         {Action::ZoomIn, "video.zoom_in", L"Zoom in", L"Video", {{'Z', kNone}}},
         {Action::ZoomOut, "video.zoom_out", L"Zoom out", L"Video", {{'Z', kShift}}},
@@ -96,7 +104,10 @@ const std::vector<ActionInfo>& Table() {
         {Action::OpenFolder, "media.open_folder", L"Open folder", L"Media", {{'O', kCtrlShift}}},
         {Action::OpenNetwork, "media.open_network", L"Open network stream", L"Media", {{'N', kCtrl}}},
         {Action::PasteLink, "media.paste_link", L"Open the link in the clipboard", L"Media", {{'V', kCtrl}}},
+        {Action::OpenCamera, "media.open_camera", L"Open a camera", L"Media", {}},
         {Action::OpenSubtitles, "media.open_subtitles", L"Add subtitle file", L"Media", {{'L', kCtrlShift}}},
+        {Action::SaveAs, "media.save_as", L"Save as MP4, MP3 or GIF…", L"Media", {{'S', kCtrl}}},
+        {Action::DeleteFile, "media.delete_file", L"Move the file to the Recycle Bin", L"Media", {{VK_DELETE, kShift}}},
         {Action::CloseMedia, "media.close", L"Close media", L"Media", {{'W', kCtrl}}},
         {Action::GoHome, "media.home", L"Library", L"Media", {{VK_HOME, kAlt}}},
         {Action::ToggleSidebar, "media.sidebar", L"Toggle sidebar", L"Media", {{'B', kCtrl}}},
@@ -113,6 +124,7 @@ const std::vector<ActionInfo>& Table() {
         {Action::CommandPalette, "app.commands", L"All commands", L"App", {{'K', kCtrl}}},
         {Action::CustomizePlayer, "app.customize", L"Customize player", L"App", {}},
         {Action::AudioMeters, "app.audio_meters", L"Audio meters", L"App", {{'M', kCtrlShift}}},
+        {Action::HidePlayer, "app.hide", L"Pause and hide Moonbow", L"App", {{VK_ESCAPE, kShift}}},
         {Action::ColoristScopes, "colorist.scopes", L"Video scopes", L"Colorist", {{'W', kCtrlShift}}},
         {Action::ColoristViewOff, "colorist.view_off", L"Picture as it is", L"Colorist", {{'X', kCtrlShift}}},
         {Action::ColoristFalseColor, "colorist.false_color", L"False colour", L"Colorist", {{'E', kCtrlShift}}},
@@ -343,16 +355,13 @@ void ChangeSpeed(double delta, bool reset = false) {
     Toast(buf, "speed");
 }
 
-// Current values come from LiveState's observed ones: a sync read would wait on mpv's core, which
-// can be busy with its video window, a child of ours (Player.cpp).
-void Zoom(double delta, bool reset = false) {
-    double z = reset ? 0 : Live().V().zoom + delta;
-    z = std::clamp(z, -2.0, 3.0);
-    TheApp().player().SetProperty("video-zoom", z);
-    Toast(Fmt(Tr(L"Zoom {0}%"), static_cast<long long>(std::lround(std::pow(2.0, z) * 100))), "zoom");
-}
-
 }  // namespace
+
+void ZoomVideo(double delta, double x, double y) {
+    if (!PS().hasVideo) return;
+    const double scale = Live().ZoomPictureAt(delta, x, y);
+    Toast(Fmt(Tr(L"Zoom {0}%"), static_cast<long long>(std::lround(scale * 100))), "zoom");
+}
 
 const std::vector<ActionInfo>& AllActions() {
     return Table();
@@ -553,7 +562,7 @@ std::optional<double> ParseTimecodeJump(std::wstring_view raw, double pos, doubl
 
 }  // namespace
 
-void ShowCommandPalette() {
+void ShowCommandPalette(bool time) {
     MainWindow* w = TheApp().main();
     if (!w) return;
     const PlayerState& s = PS();
@@ -688,18 +697,11 @@ void ShowCommandPalette() {
             items.push_back(std::move(scan));
         }
         {
-            const std::wstring loaded = TheApp().player().LoadedPath();
-            const bool local = PS().fileLoaded && !loaded.empty() && loaded.find(L"://") == std::wstring::npos;
+            const bool local = Enabled(Action::SaveAs);
             MenuItem sheet{Tr(L"Export contact sheet (4×4 PNG)…"), L"", "grid"};
             sheet.enabled = local && PS().hasVideo && PS().duration > 1.0;
             sheet.action = [] { TheApp().ExportContactSheet(); };
             items.push_back(std::move(sheet));
-
-            const LiveValues& lv = Live().V();
-            MenuItem clip{Tr(L"Export A-B loop clip…"), L"", "record"};
-            clip.enabled = local && !std::isnan(lv.abA) && !std::isnan(lv.abB) && lv.abB > lv.abA + 0.1;
-            clip.action = [] { TheApp().ExportAbClip(); };
-            items.push_back(std::move(clip));
         }
         {
             MenuItem remote{Tr(L"Mobile remote (QR & PIN)…"), L"", "streaming"};
@@ -746,16 +748,37 @@ void ShowCommandPalette() {
         return m;
     };
 
+    // Only a time: the list is the places to pick without typing, the start and the chapters.
+    if (time) {
+        MenuItem start{Tr(L"Replay from start"), Clock(0), "replay"};
+        start.action = [] { Run(Action::Replay); };
+        std::vector<MenuItem> places{std::move(start)};
+        for (MenuItem& group : items)
+            if (group.label == Tr(L"Chapters"))
+                for (MenuItem& chapter : group.submenu) places.push_back(std::move(chapter));
+        items = std::move(places);
+    }
     constexpr float kW = 560;
     const Size client = w->ClientSize();
     ShowSearchMenu(w, {std::max(8.0f, (client.w - kW) / 2), 64, std::min(kW, client.w - 16), 0}, std::move(items),
-                   Tr(L"Find a command or setting"), std::min(kW, client.w - 16), 460, std::move(timeJump));
+                   Tr(time ? L"1:23:45, +90s, −5m or 45%" : L"Find a command or setting"), std::min(kW, client.w - 16), 460,
+                   std::move(timeJump));
 }
 
 bool Enabled(Action a) {
     const PlayerState& s = PS();
     switch (a) {
-        case Action::Snapshot: return s.fileLoaded && s.hasVideo;
+        case Action::Snapshot:
+        case Action::CopyFrame: return s.fileLoaded && s.hasVideo;
+        case Action::SaveAs: {
+            const std::wstring& loaded = TheApp().player().LoadedPath();
+            return s.fileLoaded && !loaded.empty() && !lib::IsUrl(loaded);
+        }
+        case Action::DeleteFile: {
+            // Not a disc: its entry is one small file of many.
+            const QueueItem* item = TheApp().queue().CurrentItem();
+            return TheApp().PlayerShown() && item && !lib::IsUrl(item->path) && library::IsMediaPath(item->path);
+        }
         case Action::PlayPause:
         case Action::Stop:
         case Action::Record:
@@ -766,6 +789,11 @@ bool Enabled(Action a) {
         case Action::CloseMedia:
         case Action::AddBookmark:
         case Action::ShowInfo:
+        case Action::ShowTime:
+        case Action::SubtitleHigher:
+        case Action::SubtitleLower:
+        case Action::SubtitleSyncNext:
+        case Action::SubtitleSyncPrev:
         case Action::OpenSubtitles: return s.fileLoaded;
         case Action::ShowInExplorer: {
             const QueueItem* item = TheApp().queue().CurrentItem();
@@ -781,6 +809,7 @@ bool Enabled(Action a) {
         case Action::SubtitlePrevLine:
         case Action::SubtitleNextLine:
         case Action::SubtitleReplayLine: return s.fileLoaded && s.seekable;
+        case Action::GoToTime:
         case Action::JumpTo0: case Action::JumpTo10: case Action::JumpTo20: case Action::JumpTo30:
         case Action::JumpTo40: case Action::JumpTo50: case Action::JumpTo60: case Action::JumpTo70:
         case Action::JumpTo80: case Action::JumpTo90: return s.fileLoaded && s.seekable && s.duration > 0;
@@ -960,6 +989,34 @@ void Run(Action a) {
             p.Command({"sub-seek", a == Action::SubtitlePrevLine ? "-1" : a == Action::SubtitleNextLine ? "1" : "0"});
             break;
         }
+        case Action::SubtitleHigher:
+        case Action::SubtitleLower: {
+            const double pos = std::clamp(Live().V().subPos + (a == Action::SubtitleHigher ? -2 : 2), 0.0, 150.0);
+            p.SetProperty("sub-pos", pos);
+            Toast(Fmt(Tr(L"Subtitle position {0}%"), static_cast<long long>(std::lround(pos))), "subtitles");
+            break;
+        }
+        case Action::SubtitleSyncNext:
+        case Action::SubtitleSyncPrev:
+            // mpv moves the delay so that the line shows at once.
+            p.Command({"sub-step", a == Action::SubtitleSyncNext ? "1" : "-1"});
+            Toast(Tr(L"Subtitles shifted to this line"), "subtitles");
+            break;
+        case Action::GoToTime: ShowCommandPalette(true); break;
+        case Action::ShowTime: {
+            std::wstring text = Clock(s.position);
+            if (s.duration > 0) {
+                SYSTEMTIME t;
+                GetLocalTime(&t);
+                const double left = std::max(0.0, s.duration - s.position) / std::max(0.1, s.speed);
+                const int end = (t.wHour * 60 + t.wMinute + static_cast<int>(std::lround((left + t.wSecond) / 60))) % 1440;
+                wchar_t clock[8];
+                swprintf_s(clock, L"%d:%02d", end / 60, end % 60);
+                text += L" / " + Clock(s.duration) + L" · " + Fmt(Tr(L"ends at {0}"), {clock});
+            }
+            Toast(text, "recent");
+            break;
+        }
         case Action::Fullscreen:
             if (!w) break;
             if (!app.PlayerShown() && s.fileLoaded) app.ShowPlayer(true);
@@ -1025,9 +1082,24 @@ void Run(Action a) {
             }
             break;
         }
-        case Action::ZoomIn: Zoom(0.1); break;
-        case Action::ZoomOut: Zoom(-0.1); break;
-        case Action::ZoomReset: Zoom(0, true); break;
+        case Action::ZoomIn: ZoomVideo(0.1); break;
+        case Action::ZoomOut: ZoomVideo(-0.1); break;
+        case Action::ZoomReset:
+            Live().SetZoomMode("fit");
+            Toast(Fmt(Tr(L"Zoom {0}%"), 100), "zoom");
+            break;
+        case Action::CopyFrame: {
+            if (!Enabled(a) || !w) break;
+            wchar_t dir[MAX_PATH] = {};
+            GetTempPathW(MAX_PATH, dir);
+            const std::wstring png = std::wstring(dir) + L"moonbow-frame-" + std::to_wstring(GetCurrentProcessId()) + L".png";
+            p.Screenshot(png, app.config().GetBool("video.screenshotSubtitles"), [png](bool saved) {
+                const bool ok = saved && Win() && desktop::CopyPng(Win()->Hwnd(), png);
+                DeleteFileW(png.c_str());
+                Toast(Tr(ok ? L"Frame copied" : L"Could not copy the frame"), ok ? "snapshot" : "info");
+            });
+            break;
+        }
         case Action::CycleAspect: {
             const char* values[] = {"no", "16:9", "4:3", "2.35:1", "1:1"};
             const wchar_t* labels[] = {L"Default", L"16:9", L"4:3", L"2.35:1", L"1:1"};
@@ -1071,6 +1143,15 @@ void Run(Action a) {
         case Action::OpenNetwork: app.OpenUrl(L""); break;
         case Action::PasteLink: torrents::PasteFromClipboard(); break;
         case Action::OpenSubtitles: ShowAddSubtitlesDialog(); break;
+        case Action::OpenCamera: app.OpenCamera(); break;
+        case Action::SaveAs: app.SaveAs(); break;
+        case Action::DeleteFile: if (Enabled(a)) app.DeleteCurrent(); break;
+        case Action::HidePlayer:
+            for (Host* h : Host::All())  // the separate windows too
+                if (h->Hwnd() && IsWindowVisible(h->Hwnd()) && !IsIconic(h->Hwnd())) h->Minimize();
+            // Last, so that playback.pauseOnMinimize doesn't take the pause for its own and play on later.
+            if (s.fileLoaded) p.SetPause(true);
+            break;
         case Action::CloseMedia: app.StopPlayback(); break;
         case Action::GoHome: app.ShowPlayer(false); app.Navigate(Route{Section::Home, {}}); break;
         case Action::ToggleSidebar:
