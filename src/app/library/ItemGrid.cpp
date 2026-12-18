@@ -52,7 +52,7 @@ bool IsLabel(EntryKind k) {
 
 // One click rule (UX-20): what holds other things opens on a single click, like a link; a file
 // plays from the ▶ on its card or on a double click.
-bool OpensOnClick(EntryKind k) {
+bool KindOpensOnClick(EntryKind k) {
     return k == EntryKind::Action || k == EntryKind::Category || k == EntryKind::Folder || k == EntryKind::Playlist ||
            k == EntryKind::Album || k == EntryKind::Artist || k == EntryKind::Genre;
 }
@@ -1061,7 +1061,7 @@ void ItemGrid::UpdateHover(float x, float y) {
         hoverMore_ = more;
         hoverPlay_ = play;
         // Whatever acts on a single click gets the hand, like a link.
-        const bool link = h >= 0 && (OpensOnClick(entries_[static_cast<size_t>(h)].kind) || play);
+        const bool link = h >= 0 && (OpensOnClick(h) || play);
         cursor = link ? IDC_HAND : IDC_ARROW;
         Invalidate();
     }
@@ -1149,6 +1149,10 @@ bool ItemGrid::OnMouseUp(const MouseEvent& e) {
     return true;
 }
 
+bool ItemGrid::OpensOnClick(int i) const {
+    return clickOpens || KindOpensOnClick(entries_[static_cast<size_t>(i)].kind);
+}
+
 void ItemGrid::OnClick() {
     const int i = press_;
     press_ = -1;
@@ -1159,7 +1163,7 @@ void ItemGrid::OnClick() {
     if (play && onPlay && entries_[static_cast<size_t>(i)].kind != EntryKind::Media) {
         const auto run = onPlay;  // a copy: it may destroy this grid
         run(i);
-    } else if (OpensOnClick(entries_[static_cast<size_t>(i)].kind) || play) {
+    } else if (OpensOnClick(i) || play) {
         Activate(i);
     }
 }
@@ -1175,7 +1179,7 @@ bool ItemGrid::OnDoubleClick(const MouseEvent& e) {
     if (JustOpened() || !Selectable(i)) return true;
     Select(i, false);
     // Already ran on the first click (a container, or the ▶ of a card).
-    if (OpensOnClick(entries_[static_cast<size_t>(i)].kind) || OnPlayButton(i, e.x, e.y)) return true;
+    if (OpensOnClick(i) || OnPlayButton(i, e.x, e.y)) return true;
     Activate(i);
     return true;
 }

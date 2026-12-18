@@ -26,8 +26,11 @@ class StartView : public lib::EmptyState {
 public:
     StartView() {
         Refresh();
-        playerConn_ = Connect(TheApp().playerChanged, [this](unsigned m) {
-            if (m & kChangeFile) Refresh();
+        // Not kChangeFile: it comes while the file that closes still counts as loaded.
+        playerConn_ = Connect(TheApp().playerChanged, [this](unsigned) {
+            if (PS().fileLoaded == loaded_) return;
+            loaded_ = !loaded_;
+            Refresh();
         });
         libraryConn_ = Connect(TheApp().libraryChanged, [this] { Refresh(); });
         langConn_ = Connect(TheApp().languageChanged, [this] { Refresh(); });
@@ -80,6 +83,7 @@ private:
         grid_->smallCards = true;
         grid_->maxRows = 1;
         grid_->stretch = false;
+        grid_->clickOpens = true;
         grid_->onActivate = [this](int i) {
             if (const lib::Entry* e = At(i)) TheApp().Open({e->path});
         };
@@ -98,6 +102,7 @@ private:
     static const PlayerState& PS() { return TheApp().player().State(); }
 
     lib::ItemGrid* grid_ = nullptr;
+    bool loaded_ = false;
     ScopedConnection playerConn_, libraryConn_, langConn_;
 };
 

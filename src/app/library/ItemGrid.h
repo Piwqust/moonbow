@@ -79,6 +79,7 @@ public:
     bool multiSelect = false;  // Ctrl+click toggles an item, Shift+click / Shift+arrows select a range
     bool roundImages = false;  // artist cards
     bool smallCards = false;   // cards beside something that matters more
+    bool clickOpens = false;   // media opens on a single click too: a place where nothing is selected
     bool thumbs = true;        // Rows: artwork before the title (album pages show only the track number)
     ColumnTitle heads[kHeadCount];
     std::string sort;  // current sort value, marks the sorted column
@@ -121,6 +122,7 @@ public:
     void Describe(ui::A11y& a) override;
 
 private:
+    bool OpensOnClick(int i) const;
     struct RowCells {
         ui::Rect track, thumb, title, sub, extra, duration, size, date, heart;
     };
