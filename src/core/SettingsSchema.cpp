@@ -696,6 +696,10 @@ struct ItemRef {
         it.enabledWhen = Condition{std::move(key), std::move(value), negate};
         return *this;
     }
+    ItemRef& Parts(std::vector<std::string> keys) {
+        it.parts = std::move(keys);
+        return *this;
+    }
     ItemRef& Browse() {  // Path rows: caption of the button next to the field
         it.actionLabel = L"Browse";
         it.actionLabelRu = L"Обзор";
@@ -751,6 +755,7 @@ public:
     std::vector<Category> cats;
     bool advanced = false;  // rows added now are for experts (inline in the All mode)
     bool inferred = false;  // rows added now are not visible in the design
+    std::vector<std::string> parts;  // Item::parts of the rows added now
 
     void Cat(std::string id, std::string group, std::string icon, W label, W labelRu) {
         Category c;
@@ -762,6 +767,7 @@ public:
         cats.push_back(std::move(c));
         advanced = false;
         inferred = false;
+        parts.clear();
     }
 
     void Sec(std::string id, W title, W titleRu) {
@@ -781,6 +787,7 @@ public:
         it.def = std::move(def);
         it.advanced = advanced;
         it.inferred = inferred;
+        it.parts = parts;
         auto& items = cats.back().sections.back().items;
         items.push_back(std::move(it));
         return ItemRef{items.back()};
@@ -866,6 +873,55 @@ void BuildApp(Builder& b) {
            {{"ru", L"Русский", L"Русский"}, {"en", L"English", L"English"}}, "ru")
         .Basic("subtitle", L"The language of menus and buttons.",
                L"На каком языке написаны меню и кнопки.");
+
+    // core/Parts.h: what the first run asks about.
+    b.Sec("parts", L"What's in Moonbow", L"Что есть в Moonbow");
+    b.Toggle("general.partVideos", L"Films and series", L"Фильмы и сериалы", true)
+        .Desc(L"The Videos section, Continue Watching, posters, and the search for videos in your folders. Off, all of "
+              L"it goes away and nothing is scanned; videos still open and play.",
+              L"Раздел «Видео», «Продолжить просмотр», постеры и поиск видео в ваших папках. Если выключить, всё это "
+              L"пропадёт и папки не сканируются, а сами видео по-прежнему открываются и играют.")
+        .Basic("videos", L"Folders, seasons, Continue Watching.", L"Папки, сезоны, «Продолжить просмотр».");
+    b.Toggle("general.partMusic", L"Music", L"Музыка", true)
+        .Desc(L"The Music section with albums, artists and genres, and tag editing. Off, songs still open and play.",
+              L"Раздел «Музыка» с альбомами, исполнителями и жанрами, правка тегов. Если выключить, песни по-прежнему "
+              L"открываются и играют.")
+        .Basic("songs", L"Albums, artists, tag editing.", L"Альбомы, исполнители, правка тегов.");
+    b.Toggle("general.partPlaylists", L"Playlists", L"Плейлисты", true)
+        .Desc(L"The Playlists section and favorites. The queue of the player stays either way.",
+              L"Раздел «Плейлисты» и избранное. Очередь в плеере остаётся в любом случае.")
+        .Basic("playlist", L"Your own lists and favorites.", L"Свои подборки и избранное.");
+    b.Toggle("general.partTv", L"Play on TV", L"На телевизор", true)
+        .Desc(L"Sends what plays to a TV or a speaker: the row in the player and the search for devices.",
+              L"Показ на телевизоре или колонке: строка в плеере и поиск устройств.")
+        .Basic("tv", L"Chromecast and DLNA in your network.", L"Chromecast и DLNA в вашей сети.");
+    b.Toggle("general.partOnline", L"Radio and podcasts", L"Радио и подкасты", true)
+        .Desc(L"The Network section: stations, podcasts and saved links. A single link still opens with Ctrl+N.",
+              L"Раздел «Сеть»: станции, подкасты и сохранённые ссылки. Отдельная ссылка по-прежнему открывается по Ctrl+N.")
+        .Basic("streaming", L"Stations, episodes, saved links.", L"Станции, выпуски, сохранённые ссылки.");
+    b.Toggle("general.partTorrents", L"Torrents", L"Торренты", true)
+        .Desc(L"The Torrents section, magnet links and .torrent files. Off, the torrent engine does not start.",
+              L"Раздел «Торренты», magnet-ссылки и файлы .torrent. Если выключить, торрент-движок не запускается.")
+        .Basic("torrent", L"Watch without downloading first.", L"Смотреть сразу, без скачивания.");
+    ItemRef partMeters = b.Toggle("general.partMeters", L"Audio meters", L"Индикаторы звука", true)
+        .Desc(L"Windows with the VU meters, loudness, levels, stereo image and spectrum.",
+              L"Окна с VU-индикаторами, громкостью, уровнями, стереокартиной и спектром.")
+        .Basic("vu_twotone", L"Loudness, spectrum, VU needles.", L"Громкость, спектр, VU-стрелки.");
+    if (!audio::ProcessLoopbackSupported()) partMeters.Hidden();
+    b.Toggle("colorist.enabled", L"Colorist tools", L"Инструменты колориста", false)
+        .Desc(L"Video scopes (waveform, RGB parade, vectorscope, histogram), false colour, zebras, clipping, single "
+              L"channels, frame guides and a colour picker, for checking exposure and colour the way a grading suite "
+              L"does. They appear in the player's right-click menu under Colorist and on the shortcuts in Settings › "
+              L"Controls.",
+              L"Видеоскопы (вейвформ, RGB-парад, вектороскоп, гистограмма), ложный цвет, зебра, клиппинг, отдельные "
+              L"каналы, разметка кадра и пипетка — чтобы проверять экспозицию и цвет, как в программе для "
+              L"цветокоррекции. Появляются в меню плеера по правой кнопке, в пункте «Колорист», и на клавишах из "
+              L"Настройки › Управление.")
+        .Basic("colorist", L"Video scopes and color grading.", L"Видеоскопы и цветокоррекция.")
+        .MpvBuild("glsl-shaders", BuildGlslShaders, "")
+        .MpvBuild("glsl-shader-opts", BuildShaderOpts, "")
+        .MpvBuild("lut", BuildLut, "")
+        .MpvBuild("lut-type", BuildLutType, "auto");
 
     // app/Updater.h: the signed feed on GitHub, a background download, the setup on exit or on "Restart now".
     b.Sec("updates", L"Updates", L"Обновления");
@@ -1120,6 +1176,7 @@ void BuildApp(Builder& b) {
               L"Moonbow's own sound. Right-click the window to choose what it shows.",
               L"VU-индикаторы, громкость в LUFS (EBU R128), уровни RMS и пиков, стереокартина и спектр звука самого "
               L"Moonbow. Щелчок правой кнопкой по окну — выбрать, что в нём показывать.");
+    meters.Parts({"general.partMeters"});
     if (!audio::ProcessLoopbackSupported()) meters.Hidden();
     // The meters window's own options, set from its right-click menu (app/player/MetersView.cpp);
     // the menu shows these labels.
@@ -1246,6 +1303,7 @@ void BuildApp(Builder& b) {
               L"Передаётся только на opensubtitles.com для входа, хранится зашифрованным.")
         .Secret()
         .When("privacy.onlineSubtitles", "true");
+    b.parts = {"general.partVideos", "general.partTorrents"};
     b.Toggle("privacy.fetchMetadata", L"Fetch posters and descriptions of movies and series (TMDB, TVmaze)",
              L"Загружать постеры и описания фильмов и сериалов (TMDB, TVmaze)", false)
         .Desc(L"For videos named like a movie with its year or like an episode (S01E02), the title, year, season and "
@@ -1268,6 +1326,7 @@ void BuildApp(Builder& b) {
         .Secret()
         .When("privacy.fetchMetadata", "true");
     // app/library/LibRadio.cpp (net/RadioDirectory.cpp).
+    b.parts = {"general.partOnline"};
     b.Toggle("privacy.radioDirectory", L"Find internet radio stations (radio-browser.info)",
              L"Искать интернет-радиостанции (radio-browser.info)", false)
         .Desc(L"Adds a directory to Network › Radio: the most voted stations, and a search by name, country and genre. "
@@ -1286,6 +1345,7 @@ void BuildApp(Builder& b) {
               L"Для строки поиска в «Сеть › Подкасты»: введённый текст и страна из настроек Windows отправляются на "
               L"itunes.apple.com, а обложки найденного берутся с серверов Apple. О новых выпусках подкасты, на которые вы "
               L"подписаны, спрашиваются по их собственным адресам, когда вы открываете страницу.");
+    b.parts.clear();
     // app/Scrobbler.cpp.
     b.Toggle("privacy.lastfmSubmit", L"Scrobble songs to Last.fm", L"Скробблить песни в Last.fm", false)
         .Desc(L"After half a song or 4 minutes, its artist, title, album and length are sent to last.fm under your "
@@ -1973,23 +2033,9 @@ void BuildMedia(Builder& b) {
     // ===== Colorist =====
     // app/player/Colorist (views over the picture, guides, picker), VideoFeed and ScopesView (scopes).
     b.Cat("colorist", "media", "colorist", L"Colorist", L"Колорист");
+    b.parts = {"colorist.enabled"};
 
     b.Sec("tools", L"Tools", L"Инструменты");
-    b.Toggle("colorist.enabled", L"Colorist tools", L"Инструменты колориста", false)
-        .Desc(L"Video scopes (waveform, RGB parade, vectorscope, histogram), false colour, zebras, clipping, single "
-              L"channels, frame guides and a colour picker, for checking exposure and colour the way a grading suite "
-              L"does. They appear in the player's right-click menu under Colorist and on the shortcuts in Settings › "
-              L"Controls.",
-              L"Видеоскопы (вейвформ, RGB-парад, вектороскоп, гистограмма), ложный цвет, зебра, клиппинг, отдельные "
-              L"каналы, разметка кадра и пипетка — чтобы проверять экспозицию и цвет, как в программе для "
-              L"цветокоррекции. Появляются в меню плеера по правой кнопке, в пункте «Колорист», и на клавишах из "
-              L"Настройки › Управление.")
-        .Basic("colorist", L"Scopes, false colour, zebras and guides for checking a picture.",
-               L"Скопы, ложный цвет, зебра и разметка для проверки картинки.")
-        .MpvBuild("glsl-shaders", BuildGlslShaders, "")
-        .MpvBuild("glsl-shader-opts", BuildShaderOpts, "")
-        .MpvBuild("lut", BuildLut, "")
-        .MpvBuild("lut-type", BuildLutType, "auto");
     b.Toggle("colorist.scopesWindow", L"Video scopes in a separate window", L"Видеоскопы в отдельном окне", false)
         .Desc(L"Waveform, RGB parade, vectorscope, histogram and the frame's numbers in a window of their own; put it "
               L"on a second screen. Right-click it to choose what it shows. They measure the picture with the "
@@ -2431,6 +2477,7 @@ void BuildMedia(Builder& b) {
         .When("audio.loudnessAutoGain", "true")
         .MpvBuild("af", BuildAf);
     // app/LoudnessScan.h: the row has a status line and the Measure / Stop button.
+    b.parts = {"general.partMusic"};
     b.Info("audio.loudnessScan", L"Measure loudness of the music library", L"Измерить громкость медиатеки", "loudness-scan")
         .Desc(L"Reads every song of the library once and keeps its loudness, so “Apply scanned EBU R128 loudness” "
               L"works for all of them, not only for songs you scanned by hand. It runs in the background, waits "
@@ -2443,6 +2490,7 @@ void BuildMedia(Builder& b) {
               L"button above does.",
               L"После каждого сканирования медиатеки песни без измеренной громкости измеряются в фоне, как по кнопке "
               L"выше.");
+    b.parts.clear();
 
     b.Sec("effects", L"Effects", L"Эффекты");
     b.Toggle("audio.eq", L"Equalizer", L"Эквалайзер", false)
@@ -2861,7 +2909,9 @@ void BuildMedia(Builder& b) {
     // ===== Library =====
     b.Cat("library", "media", "folder", L"Library", L"Медиатека");
 
+    const std::vector<std::string> library = {"general.partVideos", "general.partMusic"};
     b.Sec("folders", L"Library folders", L"Папки медиатеки");
+    b.parts = library;
     b.Info("library.folders", L"Folders", L"Папки", "library-folders")
         .Desc(L"The folders Moonbow looks for videos and music in. Removing one leaves its files on disk.",
               L"Папки, в которых Moonbow ищет видео и музыку. Если убрать папку, файлы останутся на диске.")
@@ -2869,6 +2919,7 @@ void BuildMedia(Builder& b) {
                L"Где Moonbow ищет ваши видео и музыку.");
 
     b.Sec("opening", L"Opening files", L"Открытие файлов");
+    b.parts.clear();
     b.Pick("library.openFolder", L"When opening a folder", L"При открытии папки",
            {{"subfolders", L"Include subfolders", L"Вместе с вложенными папками"},
             {"folder", L"This folder only", L"Только эта папка"}},
@@ -2880,6 +2931,7 @@ void BuildMedia(Builder& b) {
               L"Включать скрытые и системные файлы в медиатеку и в очередь открытой папки.");
 
     b.Sec("metadata", L"Metadata and artwork", L"Метаданные и обложки");
+    b.parts = library;
     b.Pick("library.metadata", L"Fetch titles and artwork", L"Названия и обложки",
            {{"file", L"From the file only", L"Только из файла"},
             {"internet", L"From the file and the internet (TMDB)", L"Из файла и из интернета (TMDB)"}},
@@ -2888,10 +2940,6 @@ void BuildMedia(Builder& b) {
               L"the TMDB key goes.",
               L"Постеры и описания фильмов и сериалов из TMDB. Тот же переключатель, что в разделе "
               L"«Конфиденциальность › Сеть», там же ключ TMDB.");
-    b.Toggle("library.enabled", L"Use the media library", L"Использовать медиатеку", true)
-        .Desc(L"Index your media folders for the Home, Video and Music pages.",
-              L"Индексировать папки с медиа для разделов «Главная», «Видео» и «Музыка».")
-        .Hidden();  // not implemented yet
 
     b.advanced = true;
     b.inferred = true;
@@ -2904,6 +2952,7 @@ void BuildMedia(Builder& b) {
     b.Toggle("library.readTags", L"Read duration and tags", L"Читать длительность и теги", true)
         .Desc(L"Read duration, artist and album from files. Slower on large network folders.",
               L"Читать длительность, исполнителя и альбом из файлов. На больших сетевых папках медленнее.");
+    b.parts.clear();
     b.Toggle("library.thumbnails", L"Show thumbnails", L"Показывать миниатюры", true)
         .Desc(L"Use Windows thumbnails for videos and embedded covers for music.",
               L"Брать миниатюры видео из Windows, а обложки — из музыкальных файлов.");
@@ -2942,6 +2991,7 @@ void BuildSystem(Builder& b) {
         .Hidden();  // not implemented yet
 
     b.Sec("torrents", L"Torrent streaming", L"Стриминг торрентов");
+    b.parts = {"general.partTorrents"};
     b.Pick("network.torrentMemory", L"Memory for streaming", L"Память для стриминга",
            {{"256", L"256 MB", L"256 МБ"}, {"512", L"512 MB", L"512 МБ"}, {"1024", L"1 GB", L"1 ГБ"},
             {"2048", L"2 GB", L"2 ГБ"}},
@@ -2973,6 +3023,7 @@ void BuildSystem(Builder& b) {
               L"Регистрирует Moonbow в Windows для файлов .torrent и magnet-ссылок для текущего пользователя (права администратора не нужны).");
 
     b.Sec("remote", L"Mobile remote", L"Мобильный пульт");
+    b.parts.clear();
     b.Text("network.castDevices", L"TVs for tests", L"Телевизоры для проверок").Hidden();  // app/Cast.cpp
     b.Toggle("network.webRemote", L"Enable LAN web remote", L"Включить веб-пульт в локальной сети", false)
         .Desc(L"Control Moonbow from a phone browser on the same Wi-Fi network, protected by a 6-digit PIN.",

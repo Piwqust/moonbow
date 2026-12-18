@@ -5,7 +5,19 @@ The day-by-day development journal (in Russian) is in [`changelog/`](changelog/R
 
 ## Unreleased
 
-What VLC and Media Player Classic could do and Moonbow could not, one row, key or gesture each.
+What VLC and Media Player Classic could do and Moonbow could not, one row, key or gesture each. And a first start that
+asks how much of all this you want.
+
+### As much Moonbow as you need
+- **The first start asks one question:** only the player, the player with a library, or everything. "Choose part by part"
+  has a switch for films, music, playlists, the TV, radio and podcasts, torrents, the audio meters and the colorist's
+  tools, and a window beside them shows what you get.
+- **Only the player** has no sidebar and no library: drop a file or open one, and the last unfinished films wait under the
+  buttons.
+- **A part you leave out is gone** from the sidebar, the menus, the command search and Settings, and does nothing in the
+  background. What it stored stays.
+- **Change your mind at any time:** Settings → General → What's in Moonbow, or the right click on a section. After an
+  update everything stays as it was.
 
 ### On your TV
 - **Play on TV** (the gear in the player, or the right click): DLNA TVs and speakers and Chromecast in your network.

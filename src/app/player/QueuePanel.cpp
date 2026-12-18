@@ -718,9 +718,11 @@ private:
         if (i < 0) {
             // The empty part of the list: what concerns the whole queue.
             std::vector<MenuItem> items;
-            items.push_back({Tr(L"Save as playlist…"), L"", "save", false, Count() > 0, false, false,
-                             [] { SaveQueueAsPlaylist(); }});
-            items.push_back(MenuItem::Separator());
+            if (Has(parts::Playlists)) {
+                items.push_back({Tr(L"Save as playlist…"), L"", "save", false, Count() > 0, false, false,
+                                 [] { SaveQueueAsPlaylist(); }});
+                items.push_back(MenuItem::Separator());
+            }
             for (MenuItem& m : AddToQueueItems()) items.push_back(std::move(m));
             ShowContextMenu(GetHost(), {e.x, e.y}, std::move(items));
             return;
@@ -863,8 +865,8 @@ void AddFilesToQueue();
 // "+" and the empty list's menu: the library (pick there, "Add to queue") or files from disk.
 std::vector<MenuItem> AddToQueueItems() {
     std::vector<MenuItem> items;
-    items.push_back({Tr(L"From the library…"), L"", "songs", false, true, false, false, [] {
-        const bool song = library::KindOf(CurrentPath()) == library::MediaKind::Audio;
+    const bool songs = Has(parts::Music) && (!Has(parts::Videos) || library::KindOf(CurrentPath()) == library::MediaKind::Audio);
+    if (songs || Has(parts::Videos)) items.push_back({Tr(L"From the library…"), L"", "songs", false, true, false, false, [song = songs] {
         TheApp().ShowPlayer(false);
         TheApp().Navigate(song ? Route{Section::Music, L"songs"} : Route{Section::Videos, {}});
         ShowToast(TheApp().main(), Tr(L"Right-click what to add › Add to Queue"), "queue", 5000);
@@ -959,7 +961,8 @@ public:
                             item(L"Oldest first", [] { SortQueue(4); }),
                             item(L"Largest first", [] { SortQueue(5); }),
                             item(L"Reverse order", [] { SortQueue(2); })};
-            std::vector<MenuItem> items{sort, item(L"Save as playlist…", [] { SaveQueueAsPlaylist(); }, "save")};
+            std::vector<MenuItem> items{sort};
+            if (Has(parts::Playlists)) items.push_back(item(L"Save as playlist…", [] { SaveQueueAsPlaylist(); }, "save"));
             if (!compact && !covers && !PS().hasVideo)
                 items.push_back(item(L"Pin beside the music", [] { SetQueueDockSide("right"); }, "sidebar_right"));
             items.push_back(MenuItem::Separator());

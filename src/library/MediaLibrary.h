@@ -163,6 +163,9 @@ struct ScanProgress {
 struct ScanOptions {
     bool includeHidden = false;
     bool readMetadata = true;
+    bool videos = true, music = true;  // kinds of files to look for; what is known of the other kind is kept
+
+    bool Wants(MediaKind kind) const { return kind == MediaKind::Video ? videos : kind == MediaKind::Audio && music; }
 };
 
 class MediaLibrary {

@@ -1,5 +1,5 @@
-// Settings > Subtitles: the subtitle style on a real frame (a night lake under a moonbow, dark water
-// on the left and moonlight on the right, so readability shows on both), with the ready-made styles
+// Settings > Subtitles: the subtitle style on a real frame (a llama and penguins on a night shore, with dark
+// rocks and bright snow behind the text, so readability shows on both), with the ready-made styles
 // as a row of names under it: hovering one shows it, a click picks it (design/explorations/
 // 2026-11-19-subtitles.html, layout B). An approximation of libass in Direct2D: the outline is the
 // text stamped around a circle, the shadow an offset copy, the blur a Gaussian blur effect. The
@@ -9,10 +9,10 @@
 #include "app/settings/SettingsUi.h"
 #include "core/Config.h"
 #include "gfx/Gpu.h"
+#include "gfx/Picture.h"
 #include "gfx/Text.h"
 
 #include <d2d1effects.h>
-#include <wincodec.h>
 
 #include <cmath>
 #include <functional>
@@ -35,45 +35,6 @@ std::wstring StyleKey(const SubtitleStyle& s, float position) {
                static_cast<unsigned>(s.back.a * 255), s.outline, s.shadow ? 1 : 0, s.background.c_str(), s.blur,
                position);
     return s.font + buf;
-}
-
-// res/images/subtitle-frame.jpg, decoded once to premultiplied BGRA.
-struct FramePixels {
-    UINT w = 0, h = 0;
-    std::vector<uint8_t> data;
-};
-
-const FramePixels& Frame() {
-    static const FramePixels px = [] {
-        FramePixels out;
-        HRSRC res = FindResourceW(nullptr, L"MOONBOW_SUB_FRAME", RT_RCDATA);
-        HGLOBAL mem = res ? LoadResource(nullptr, res) : nullptr;
-        auto* bytes = mem ? static_cast<BYTE*>(LockResource(mem)) : nullptr;
-        if (!bytes) return out;
-        gfx::ComPtr<IWICImagingFactory> wic;
-        gfx::ComPtr<IWICStream> stream;
-        gfx::ComPtr<IWICBitmapDecoder> decoder;
-        gfx::ComPtr<IWICBitmapFrameDecode> frame;
-        gfx::ComPtr<IWICFormatConverter> converter;
-        UINT w = 0, h = 0;
-        if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&wic))) ||
-            FAILED(wic->CreateStream(&stream)) || FAILED(stream->InitializeFromMemory(bytes, SizeofResource(nullptr, res))) ||
-            FAILED(wic->CreateDecoderFromStream(stream.Get(), nullptr, WICDecodeMetadataCacheOnDemand, &decoder)) ||
-            FAILED(decoder->GetFrame(0, &frame)) || FAILED(frame->GetSize(&w, &h)) ||
-            FAILED(wic->CreateFormatConverter(&converter)) ||
-            FAILED(converter->Initialize(frame.Get(), GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, nullptr, 0,
-                                         WICBitmapPaletteTypeCustom)))
-            return out;
-        out.data.resize(static_cast<size_t>(w) * h * 4);
-        if (FAILED(converter->CopyPixels(nullptr, w * 4, static_cast<UINT>(out.data.size()), out.data.data()))) {
-            out.data.clear();
-            return out;
-        }
-        out.w = w;
-        out.h = h;
-        return out;
-    }();
-    return px;
 }
 
 // A line (or two) of subtitles drawn with a style over the frame, sized as mpv sizes them: the
@@ -110,7 +71,7 @@ public:
 private:
     void PaintScene(Painter& p, const Rect& f) {
         ID2D1DeviceContext5* ctx = p.Ctx();
-        const FramePixels& px = Frame();
+        static const gfx::Pixels px = gfx::ResourcePicture(L"MOONBOW_SUB_FRAME");
         const uint32_t gen = gfx::Gpu::Get().Generation();
         if (ctx && px.w && (!frame_ || frameGen_ != gen)) {
             frame_.Reset();
@@ -288,7 +249,7 @@ private:
 // (or Enter) picks it. One widget, so the keyboard walks the names with the arrows.
 class SubtitleStylePicker : public Widget, public Syncable {
 public:
-    explicit SubtitleStylePicker(const Item& it) : sample_(Tr(L"— Did you see the sky glow?\n— It's a moonbow.")) {
+    explicit SubtitleStylePicker(const Item& it) : sample_(Tr(L"— Did you eat all the berries?\n— What berries?")) {
         width = Length::Grow();
         id = it.key;
         interactive = true;

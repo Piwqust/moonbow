@@ -111,7 +111,7 @@ void Enumerate(TempFolder& node, const ScanOptions& opt, const std::atomic<bool>
         }
 
         MediaKind kind = KindOf(name);
-        if (kind == MediaKind::Other) continue;
+        if (!opt.Wants(kind)) continue;
         MediaItem it;
         it.path = Join(node.path, name);
         it.name = StemOf(name);
@@ -545,8 +545,8 @@ std::shared_ptr<Snapshot> CachedSnapshot(uint64_t generation, const std::vector<
 // `unread` (by item index): files whose metadata is not read yet (still queued, or cloud-only)
 // are written as stale entries: only their first-seen time is kept, so they don't turn "new"
 // again, and the tags are read on a later scan. `keep` (a scan with tag reading off): an unchanged
-// file keeps its old entry, tags and all.
-void SaveCache(const Snapshot& s, const std::vector<char>& unread, const Cache* keep) {
+// file keeps its old entry, tags and all. `parked`: the entries of a kind that is switched off.
+void SaveCache(const Snapshot& s, const std::vector<char>& unread, const Cache* keep, const Cache& parked) {
     json::Value items = json::Value::MakeArray();
     items.MutArray().reserve(s.items.size());
     auto add = [&](const std::wstring& path, const CacheEntry& c) {
@@ -593,6 +593,7 @@ void SaveCache(const Snapshot& s, const std::vector<char>& unread, const Cache* 
         add(it.path, {it.path, it.size, it.mtime, it.duration, it.title, it.artist, it.album, it.albumArtist, it.genre,
                       it.track, it.year, it.disc, it.damaged, it.firstSeen, false, it.cloud});
     }
+    for (const auto& [key, c] : parked.entries) add(c.path, c);
     json::Value doc = json::Value::MakeObject();
     doc.Set("version", kCacheVersion);
     doc.Set("cloudFlags", true);
@@ -1177,7 +1178,22 @@ void MediaLibrary::ScanThread(State& state, uint64_t generation, std::vector<std
     // 1. Enumerate. The first scan of a session shows what the last one saved meanwhile: a large library
     // is there at once.
     auto t0 = Clock::now();
-    Cache cache = LoadCache();
+    if (!options.videos && !options.music) {  // no library at all: nothing is walked or read
+        snap->roots.clear();
+        snap->complete = true;
+        Publish(state, std::move(snap));
+        return finish();
+    }
+    Cache cache = LoadCache(), parked;
+    std::erase_if(cache.entries, [&](auto& entry) {
+        if (options.Wants(KindOf(entry.second.path))) return false;
+        for (const std::wstring& r : roots)
+            if (entry.first.starts_with(FolderPrefix(r))) {
+                parked.entries.emplace(entry.first, std::move(entry.second));
+                break;
+            }
+        return true;
+    });
     bool first = false;
     {
         std::lock_guard lock(state.mutex);
@@ -1238,6 +1254,12 @@ void MediaLibrary::ScanThread(State& state, uint64_t generation, std::vector<std
                 if (unknownLeft == 0) break;
             }
         }
+        // The same for a kind of files looked for the first time (Music switched on later).
+        bool knownKind[2] = {};  // videos, music
+        for (const auto& entry : cache.entries) {
+            knownKind[KindOf(entry.second.path) == MediaKind::Audio] = true;
+            if (knownKind[0] && knownKind[1]) break;
+        }
         int lastRoot = -1;
         std::wstring lastFolder;
         size_t known = 0;
@@ -1257,7 +1279,10 @@ void MediaLibrary::ScanThread(State& state, uint64_t generation, std::vector<std
                     for (size_t r = 0; r < roots.size() && lastRoot < 0; ++r)
                         if (pathKey.starts_with(rootKeys[r])) lastRoot = static_cast<int>(r);
                 }
-                it.firstSeen = lastRoot >= 0 && knownRoot[static_cast<size_t>(lastRoot)] ? scanTime : 0;
+                it.firstSeen = knownKind[it.kind == MediaKind::Audio] && lastRoot >= 0 &&
+                                       knownRoot[static_cast<size_t>(lastRoot)]
+                                   ? scanTime
+                                   : 0;
             }
             if (!options.readMetadata) {
                 unread[i] = 1;  // SaveCache keeps the cached tags of an unchanged file
@@ -1308,7 +1333,7 @@ void MediaLibrary::ScanThread(State& state, uint64_t generation, std::vector<std
     // then.
     auto save = [&] {
         std::lock_guard lock(state.saving);
-        if (!state.abandoned) SaveCache(*snap, unread, options.readMetadata ? nullptr : &cache);
+        if (!state.abandoned) SaveCache(*snap, unread, options.readMetadata ? nullptr : &cache, parked);
     };
     auto lastPublish = Clock::now();
     const int threads = MetadataThreads();

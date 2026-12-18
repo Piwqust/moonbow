@@ -761,9 +761,7 @@ std::vector<MenuItem> Page::FolderMenu(const std::wstring& folder, library::Medi
     m.push_back(Item(L"Open", "folder", [folder, section] { TheApp().Navigate(Route{section, folder}); }));
     m.push_back(Item(L"Play All", "playback", [q, name] { PlayQueue(*q, 0, name); }, !q->empty()));
     m.push_back(Item(L"Add to Queue", "queue", [q] { AddToQueue(*q); }, !q->empty()));
-    MenuItem pl = Item(L"Add to Playlist", "playlist", nullptr, !q->empty());
-    if (!q->empty()) pl.submenu = AddToPlaylistMenu(q);
-    m.push_back(std::move(pl));
+    AddPlaylistItem(m, q);
     if (kind == library::MediaKind::Video) {
         m.push_back(Item(L"Add Subtitles…", "subtitles", [folder] { ShowAddSubtitlesDialog(folder); }, !q->empty()));
         AddSeriesItems(m, folder, true);
@@ -799,9 +797,7 @@ void Page::ShowMenu(int index, Point at) {
         items.push_back(Item(L"Play", "playback", [q, name] { PlayQueue(*q, 0, name); }));
         items.push_back(Item(L"Play Next", "next_twotone", [q] { PlayNext(*q); }));
         items.push_back(Item(L"Add to Queue", "queue", [q] { AddToQueue(*q); }));
-        MenuItem pl = Item(L"Add to Playlist", "playlist", nullptr);
-        pl.submenu = AddToPlaylistMenu(q);
-        items.push_back(std::move(pl));
+        AddPlaylistItem(items, q);
         AddTagsItem(items, *q);
         ExtraSelectionMenu(sel, items);
     } else {

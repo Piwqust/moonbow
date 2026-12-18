@@ -1005,7 +1005,7 @@ std::unique_ptr<Widget> PlaybackPanel(int id) {
             NavRow(page, "sleep", L"Sleep Timer", [] { return LabelOf(SleepOpts(), std::to_string(Live().sleepMinutes)); },
                    kPlaySleep);
             NavRow(page, "replay", L"A-B Loop", LoopText, kPlayLoop);
-            NavRow(page, "tv", L"Play on TV", [] { return Cast::Get().On() ? Cast::Get().DeviceName() : std::wstring(Tr(L"Off")); }, kPlayCast);
+            if (Has(parts::Tv)) NavRow(page, "tv", L"Play on TV", [] { return Cast::Get().On() ? Cast::Get().DeviceName() : std::wstring(Tr(L"Off")); }, kPlayCast);
             ListRow* remembered = NavRow(page, "bookmark", L"Remembered for this file", nullptr, kPlayRemembered);
             auto sync = [remembered] {
                 const bool on = AnythingRemembered();

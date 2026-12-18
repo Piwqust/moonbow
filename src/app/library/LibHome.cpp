@@ -58,7 +58,7 @@ public:
     }
     void Commit(const std::wstring& queueName) {
         queueName_ = queueName;
-        visible = !entries_.empty();
+        visible = !entries_.empty() && Has(more_.section);
         grid_->SetEntries(std::move(entries_));
         entries_.clear();
     }
@@ -176,7 +176,8 @@ public:
         continue_ = AddSection(L"Continue Watching", Route{Section::Recent, L"continue"}, GridStyle::VideoCards);
         listen_ = AddSection(L"Listen Again", Route{Section::Recent, L"audio"}, GridStyle::SquareCards);
         favorites_ = AddSection(L"Favorites", Route{Section::Playlists, L"favorites"}, GridStyle::VideoCards);
-        folders_ = AddSection(L"Frequently Visited Folders", Route{Section::Videos, L"folders"}, GridStyle::SquareCards);
+        folders_ = AddSection(L"Frequently Visited Folders",
+                              Route{Has(parts::Videos) ? Section::Videos : Section::Music, L"folders"}, GridStyle::SquareCards);
         playlists_ = AddSection(L"Frequently Visited Playlists", Route{Section::Playlists, {}}, GridStyle::SquareCards);
         artists_ = AddSection(L"Frequently Listened Artists", Route{Section::Music, L"artists"}, GridStyle::SquareCards);
         artists_->Grid()->roundImages = true;
@@ -396,6 +397,7 @@ private:
         std::set<int> shows;  // already represented
         std::set<std::wstring> looseShows;  // episodes outside the library: show name + folder
         for (const library::HistoryEntry& h : hist.ContinueWatching(20)) {
+            if (!Has(torrent::IsStreamUrl(h.path) ? parts::Torrents : parts::Videos)) continue;
             // One card per show: the newest episode in progress (the list is newest first). Episodes
             // outside the library count by their name and folder.
             const int show = findShow(h.path);
@@ -459,6 +461,7 @@ private:
             }
         }
         for (const library::HistoryEntry& h : hist.ListenAgain(20)) {
+            if (!Has(IsUrl(h.path) ? parts::Online : parts::Music)) continue;
             const library::MediaItem* m = snap->FindItem(h.path);
             Entry e = MediaCard(h.path, m, &h);
             e.audio = true;
@@ -601,10 +604,14 @@ private:
         empty_->visible = !any;
         if (!any) {
             const bool noRoots = app.library().Roots().empty();
-            std::vector<EmptyState::Btn> buttons = {
-                {Tr(L"Add folder"), ButtonKind::Primary, "new-folder", [] { AddFolderToLibrary(); }},
-                {Tr(L"Open file"), ButtonKind::Secondary, "file", [] { TheApp().OpenFileDialog(); }}};
-            if (scanning)
+            const bool folders = Has(parts::Videos) || Has(parts::Music);
+            std::vector<EmptyState::Btn> buttons;
+            if (folders) buttons.push_back({Tr(L"Add folder"), ButtonKind::Primary, "new-folder", [] { AddFolderToLibrary(); }});
+            buttons.push_back({Tr(L"Open file"), folders ? ButtonKind::Secondary : ButtonKind::Primary, "file",
+                               [] { TheApp().OpenFileDialog(); }});
+            if (!folders)
+                empty_->Set("moonbow", Tr(L"Welcome to Moonbow"), Tr(L"What you play and save will be here."), std::move(buttons));
+            else if (scanning)
                 empty_->Set("refresh", Tr(L"Scanning your library…"), Tr(L"Your videos and music will appear here in a moment."));
             else if (!snap->missingRoots.empty())  // the banner names it and offers Remove / Retry
                 empty_->Set("warning", Tr(L"Library folder unavailable"),

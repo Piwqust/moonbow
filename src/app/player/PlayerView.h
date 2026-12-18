@@ -63,6 +63,7 @@ private:
     ErrorCard* error_ = nullptr;
     VideoArea* video_ = nullptr;
     ui::Widget* music_ = nullptr;
+    ui::Widget* start_ = nullptr;
     ui::Widget* dock_ = nullptr;  // the queue pinned beside the music view (QueueDockSide)
     ui::Widget* pip_ = nullptr;
     NextEpisodeCard* nextEpisode_ = nullptr;
@@ -87,6 +88,8 @@ private:
 
 // Built by the player module (MusicView.cpp): cover art, blurred backdrop, titles.
 std::unique_ptr<ui::Widget> CreateMusicView();
+// The empty player when there is no library to go back to (StartView.cpp).
+std::unique_ptr<ui::Widget> CreateStartView();
 // Hover controls of Picture in Picture mode (PipOverlay.cpp).
 std::unique_ptr<ui::Widget> CreatePipOverlay(MainWindow* window);
 // Whether the PiP overlay's controls (its seek bar along the bottom) are shown or coming in.

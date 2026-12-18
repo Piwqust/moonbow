@@ -280,7 +280,62 @@ void App::UpdatePowerSaving() {
     Live().ApplyExtraFrames();
 }
 
+bool Has(parts::Part p) { return TheApp().config().GetBool(parts::kKeys[p]); }
+
+bool HasLibrary() { return parts::Library(parts::Get(TheApp().config())); }
+
+std::optional<parts::Part> PartOf(Section s) {
+    switch (s) {
+        case Section::Videos: return parts::Videos;
+        case Section::Music: return parts::Music;
+        case Section::Network: return parts::Online;
+        case Section::Playlists: return parts::Playlists;
+        case Section::Torrents: return parts::Torrents;
+        case Section::Home:
+        case Section::Recent: break;
+    }
+    return std::nullopt;
+}
+
+bool Has(Section s) {
+    const std::optional<parts::Part> p = PartOf(s);
+    return p ? Has(*p) : HasLibrary();
+}
+
+void App::ApplyLibraryOptions() {
+    const bool videos = parts_[parts::Videos], music = parts_[parts::Music];
+    library_.SetOptions({config_.GetBool("library.showHidden"), config_.GetBool("library.readTags"), videos, music});
+    library_.SetWatchEnabled(config_.GetBool("library.watchFolders") && (videos || music));
+}
+
+// Parts of Moonbow were switched on or off: what they do in the background starts or stops, and every place that
+// lists them is made again.
+void App::SyncParts() {
+    partsPosted_ = false;
+    const parts::Set was = std::exchange(parts_, parts::Get(config_)), changed = was ^ parts_;
+    if (quitting_ || changed.none()) return;
+    if (changed[parts::Videos] || changed[parts::Music]) {
+        ApplyLibraryOptions();
+        library_.Rescan();
+    }
+    if (changed[parts::Torrents]) {
+        // shortcut: what plays from a torrent plays on, and the engine then stops only when Moonbow closes.
+        if (parts_[parts::Torrents]) torrents::Start();
+        else if (!torrent::IsStreamUrl(player_.LoadedPath())) torrents::Shutdown();
+    }
+    if (changed[parts::Tv] && !parts_[parts::Tv] && Cast::Get().On()) Cast::Get().Stop();
+    if (!Has(route().section)) Navigate(Route{});
+    else routeChanged.Emit();
+    ControlLayoutChanged().Emit();
+    libraryChanged.Emit();
+    if (parts::Library(was) != parts::Library(parts_)) ShowPlayer(parts::Library(was) || player_.State().fileLoaded);
+}
+
 void App::OnConfigChanged(const std::string& key) {
+    if (!partsPosted_ && main_ && std::find(std::begin(parts::kKeys), std::end(parts::kKeys), key) != std::end(parts::kKeys)) {
+        partsPosted_ = true;
+        main_->Post([this] { SyncParts(); });  // once for a whole set of them
+    }
     if (key == "video.batteryQuality") UpdatePowerSaving();
     if (key.rfind("network.torrent", 0) == 0) torrents::ApplySettings();
     if (key == "network.httpProxy" || key == "network.httpProxyPassword")
@@ -318,10 +373,10 @@ void App::OnConfigChanged(const std::string& key) {
     }
     if (key == "library.showHidden" || key == "library.readTags") {
         SetListHiddenFiles(config_.GetBool("library.showHidden"));
-        library_.SetOptions({config_.GetBool("library.showHidden"), config_.GetBool("library.readTags")});
+        ApplyLibraryOptions();
         library_.Rescan();
     }
-    if (key == "library.watchFolders") library_.SetWatchEnabled(config_.GetBool("library.watchFolders"));
+    if (key == "library.watchFolders") ApplyLibraryOptions();
     // Settings mapped to mpv apply live as properties. vf and hwdec are LiveState's: CPU filters
     // need copy-back decoding first, in that order. So is hwdec-extra-frames (the D key counts).
     for (const auto& [name, value] : MpvOptionFor(config_, key))
@@ -571,6 +626,9 @@ int App::Run(HINSTANCE instance, std::vector<std::wstring> args) {
         const std::string section = UiValue("library.section");
         if (section.size() == 1 && section[0] >= '0' && section[0] <= static_cast<char>('0' + static_cast<int>(Section::Torrents)))
             nav_[0].route.section = static_cast<Section>(section[0] - '0');
+        parts_ = parts::Get(config_);
+        if (!Has(nav_[0].route.section)) nav_[0].route.section = Section::Home;
+        playerShown_ = !HasLibrary();
         routeChanged.Connect([this] { SetUiValue("library.section", std::to_string(static_cast<int>(route().section))); });
     }
     config_.Subscribe("", [this](const std::string& key) { OnConfigChanged(key); });
@@ -590,7 +648,7 @@ int App::Run(HINSTANCE instance, std::vector<std::wstring> args) {
 
     main_ = std::make_unique<MainWindow>();
     if (!main_->Create()) return 1;
-    torrents::Start();  // before anything opens: it may be a magnet link
+    if (Has(parts::Torrents)) torrents::Start();  // before anything opens: it may be a magnet link
     // From now on other launches find this window: theirs join these files (OnCopyData).
     forwarded_ = pendingOpen_;
     forwardedAt_ = ui::AnimFloat::Now();
@@ -632,10 +690,9 @@ int App::Run(HINSTANCE instance, std::vector<std::wstring> args) {
     bookmarks_.Load();
     favorites_.Load();
     library_.Load();
-    library_.SetOptions({config_.GetBool("library.showHidden"), config_.GetBool("library.readTags")});
     library_.SetNotifyWindow(main_->Hwnd(), kLibraryMessage);
     library_.SetWatchNotify(main_->Hwnd(), kLibraryWatchMessage);
-    library_.SetWatchEnabled(config_.GetBool("library.watchFolders"));
+    ApplyLibraryOptions();
     thumbnails_.SetNotifyWindow(main_->Hwnd(), kThumbnailsMessage);
     // A double-click on one video shouldn't compete for disk and CPU with a full
     // library scan. Release it at the first picture, or after a bounded wait even
@@ -1891,6 +1948,7 @@ void App::DeleteCurrent() {
 }
 
 void App::Navigate(Route r) {
+    if (!Has(r.section)) r = {};
     if (r == route()) {
         routeChanged.Emit();
         return;
@@ -1904,9 +1962,10 @@ void App::Navigate(Route r) {
 }
 
 // Back and Forward step over the pages of playlists deleted since: they would only say
-// "Playlist not found" (UX-9). The last page of the history is kept even then.
+// "Playlist not found" (UX-9). The last page of the history is kept even then. Pages of a part
+// switched off since go the same way.
 bool App::DeadRoute(const Route& r) const {
-    return r.section == Section::Playlists && !r.path.empty() && !playlists_.Find(WideToUtf8(r.path));
+    return !Has(r.section) || r.section == Section::Playlists && !r.path.empty() && !playlists_.Find(WideToUtf8(r.path));
 }
 
 void App::GoBack() {
@@ -1926,6 +1985,7 @@ void App::GoForward() {
 }
 
 void App::ShowPlayer(bool show) {
+    show = show || !HasLibrary();  // the player is all there is
     if (!show && scanTimer_) StartLibraryScan();
     if (show) EnsurePlayerStarted();
     const bool held = playerPending_;
@@ -1966,10 +2026,6 @@ void App::ShowPlayer(bool show) {
 
 void App::OpenSettings(const std::string& category, const std::string& section) {
     ShowSettingsWindow(category, {}, section);
-}
-
-void App::ShowOnboarding() {
-    app::ShowOnboarding({});
 }
 
 void App::BeginQuit() {

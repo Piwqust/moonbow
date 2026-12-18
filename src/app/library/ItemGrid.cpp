@@ -34,7 +34,7 @@ constexpr float kVideoMinW = 316, kVideoRatio = 178.0f / 316.0f;
 constexpr float kSquareMinW = 200;
 // Narrow windows keep two columns of smaller cards rather than one huge card per row.
 constexpr float kVideoNarrowW = 220, kSquareNarrowW = 150;
-constexpr float kSmallCardW = 132;  // smallCards
+constexpr float kSmallCardW = 132, kSmallVideoW = 188;  // smallCards
 constexpr float kCardGapX = 20, kVideoGapY = 40, kSquareGapY = 32;
 constexpr float kLabelGap = 20, kLineH = 19, kSubGap = 10;
 constexpr float kCardRadius = 12;
@@ -281,9 +281,11 @@ void ItemGrid::Compute(float w) {
     float cardH = kRowH, gapY = 0;
     geo_ = {};
     if (cards) {
-        const float minCard = style_ == GridStyle::VideoCards ? kVideoMinW : smallCards ? kSmallCardW : kSquareMinW;
+        const bool videos = style_ == GridStyle::VideoCards;
+        const float smallW = videos ? kSmallVideoW : kSmallCardW;
+        const float minCard = smallCards ? smallW : videos ? kVideoMinW : kSquareMinW;
         int cols = std::max(1, static_cast<int>(std::floor((w + kCardGapX) / (minCard + kCardGapX))));
-        const float narrowCard = style_ == GridStyle::VideoCards ? kVideoNarrowW : smallCards ? kSmallCardW : kSquareNarrowW;
+        const float narrowCard = smallCards ? smallW : videos ? kVideoNarrowW : kSquareNarrowW;
         if (stretch && cols < 2 && w >= 2 * narrowCard + kCardGapX) cols = 2;
         auto fill = [&](int c) { return (w - kCardGapX * static_cast<float>(c - 1)) / static_cast<float>(c); };
         // Cards fill the row but stay near the design size: a wide window shows more of them,

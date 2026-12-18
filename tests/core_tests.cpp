@@ -3,6 +3,7 @@
 // Every test works inside a fresh temp folder; SetDataDirForTests keeps %APPDATA%\Moonbow untouched.
 
 #include "../src/core/Config.h"
+#include "../src/core/Parts.h"
 #include "../src/core/Json.h"
 #include "../src/core/Log.h"
 #include "../src/core/Paths.h"
@@ -410,7 +411,8 @@ void TestSchema() {
                 static const std::map<std::string, std::string> kMoved = {
                     {"library.singleInstance", "interface"}, {"library.singleInstanceFileManager", "interface"},
                     {"library.enqueue", "interface"},        {"privacy.rememberPosition", "playback"},
-                    {"general.theme", "interface"},          {"general.accent", "interface"}};
+                    {"general.theme", "interface"},          {"general.accent", "interface"},
+                    {"colorist.enabled", "general"}};
                 const auto moved = kMoved.find(it.key);
                 CHECK_MSG(moved != kMoved.end() ? c.id == moved->second
                                                 : it.key.compare(0, c.id.size() + 1, c.id + ".") == 0,
@@ -818,18 +820,46 @@ void TestConfigPersistence() {
 void TestHiddenCondition() {
     FreshDataDir(L"hidden-condition");
     Config c;
-    // library.enabled is hidden (not implemented); an old stored "false" must not grey out the
-    // visible library options that depend on it.
-    const settings::Item* parent = settings::FindItem("library.enabled");
-    CHECK(parent && parent->hidden);
-    c.SetBool("library.enabled", false);
-    CHECK(c.IsEnabled("library.readTags"));
-    CHECK(c.IsEnabled("library.scanOnStartup"));
-    // Visible switches still gate their dependents.
+    // Visible switches gate their dependents.
     c.SetBool("general.saveLog", false);
     CHECK(!c.IsEnabled("general.logFile"));
     c.SetBool("general.saveLog", true);
     CHECK(c.IsEnabled("general.logFile"));
+}
+
+// The parts of Moonbow (core/Parts.h): everything is on for someone who never saw the question, a part that is off
+// takes its settings along, and the three answers of the first run are told apart from a set of one's own.
+void TestParts() {
+    FreshDataDir(L"parts");
+    Config c;
+    const parts::Set fresh = parts::Get(c);
+    for (int i = 0; i < parts::kCount; ++i) {
+        const settings::Item* item = settings::FindItem(parts::kKeys[i]);
+        CHECK_MSG(item && item->type == settings::ItemType::Toggle && item->category == "general", "%s", parts::kKeys[i]);
+        CHECK_MSG(item && !item->icon.empty() && !item->summary.empty(), "%s", parts::kKeys[i]);
+        CHECK_MSG(fresh[i] == (i != parts::Colorist), "%s", parts::kKeys[i]);  // the colorist's tools were always asked for
+    }
+    for (int level = 1; level <= 3; ++level) {
+        parts::Apply(c, parts::Preset(level));
+        CHECK(parts::Level(parts::Get(c)) == level);
+        CHECK(parts::Library(parts::Get(c)) == (level > 1));
+    }
+    c.SetBool("general.partMusic", false);
+    CHECK(parts::Level(parts::Get(c)) == 0);
+    parts::Set torrentsOnly;
+    torrentsOnly.set(parts::Torrents);
+    CHECK(parts::Library(torrentsOnly) && !parts::Library(parts::Set().set(parts::Meters)));
+
+    parts::Apply(c, parts::Preset(1));
+    auto shown = [&c](const char* key) { return c.Shown(*settings::FindItem(key)); };
+    CHECK(!shown("network.torrentMemory") && !shown("library.folders") && !shown("colorist.gradeOn"));
+    CHECK(shown("library.openFolder") && shown("network.buffering") && shown("general.partTorrents"));
+    c.SetBool("general.partMusic", true);  // the library's folders serve either of the two
+    CHECK(shown("library.folders") && shown("audio.loudnessScan") && !shown("privacy.fetchMetadata"));
+    for (const settings::Item* item : settings::AllItems())
+        for (const std::string& key : item->parts)
+            CHECK_MSG(std::find(std::begin(parts::kKeys), std::end(parts::kKeys), key) != std::end(parts::kKeys), "%s",
+                      item->key.c_str());
 }
 
 // The first Moonbow start copies %APPDATA%\Lumen (the old name) once and leaves it as it was.
@@ -2573,6 +2603,41 @@ void TestLibraryCachedStart() {
         m = snap ? snap->FindItem(tagged) : nullptr;
         CHECK(m && m->title == L"Title");
     }
+}
+
+// Videos or Music switched off (core/Parts.h): its files are not looked for, and all that is known of them comes back.
+void TestLibraryKinds() {
+    FreshDataDir(L"library-kinds");
+    const std::wstring root = MakeDir(L"kinds"), song = root + L"\\Song.mp3", film = root + L"\\Film.mkv";
+    std::string id3("ID3\x03\x00\x00\x00\x00\x00\x10" "TIT2\x00\x00\x00\x06\x00\x00\x00Title", 26);
+    id3 += std::string("\xFF\xFB\x90\x00", 4) + std::string(413, '\0');
+    WriteFile(song, id3);
+    WriteFile(film, std::string(64, 'f'));
+    library::MediaLibrary lib;
+    lib.SetRoots({root});
+    auto scan = [&](bool videos, bool music) {
+        library::ScanOptions o;
+        o.videos = videos;
+        o.music = music;
+        lib.SetOptions(o);
+        return ScanAndWait(lib);
+    };
+    auto snap = scan(false, true);
+    CHECK(snap && snap->items.size() == 1 && snap->FindItem(song));
+    snap = scan(true, true);
+    const library::MediaItem* m = snap ? snap->FindItem(film) : nullptr;
+    CHECK(m && m->firstSeen == 0);  // looked for the first time: an old file, not a new one
+    snap = scan(true, false);
+    CHECK(snap && snap->items.size() == 1 && snap->FindItem(film));
+    const std::wstring later = root + L"\\Later.mp3";
+    WriteFile(later, std::string(64, 'l'));
+    snap = scan(false, false);
+    CHECK(snap && snap->items.empty());
+    snap = scan(true, true);
+    m = snap ? snap->FindItem(song) : nullptr;
+    CHECK(snap && snap->items.size() == 3 && m && m->title == L"Title" && m->firstSeen == 0);
+    m = snap ? snap->FindItem(later) : nullptr;
+    CHECK(m && m->firstSeen != 0);
 }
 
 // C06: a folder whose listing fails (here: opened elsewhere without sharing, as a dropped share fails too)
@@ -6085,6 +6150,7 @@ const TestCase kTests[] = {
     {"copy_old_data_dir", TestCopyOldDataDir},
     {"corrupt_backup", TestCorruptBackup},
     {"hidden_condition", TestHiddenCondition},
+    {"parts", TestParts},
     {"history", TestHistory},
     {"file_settings", TestFileSettings},
     {"playlists", TestPlaylists},
@@ -6103,6 +6169,7 @@ const TestCase kTests[] = {
     {"library_metadata", TestLibraryMetadata},
     {"library_cache_tags", TestLibraryCacheTags},
     {"library_cached_start", TestLibraryCachedStart},
+    {"library_kinds", TestLibraryKinds},
     {"library_listing_errors", TestLibraryListingErrors},
     {"library_long_paths", TestLibraryLongPaths},
     {"exit_with_stuck_read", TestExitWithStuckRead},

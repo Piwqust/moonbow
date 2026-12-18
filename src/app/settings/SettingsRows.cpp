@@ -1352,7 +1352,7 @@ std::unique_ptr<Widget> MakeHeading(const std::wstring& text) {
 }
 
 std::unique_ptr<Widget> MakeItemRow(const Item& item, PageHost& page) {
-    if (item.hidden || item.type == ItemType::KeyBindings) return nullptr;
+    if (!Cfg().Shown(item) || item.type == ItemType::KeyBindings) return nullptr;
     std::unique_ptr<Widget> control;
     switch (item.type) {
         case ItemType::Toggle: control = std::make_unique<BoolToggle>(item); break;

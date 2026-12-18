@@ -175,7 +175,7 @@ void ShowVideoContextMenu(Host* host, Point at, std::vector<MenuItem> head, std:
         }
         items.push_back(PanelRow(L"Speed", "speed", PanelKind::Settings, panel::SpeedValue(), panel::kPlaySpeed));
         items.push_back(PanelRow(L"Sleep Timer", "sleep", PanelKind::Settings, panel::SleepValue(), panel::kPlaySleep));
-        items.push_back(PanelRow(L"Play on TV", "tv", PanelKind::Settings, Cast::Get().DeviceName(), panel::kPlayCast));
+        if (Has(parts::Tv)) items.push_back(PanelRow(L"Play on TV", "tv", PanelKind::Settings, Cast::Get().DeviceName(), panel::kPlayCast));
         items.push_back(MenuItem::Separator());
         items.push_back(Item(L"Queue", Action::TogglePlaylist, "list"));
         if (music) {
@@ -594,7 +594,7 @@ public:
         a.name = title_->Text() + L". " + body_->Text();
     }
     void OnShown() {
-        Widget* first = next_->visible ? static_cast<Widget*>(next_) : back_;
+        Widget* first = next_->visible ? next_ : back_->visible ? back_ : close_;
         if (Host* h = GetHost())
             h->Post([this, h, first] {
                 if (visible) h->SetFocus(first, true);
@@ -625,7 +625,7 @@ public:
         more_->visible = !err.empty();
         const int nextIndex = app.queue().NextIndex(true);
         next_->visible = nextIndex >= 0 && nextIndex != app.queue().Current();
-        back_->visible = !next_->visible;
+        back_->visible = !next_->visible && HasLibrary();
         InvalidateLayout();
     }
     void Paint(Painter& p) override { p.Fill(rect, P().bgPanel, 12); }
@@ -648,6 +648,8 @@ PlayerView::PlayerView(MainWindow* window) : window_(window) {
     video_ = Add<VideoArea>(window, this);
     music_ = AddChild(CreateMusicView());
     music_->visible = false;
+    start_ = AddChild(CreateStartView());
+    start_->visible = false;
     auto* dock = Add<Panel>();
     dock->fill = [] { return P().bgBase; };
     dock->dir = Dir::Column;
@@ -754,7 +756,7 @@ void PlayerView::UpdateStats() {
 void PlayerView::SetSidePanel(bool shown) {
     sideWanted_ = shown;
     TheApp().SetUiValue("player.sidePanel", shown ? "1" : "0");
-    side_->visible = shown && !window_->PictureInPicture();
+    side_->visible = shown && !window_->PictureInPicture() && HasLibrary();
     InvalidateLayout();
 }
 
@@ -812,7 +814,7 @@ void PlayerView::OnLayout() {
     const bool pip = window_->PictureInPicture();
 
     // PiP has no room for it; it comes back with the full window.
-    side_->visible = sideWanted_ && !pip;
+    side_->visible = sideWanted_ && !pip && HasLibrary();
     float x = rect.x;
     // At most 45% of a small window (800 DIP: 360 instead of 416), so the video stays usable.
     const float sideW = std::min({kSideRail + kSidePanel, std::max(280.0f, std::floor(rect.w * 0.45f)), rect.w});
@@ -886,6 +888,10 @@ void PlayerView::OnLayout() {
         error_->Arrange(v.Center(sz.w, sz.h));
     }
 
+    // `idle`: not in the moment between two files of the queue.
+    start_->visible = !HasLibrary() && !s.fileLoaded && s.idle && TheApp().OpeningSince() < 0 && !error_->visible && !pip;
+    if (start_->visible) start_->Arrange(video_->Inner(immersive));
+
     // Bottom-right of the picture, above a floating bar and above the subtitle lines; top-right
     // when that would put them in the upper half of a small picture.
     // The floating bar's room stays reserved while it is hidden: the chips dropped 72 DIP in one
@@ -946,7 +952,7 @@ void PlayerView::Paint(Painter& p) {
     const Rect a = video_->rect;
     p.Fill({a.x, a.y, kVideoPad, a.h}, P().bgChrome);
     p.Fill({a.Right() - kVideoPad, a.y, kVideoPad, a.h}, P().bgChrome);
-    if (!PS().fileLoaded) p.Fill(video_->Inner(false), P().videoBg);
+    if (!PS().fileLoaded) p.Fill(video_->Inner(false), start_->visible ? P().bgBase : P().videoBg);
     else if (cover > 0) p.Fill(video_->Inner(false), P().videoBg.Fade(cover));
 }
 

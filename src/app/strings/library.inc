@@ -342,3 +342,4 @@
 {L"Episodes of the same name in other folders join it.", L"Серии с тем же названием из других папок присоединятся к нему."},
 {L"e.g., The Office", L"например, «Офис»"},
 {L"Episode numbers come from the file names.", L"Номера серий берутся из имён файлов."},
+{L"What you play and save will be here.", L"Здесь будет то, что вы включаете и сохраняете."},

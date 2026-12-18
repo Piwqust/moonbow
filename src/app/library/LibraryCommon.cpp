@@ -505,16 +505,18 @@ void ShowFolderInLibrary(const std::wstring& folder) {
     App& app = TheApp();
     library::MediaLibrary& lib = app.library();
     const std::wstring path = library::NormalizePath(folder);
-    if (lib.AddRoot(path)) {
-        RescanLibrary();
-        Toast(Fmt(Tr(L"Added “{0}” — scanning…"), {FileNameOf(path).empty() ? path : FileNameOf(path)}), "folder");
-    }
     // shortcut: counts only the folder's own files; an album-per-subfolder music folder opens in
     // Videos. Count the subfolders too if that annoys.
     int audio = 0, other = 0;
     for (const std::wstring& f : ListSiblingMedia(path + L"\\x"))
         ++(library::KindOf(f) == library::MediaKind::Audio ? audio : other);
-    app.Navigate(Route{audio > other ? Section::Music : Section::Videos, path});
+    const Section section = audio > other ? Section::Music : Section::Videos;
+    if (!Has(section)) return app.Open({folder});
+    if (lib.AddRoot(path)) {
+        RescanLibrary();
+        Toast(Fmt(Tr(L"Added “{0}” — scanning…"), {FileNameOf(path).empty() ? path : FileNameOf(path)}), "folder");
+    }
+    app.Navigate(Route{section, path});
     app.ShowPlayer(false);
 }
 
@@ -571,6 +573,8 @@ SharedQueue ShareQueue(std::vector<QueueItem> items) {
     return std::make_shared<const std::vector<QueueItem>>(std::move(items));
 }
 
+namespace {
+
 std::vector<MenuItem> AddToPlaylistMenu(SharedQueue items) {
     std::vector<MenuItem> out;
     auto toPlaylist = [](const std::vector<QueueItem>& src) {
@@ -623,6 +627,15 @@ std::vector<MenuItem> AddToPlaylistMenu(SharedQueue items) {
     return out;
 }
 
+}  // namespace
+
+void AddPlaylistItem(std::vector<MenuItem>& menu, SharedQueue items) {
+    if (!Has(parts::Playlists)) return;
+    MenuItem pl = Item(L"Add to Playlist", "playlist", nullptr, !items->empty());
+    if (!items->empty()) pl.submenu = AddToPlaylistMenu(std::move(items));
+    menu.push_back(std::move(pl));
+}
+
 // The series items only where the question can come up: an episode, a word already said about it, or a
 // folder of its own (not a library root) with several videos. A film among films never asks it.
 void AddSeriesItems(std::vector<MenuItem>& m, const std::wstring& path, bool folder) {
@@ -648,6 +661,7 @@ void AddSeriesItems(std::vector<MenuItem>& m, const std::wstring& path, bool fol
 }
 
 void AddTagsItem(std::vector<MenuItem>& menu, const std::vector<QueueItem>& items) {
+    if (!Has(parts::Music)) return;
     std::vector<std::wstring> songs;
     for (const QueueItem& q : items)
         if (library::KindOf(q.path) == library::MediaKind::Audio && !IsUrl(q.path) && library::WritesTags(q.path)) songs.push_back(q.path);
@@ -662,9 +676,7 @@ std::vector<MenuItem> MediaMenu(const std::wstring& path, SharedQueue queue, int
     m.push_back(Item(L"Play", "playback", [queue, index, queueName] { PlayQueue(*queue, index, queueName); }));
     m.push_back(Item(L"Play Next", "next_twotone", [self] { PlayNext({self}); }));
     m.push_back(Item(L"Add to Queue", "queue", [self] { AddToQueue({self}); }));
-    MenuItem pl = Item(L"Add to Playlist", "playlist", nullptr);
-    pl.submenu = AddToPlaylistMenu(ShareQueue({self}));
-    m.push_back(std::move(pl));
+    AddPlaylistItem(m, ShareQueue({self}));
     m.push_back(MenuItem::Separator());
 
     const library::MediaKind kind = library::KindOf(path);
@@ -699,19 +711,18 @@ std::vector<MenuItem> MediaMenu(const std::wstring& path, SharedQueue queue, int
         }
     }
     const bool fav = TheApp().favorites().Contains(path);
-    MenuItem f = Item(fav ? L"Remove from Favorites" : L"Add to Favorites", fav ? "favorite_active" : "favorite", [path] {
+    if (Has(parts::Playlists)) m.push_back(Item(fav ? L"Remove from Favorites" : L"Add to Favorites", fav ? "favorite_active" : "favorite", [path] {
         const bool on = TheApp().favorites().Toggle(path);
         Toast(on ? Tr(L"Added to favorites") : Tr(L"Removed from favorites"), on ? "favorite_active" : "favorite");
         TheApp().libraryChanged.Emit();  // Home's Favorites row and the heart marks
-    });
-    m.push_back(std::move(f));
+    }));
     AddTagsItem(m, {self});
     if (!IsUrl(path)) {
         m.push_back(MenuItem::Separator());
         m.push_back(Item(L"Show in File Explorer", "open", [path] { ShowInExplorer(path); }));
-        if (goToFolder) {
+        const Section sec = kind == library::MediaKind::Audio ? Section::Music : Section::Videos;
+        if (goToFolder && Has(sec)) {
             const std::wstring folder = library::ParentFolder(path);
-            const Section sec = kind == library::MediaKind::Audio ? Section::Music : Section::Videos;
             m.push_back(Item(L"Go to Folder", "folder", [folder, sec] { TheApp().Navigate(Route{sec, folder}); }));
         }
     }

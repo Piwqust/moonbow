@@ -37,26 +37,26 @@ float NavColumnWidth() {
     return std::max(216.0f, std::ceil(8 + 6 + 44 + w + 8 + 6 + 8));
 }
 
-// Basic mode lists only the categories that have basic items.
-bool HasBasicItems(const Category& c) {
+// Basic mode lists only the categories that have basic items, and neither mode one whose part of Moonbow is off.
+bool HasRows(const Category& c, bool basic) {
     for (const settings::Section& s : c.sections)
         for (const Item& it : s.items)
-            if (it.basic && !it.hidden) return true;
+            if ((it.basic || !basic) && Cfg().Shown(it)) return true;
     return false;
 }
 
 bool CategoryShown(const Category& c) {
-    return !BasicMode() || HasBasicItems(c);
+    return HasRows(c, BasicMode());
 }
 
 // Whether Basic mode leaves out rows a link promised: the page's `section` ("*" = any of them).
 bool BasicHides(const Category& c, const std::string& section) {
     if (!BasicMode()) return false;
-    if (!HasBasicItems(c)) return true;
+    if (!HasRows(c, true)) return true;
     for (const settings::Section& s : c.sections)
         if (section == "*" || s.id == section)
             for (const Item& it : s.items)
-                if (!it.hidden && !it.basic) return true;
+                if (!it.basic && Cfg().Shown(it)) return true;
     return false;
 }
 
@@ -428,7 +428,7 @@ private:
         if (section.empty() ? !CategoryShown(*cat) : BasicHides(*cat, section)) whole_ = category_;
         if (section != "*") revealSection_ = section;
     }
-    bool Shown(const Category& c) const { return CategoryShown(c) || c.id == whole_; }
+    bool Shown(const Category& c) const { return CategoryShown(c) || (c.id == whole_ && HasRows(c, false)); }
 
     void RefreshNav() {
         const bool searching = !query_.empty();
@@ -481,7 +481,7 @@ private:
                 std::vector<const Item*> members;
                 size_t j = i;
                 for (; j < items.size() && items[j]->group == it->group; ++j)
-                    if (!items[j]->hidden) members.push_back(items[j]);
+                    if (Cfg().Shown(*items[j])) members.push_back(items[j]);
                 i = j - 1;
                 if (auto w = MakeGroupRow(it->group, members, page_)) parent->AddChild(std::move(w));
                 continue;
@@ -506,7 +506,7 @@ private:
         for (const settings::Section& s : cat.sections) {
             std::vector<const Item*> rows;
             for (const Item& it : s.items)
-                if (!it.hidden && (!basic || it.basic)) rows.push_back(&it);
+                if ((!basic || it.basic) && Cfg().Shown(it)) rows.push_back(&it);
             if (rows.empty()) continue;
             Widget* sec = AddSection(page, s.Title(lang));
             if (!revealSection_.empty() && s.id == revealSection_) reveal_ = sec;
@@ -559,7 +559,7 @@ private:
             std::vector<const Item*> items;
             for (const settings::Section& s : cat.sections)
                 for (const Item& it : s.items) {
-                    if (it.hidden) continue;
+                    if (!Cfg().Shown(it)) continue;
                     if (hit.count(&it) || (!it.group.empty() && groups.count(cat.id + "/" + it.group))) items.push_back(&it);
                 }
             if (items.empty()) continue;
@@ -579,7 +579,7 @@ private:
         for (const Category& cat : settings::Categories())
             for (const settings::Section& s : cat.sections)
                 for (const Item& it : s.items)
-                    if (!it.hidden && it.HasValue() && !Cfg().IsDefault(it.key) && !it.group.empty())
+                    if (Cfg().Shown(it) && it.HasValue() && !Cfg().IsDefault(it.key) && !it.group.empty())
                         groups.insert(cat.id + "/" + it.group);
         bool any = false;
         const settings::Lang lang = Lang();
@@ -587,7 +587,7 @@ private:
             std::vector<const Item*> items;
             for (const settings::Section& s : cat.sections)
                 for (const Item& it : s.items) {
-                    if (it.hidden) continue;
+                    if (!Cfg().Shown(it)) continue;
                     const bool changed = it.HasValue() && !Cfg().IsDefault(it.key);
                     if (changed || (!it.group.empty() && groups.count(cat.id + "/" + it.group))) items.push_back(&it);
                 }
@@ -619,11 +619,20 @@ private:
         };
     }
 
+    parts::Set parts_ = parts::Get(Cfg());
+
     void ScheduleSync() {
         if (syncPosted_) return;
         syncPosted_ = true;
         Post([this] {
             syncPosted_ = false;
+            // A part of Moonbow switched off takes its rows and pages with it.
+            if (const parts::Set now = parts::Get(Cfg()); now != parts_) {
+                parts_ = now;
+                if (const Category* c = settings::FindCategory(category_); c && !Shown(*c)) category_ = "general";
+                RefreshNav();
+                if (category_ != "general" || !query_.empty() || modifiedOnly_) BuildPage();
+            }
             if (content_) SyncTree(content_->Content());
             if (modifiedOnly_ && query_.empty() && title_)
                 title_->SetText(Fmt(Tr(L"Modified ({0})"), static_cast<long long>(Cfg().ModifiedCount())));

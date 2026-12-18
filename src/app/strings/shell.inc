@@ -96,3 +96,7 @@
 {L"Volume Mute", L"Без звука"},
 {L"Browser Back", L"Браузер: назад"},
 {L"Browser Forward", L"Браузер: вперёд"},
+// parts of Moonbow switched off (core/Parts.h)
+{L"Remove “{0}”", L"Убрать «{0}»"},
+{L"“{0}” is switched off. What it stored stays.", L"Раздел «{0}» убран. Всё, что в нём было, сохранилось."},
+{L"What's in Moonbow…", L"Что есть в Moonbow…"},

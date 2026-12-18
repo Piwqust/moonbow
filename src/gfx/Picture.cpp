@@ -52,4 +52,29 @@ std::vector<uint8_t> SmallPicture(const std::wstring& path, unsigned side, size_
     return out;
 }
 
+Pixels ResourcePicture(const wchar_t* name) {
+    Pixels out;
+    HRSRC res = FindResourceW(nullptr, name, RT_RCDATA);
+    HGLOBAL mem = res ? LoadResource(nullptr, res) : nullptr;
+    auto* bytes = mem ? static_cast<BYTE*>(LockResource(mem)) : nullptr;
+    if (!bytes) return out;
+    ComPtr<IWICImagingFactory> wic;
+    ComPtr<IWICStream> stream;
+    ComPtr<IWICBitmapDecoder> decoder;
+    ComPtr<IWICBitmapFrameDecode> frame;
+    ComPtr<IWICBitmapSource> bgra;
+    UINT w = 0, h = 0;
+    if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&wic))) ||
+        FAILED(wic->CreateStream(&stream)) || FAILED(stream->InitializeFromMemory(bytes, SizeofResource(nullptr, res))) ||
+        FAILED(wic->CreateDecoderFromStream(stream.Get(), nullptr, WICDecodeMetadataCacheOnDemand, &decoder)) ||
+        FAILED(decoder->GetFrame(0, &frame)) || FAILED(frame->GetSize(&w, &h)) ||
+        FAILED(WICConvertBitmapSource(GUID_WICPixelFormat32bppPBGRA, frame.Get(), &bgra)))
+        return out;
+    out.data.resize(static_cast<size_t>(w) * h * 4);
+    if (FAILED(bgra->CopyPixels(nullptr, w * 4, static_cast<UINT>(out.data.size()), out.data.data()))) return {};
+    out.w = w;
+    out.h = h;
+    return out;
+}
+
 }  // namespace gfx

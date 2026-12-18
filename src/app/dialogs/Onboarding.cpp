@@ -1,15 +1,22 @@
-// First-run window (design/ref/Onboarding_*.png, 1090x760 DIP), three steps:
-//   0 welcome: language + media folder   1 theme (live preview)   2 summary + privacy toggles
-// The accent stays in Settings (five greys say little on a first run); the basic keys come as a
-// hint at the first playback (PlayerView). Every choice is written to Config right away (the app
-// re-themes / re-translates live), the media folder is added to the library when leaving step 0.
+// First-run window (design/explorations/2026-12-19-onboarding.html, 1090x760 DIP): how much of Moonbow one needs.
+//   Ask      one question, three answers: only the player, with a library, everything. The moonbow above them
+//            lights a band for each step, as many as its logo has.
+//   Parts    "choose part by part": the switches of core/Parts.h beside a window that follows them
+//   Folders  where the films and the music are; only for those who chose one of the two
+// The theme is Windows' own, the accent stays in Settings, and the basic keys come as a hint at the first playback
+// (PlayerView). Closing the window at any point keeps what is chosen by then, without folders.
 #include "app/Dialogs.h"
 
 #include "app/App.h"
 #include "app/I18n.h"
 #include "app/MainWindow.h"
 #include "app/dialogs/DialogKit.h"
+#include "app/dialogs/MiniWindow.h"
+#include "app/library/LibraryCommon.h"
+#include "core/Parts.h"
+#include "core/Paths.h"
 #include "core/SettingsSchema.h"
+#include "gfx/Bow.h"
 #include "gfx/Text.h"
 #include "library/MediaTypes.h"
 
@@ -17,6 +24,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
 
 namespace app {
 
@@ -26,25 +34,31 @@ using namespace dlg;
 namespace {
 
 constexpr float kW = 1090, kH = 760;
-constexpr int kSteps = 3;
+constexpr float kEdge = 44, kFootY = 686, kFootH = 40;
+constexpr UINT kBowMs = 33;
 
 Config& Cfg() {
     return TheApp().config();
 }
 
-std::wstring DefaultVideosFolder() {
-    // A test instance must never offer the owner's real Videos: one Continue would scan it.
-    if (ui::Host::Automation()) return {};
-    PWSTR p = nullptr;
-    std::wstring out;
-    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Videos, 0, nullptr, &p)) && p) out = p;
-    CoTaskMemFree(p);
-    return out;
+settings::Lang Lang() {
+    return CurrentLanguage() == Language::Russian ? settings::Lang::Ru : settings::Lang::En;
 }
 
 bool IsDir(const std::wstring& p) {
     const DWORD a = GetFileAttributesW(p.c_str());
     return !p.empty() && a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY);
+}
+
+// The user's Videos or Music folder; empty when there is none.
+std::wstring KnownFolder(REFKNOWNFOLDERID id, const wchar_t* testName) {
+    // A test instance must never offer the owner's real folders: one click would scan them.
+    if (ui::Host::Automation()) return IsDir(DataFilePath(testName)) ? DataFilePath(testName) : std::wstring();
+    PWSTR p = nullptr;
+    std::wstring out;
+    if (SUCCEEDED(SHGetKnownFolderPath(id, 0, nullptr, &p)) && p) out = p;
+    CoTaskMemFree(p);
+    return IsDir(out) ? out : std::wstring();
 }
 
 // A whole drive, the user profile or Windows: thousands of folders that hold no media, and a
@@ -62,24 +76,52 @@ int TooBroad(const std::wstring& p) {
     return 0;
 }
 
+// How many files of these kinds a folder holds. Any thread; gives up after two seconds with what it has.
+long long CountMedia(const std::wstring& folder, bool videos, bool music) {
+    namespace fs = std::filesystem;
+    const ULONGLONG until = GetTickCount64() + 2000;
+    long long n = 0;
+    std::error_code ec;
+    for (fs::recursive_directory_iterator it(library::LongPath(folder), fs::directory_options::skip_permission_denied, ec), end;
+         !ec && it != end && GetTickCount64() < until; it.increment(ec)) {
+        const library::MediaKind kind = library::KindOf(it->path().filename().wstring());
+        n += (kind == library::MediaKind::Video && videos) || (kind == library::MediaKind::Audio && music);
+    }
+    return n;
+}
+
 // Page whose children sit at fixed design coordinates (relative to the page); a height of 0
-// takes the child's measured height.
-class AbsPage : public Widget {
+// takes the child's measured height. Fades and slides in when the step changes.
+class Page : public Widget {
 public:
-    AbsPage() {
+    Page() {
         width = Length::Grow();
         height = Length::Grow();
     }
+    AnimFloat appear{1.0f, AnimFloat::Impact::Paint};
+    float direction = 1;
+    std::function<void(Painter&)> backdrop;
+
     template <class T, class... A>
     T* At(Rect r, A&&... args) {
         T* w = Add<T>(std::forward<A>(args)...);
         spots_.push_back({w, r});
         return w;
     }
-    // Centered horizontally in the window.
-    template <class T, class... A>
-    T* Centered(float y, float w, float h, A&&... args) {
-        return At<T>(Rect{std::round((kW - w) / 2), y, w, h}, std::forward<A>(args)...);
+    void Place(Widget* w, Rect r) {
+        for (auto& spot : spots_)
+            if (spot.first == w) spot.second = r;
+    }
+    // In the row of buttons along the bottom, from its right end to the left.
+    template <class T>
+    T* Foot(std::unique_ptr<T> w, float gap) {
+        T* raw = w.get();
+        AddChild(std::move(w));
+        const Size s = raw->Measure(500, kFootH);
+        footX_ -= s.w;
+        spots_.push_back({raw, {footX_, kFootY + (kFootH - s.h) / 2, s.w, s.h}});
+        footX_ -= gap;
+        return raw;
     }
     void OnLayout() override {
         for (auto& [w, r] : spots_) {
@@ -88,117 +130,235 @@ public:
             w->Arrange(a);
         }
     }
+    void Paint(Painter& p) override {
+        p.PushOpacity(appear);
+        if (backdrop) backdrop(p);
+        p.PopOpacity();
+    }
+    void PaintChildren(Painter& p) override {
+        const float k = appear;
+        D2D1_MATRIX_3X2_F old;
+        p.Ctx()->GetTransform(&old);
+        if (k < 1) p.Ctx()->SetTransform(D2D1::Matrix3x2F::Translation((1 - k) * 16 * direction, 0) * old);
+        p.PushOpacity(k);
+        Widget::PaintChildren(p);
+        p.PopOpacity();
+        p.Ctx()->SetTransform(old);
+    }
 
 private:
     std::vector<std::pair<Widget*, Rect>> spots_;
+    float footX_ = kW - kEdge;
 };
 
-// --- step 1 widgets ---------------------------------------------------------------------------
-
-// A sketch of a Moonbow window in live palette colors: plain shapes instead of real icons and
-// text, so it reads as a picture of the theme and not as a player that could be clicked.
-class PreviewWindow : public Widget {
+// One of the three answers: the window it makes, its name and what it holds.
+class AnswerCard : public Widget {
 public:
-    void Paint(Painter& p) override {
-        const Palette& c = P();
-        constexpr float r = 10;
-        p.PushRoundClip(rect, r);
-        p.Fill(rect, c.bgBase);
-        const Rect title{rect.x, rect.y, rect.w, 20};
-        p.Fill(title, c.bgChrome);
-        p.Icon("moonbow", {title.x + 8, title.y + 4, 12, 12}, c.textPrimary);
-        for (int i = 0; i < 3; ++i) p.Fill({title.Right() - 22 - i * 18.0f, title.Cy() - 1, 8, 2}, c.textTertiary, 1);
-
-        const Rect bar{rect.x, rect.Bottom() - 30, rect.w, 30};
-        const Rect side{rect.x + 6, title.Bottom() + 6, 104, bar.y - title.Bottom() - 12};
-        p.Fill(side, c.bgPanel, 6);
-        for (int i = 0; i < 5; ++i) {
-            const Rect row{side.x + 4, side.y + 6 + i * 22.0f, side.w - 8, 18};
-            if (i == 0) p.Fill(row, c.bgSelected, 4);
-            p.FillCircle({row.x + 10, row.Cy()}, 3.5f, i == 0 ? c.accent : c.textTertiary);
-            p.Fill({row.x + 20, row.Cy() - 2, 36.0f + (i * 13 % 3) * 9, 4}, i == 0 ? c.textPrimary : c.textTertiary, 2);
-        }
-
-        const float x0 = side.Right() + 14, x1 = rect.Right() - 14;
-        p.Fill({x0, side.y + 6, 84, 6}, c.textSecondary, 3);
-        const float space = 10, cw = std::floor((x1 - x0 - 2 * space) / 3), ch = std::round(cw * 9 / 16);
-        for (int row = 0; row < 2; ++row)
-            for (int col = 0; col < 3; ++col) {
-                const Rect card{x0 + col * (cw + space), side.y + 24 + row * (ch + 26), cw, ch};
-                p.Fill(card, c.bgCard, kRadiusCard);
-                p.Fill({card.x, card.Bottom() + 7, cw * (col == 1 ? 0.45f : 0.6f), 4}, c.textTertiary, 2);
-            }
-
-        p.Fill(bar, c.bgDeep);
-        p.Fill({bar.x, bar.y, bar.w, 1}, c.line);
-        const float cy = bar.Cy();
-        p.FillCircle({bar.x + 22, cy}, 9, c.accent);
-        p.Icon("play", {bar.x + 17, cy - 5, 10, 10}, c.onAccent);
-        const Rect track{bar.x + 42, cy - 1.5f, bar.w - 42 - 70, 3};
-        p.Fill(track, c.accentDim, 1.5f);
-        p.Fill({track.x, track.y, track.w * 0.3f, track.h}, c.accent, 1.5f);
-        p.Fill({track.Right() + 16, cy - 1.5f, 36, 3}, c.accentMid, 1.5f);
-        p.PopClip();
-        p.Stroke(rect, c.line, r);
+    static constexpr float kMiniW = 316, kMiniH = 193;
+    AnswerCard(int level, const wchar_t* title, const wchar_t* text) : title_(Tr(title)), text_(Tr(text)) {
+        interactive = focusable = true;
+        mini_ = Add<MiniWindow>(kMiniW / 1280);
+        mini_->Show(parts::Preset(level), false);
     }
-};
-
-// Theme option: a sample of the theme with an accent ring when selected.
-class ChoiceCard : public Widget {
-public:
-    enum class Kind { Light, Dark, System };
-    explicit ChoiceCard(Kind k) : kind_(k) {
-        interactive = true;
-        focusable = true;
+    void Select(bool on, bool animate) {
+        selected_ = on;
+        if (animate) lift_.To(on ? 1.0f : 0.0f, 260);
+        else lift_.Set(on ? 1.0f : 0.0f);
+        Invalidate();
     }
-    bool selected = false;
-    std::wstring caption;
     void Describe(A11y& a) override {
         a.role = Role::ListItem;
-        a.name = caption;
-        a.selected = selected ? 1 : 0;
+        a.name = title_ + L". " + text_;
+        a.selected = selected_ ? 1 : 0;
+    }
+    void OnLayout() override { mini_->Arrange({rect.x, rect.y + 6, kMiniW, kMiniH}); }
+    void PaintChildren(Painter& p) override {
+        const Palette& c = P();
+        const float k = lift_;
+        D2D1_MATRIX_3X2_F old;
+        p.Ctx()->GetTransform(&old);
+        p.Ctx()->SetTransform(D2D1::Matrix3x2F::Translation(0, -6 * k) * old);
+        const Rect mini = mini_->rect;
+        p.Fill(mini, c.bgBase, kRadiusCard);  // no band of the moonbow through a faded window
+        p.Shadow(mini, 8, 22, 10, 0.25f + 0.25f * k);
+        p.PushOpacity(std::max(hover_.Get() * 0.8f, 0.5f + 0.5f * k));
+        Widget::PaintChildren(p);
+        p.PopOpacity();
+        if (k > 0) p.Stroke(mini.Inset(-2), c.accent.Fade(k), 10, 2);
+        p.Ctx()->SetTransform(old);
+        PaintFocusRing(p, mini.Inset(-5), 13);
+        p.Text(title_, {rect.x, mini.Bottom() + 14, rect.w, 26}, TextStyle::Section,
+               Color::Mix(c.textSecondary, c.textPrimary, std::max(k, hover_.Get())));
+        p.Text(text_, {rect.x, mini.Bottom() + 46, rect.w - 8, 64}, TextStyle::Body,
+               Color::Mix(c.textTertiary, c.textSecondary, k), HAlign::Leading, VAlign::Top, gfx::kTextWrap);
+    }
+    void OnMouseEnter() override { hover_.To(1, 150); }
+    void OnMouseLeave() override { hover_.To(0, 200); }
+
+private:
+    std::wstring title_, text_;
+    MiniWindow* mini_ = nullptr;
+    bool selected_ = false;
+    AnimFloat lift_{0, AnimFloat::Impact::Paint}, hover_{0, AnimFloat::Impact::Paint};
+};
+
+// A row with a switch at its end; a click anywhere on it switches.
+class SwitchRow : public Widget {
+public:
+    SwitchRow(std::string icon, std::wstring name, std::wstring text, bool on, std::function<void(bool)> changed)
+        : icon_(std::move(icon)), name_(std::move(name)), text_(std::move(text)), changed_(std::move(changed)) {
+        interactive = focusable = true;
+        toggle_ = Add<Toggle>(on);
+        toggle_->interactive = toggle_->focusable = false;
+    }
+    bool boxed = false;  // on a panel of its own (the folders) instead of under a line
+    bool first = false;  // no line above
+    void Set(bool on) { toggle_->SetValue(on); }
+    void SetText(std::wstring text) {
+        text_ = std::move(text);
+        Invalidate();
+    }
+    void OnClick() override {
+        toggle_->SetValue(!toggle_->Value());
+        Invalidate();
+        changed_(toggle_->Value());
+    }
+    void Describe(A11y& a) override {
+        a.role = Role::CheckBox;
+        a.name = name_;
+        a.help = text_;
+        a.toggle = toggle_->Value() ? 1 : 0;
+    }
+    void OnLayout() override {
+        const Size s = toggle_->Measure(rect.w, rect.h);
+        toggle_->Arrange({rect.Right() - Pad() - s.w, rect.Cy() - s.h / 2, s.w, s.h});
     }
     void Paint(Painter& p) override {
         const Palette& c = P();
-        const Rect frame{rect.x, rect.y, rect.w, rect.h - 41};
-        if (selected) p.Stroke(frame, c.accent, 19, 4);
-        else if (IsHot()) p.Stroke(frame, c.line, 19, 2);
-        PaintFocusRing(p, frame, 19);
-        const Rect inner = frame.Inset(8);
-        // Theme samples show the theme itself, independent of the current palette.
-        const Color light = Color::Hex(0xD6D6D6), dark = Color::Hex(0x232323);
-        switch (kind_) {
-            case Kind::Light:
-                p.Fill(inner, light, 12);
-                p.Stroke(inner, c.line, 12);
-                break;
-            case Kind::Dark: p.Fill(inner, dark, 12); break;
-            case Kind::System: {
-                p.Fill(inner, dark, 12);
-                p.PushRoundClip(inner, 12);
-                D2D1_MATRIX_3X2_F old;
-                p.Ctx()->GetTransform(&old);
-                p.Ctx()->SetTransform(D2D1::Matrix3x2F::Rotation(-24.0f, {inner.Cx(), inner.Cy()}) * old);
-                p.Fill({inner.Cx() - 2, inner.y - inner.h, inner.w * 2, inner.h * 3}, light);
-                p.Ctx()->SetTransform(old);
-                p.PopClip();
-                break;
-            }
-        }
-        p.Text(caption, {rect.x - 20, rect.Bottom() - 19, rect.w + 40, 19}, TextStyle::Large,
-               selected || IsHot() ? c.textPrimary : c.textSecondary, HAlign::Center);
+        if (boxed) p.Fill(rect, c.bgPanel, kRadiusCard);
+        else if (!first) p.Fill({rect.x, rect.y, rect.w, 1}, c.lineSubtle);
+        if (IsHot()) p.Fill(boxed ? rect : Rect{rect.x - 8, rect.y + 3, rect.w + 16, rect.h - 5}, c.hover, kRadiusCard);
+        PaintFocusRing(p, boxed ? rect : Rect{rect.x - 8, rect.y + 3, rect.w + 16, rect.h - 5}, 8);
+        const bool on = toggle_->Value();
+        const float x = rect.x + Pad(), textX = x + 38;
+        const float textW = toggle_->rect.x - 12 - textX;
+        p.Icon(icon_, {x, rect.Cy() - 11, 22, 22}, on ? c.textPrimary : c.textTertiary, on ? c.accentMid : c.textDisabled);
+        p.Text(name_, {textX, rect.Cy() - 20, textW, 22}, TextStyle::Body, on ? c.textPrimary : c.textSecondary);
+        p.Text(text_, {textX, rect.Cy() + 2, textW, 17}, TextStyle::Small, c.textTertiary);
     }
 
 private:
-    Kind kind_;
+    float Pad() const { return boxed ? 18.0f : 0.0f; }
+    std::string icon_;
+    std::wstring name_, text_;
+    std::function<void(bool)> changed_;
+    Toggle* toggle_;
 };
 
-// Root of the window; the chrome is positioned by the window itself.
-class OnbRoot : public Panel {
+// A language by its own name; the current one is lit.
+class LanguageLink : public LinkButton {
 public:
-    std::function<void()> onLayout;
-    void OnLayout() override {
-        if (onLayout) onLayout();
+    LanguageLink(std::wstring name, bool current) : LinkButton(std::move(name)), current_(current) {}
+    void Describe(A11y& a) override { a.selected = current_ ? 1 : 0; }
+    void Paint(Painter& p) override {
+        const Palette& c = P();
+        PaintFocusRing(p, rect.Inset(-4), kRadiusControl);
+        p.Text(text, rect, style, current_ || IsHot() ? c.textPrimary : c.textTertiary);
+    }
+
+private:
+    bool current_;
+};
+
+// The window the switches make, and beside it what has no place in it: the meters, the scopes and the TV.
+class Preview : public Widget {
+public:
+    static constexpr float kMiniW = 820, kMiniH = 500;
+    Preview() {
+        clipChildren = true;
+        mini_ = Add<MiniWindow>(kMiniW / 1280);
+    }
+    void Show(const parts::Set& s, bool animate) {
+        mini_->Show(s, animate);
+        for (size_t i = 0; i < std::size(kBeside); ++i) {
+            const float to = s[kBeside[i]] ? 1.0f : 0.0f;
+            if (animate) beside_[i].To(to, 360);
+            else beside_[i].Set(to);
+        }
+        Invalidate();
+    }
+    void OnLayout() override { mini_->Arrange({rect.x + kEdge, rect.y + 104, kMiniW, kMiniH}); }
+    void Paint(Painter& p) override {
+        const Palette& c = P();
+        p.Fill(rect, c.bgDeep);
+        gfx::ComPtr<ID2D1GradientStopCollection> stops;
+        gfx::ComPtr<ID2D1RadialGradientBrush> glow;
+        const Color light = Color::Mix(c.bgDeep, c.textPrimary, Theme::Get().Mode() == ThemeMode::Dark ? 0.09f : 0.0f);
+        const D2D1_GRADIENT_STOP stop[] = {{0, light.Fade(p.Opacity()).D2D()}, {1, light.Fade(0).D2D()}};
+        if (SUCCEEDED(p.Ctx()->CreateGradientStopCollection(stop, 2, &stops)) &&
+            SUCCEEDED(p.Ctx()->CreateRadialGradientBrush(
+                D2D1::RadialGradientBrushProperties({rect.x + rect.w * 0.6f, rect.y + rect.h * 0.35f}, {0, 0}, rect.w * 0.9f, rect.h * 0.7f),
+                stops.Get(), &glow)))
+            p.Ctx()->FillRectangle(rect.D2D(), glow.Get());
+        p.Text(Tr(L"This is how your Moonbow will look"), {rect.x + kEdge, rect.y + 58, rect.w - kEdge, 24}, TextStyle::Body, c.textSecondary);
+        p.Shadow(mini_->rect, 8, 30, 16, 0.4f);
+    }
+    void PaintOver(Painter& p) override {
+        const Palette& c = P();
+        const wchar_t* names[] = {L"Audio meters", L"Video scopes", L"On the TV"};
+        // The window fades out under them: its texts would show through the gaps.
+        float any = 0;
+        for (const Fade& f : beside_) any = std::max(any, f.Get());
+        const Rect foot{rect.x, rect.y + 490, rect.w, 118};
+        gfx::ComPtr<ID2D1GradientStopCollection> stops;
+        gfx::ComPtr<ID2D1LinearGradientBrush> fade;
+        const Color ground = c.bgDeep.Fade(any * p.Opacity());
+        const D2D1_GRADIENT_STOP stop[] = {{0, ground.Fade(0).D2D()}, {0.6f, ground.D2D()}, {1, ground.D2D()}};
+        if (any > 0 && SUCCEEDED(p.Ctx()->CreateGradientStopCollection(stop, 3, &stops)) &&
+            SUCCEEDED(p.Ctx()->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties({0, foot.y}, {0, foot.Bottom()}), stops.Get(), &fade)))
+            p.Ctx()->FillRectangle(foot.D2D(), fade.Get());
+        for (size_t i = 0; i < std::size(kBeside); ++i) {
+            const float k = beside_[i];
+            if (k <= 0) continue;
+            p.PushOpacity(k);
+            const Rect r{rect.x + 24 + static_cast<float>(i) * 200, rect.y + 520 + (1 - k) * 26, 188, 150};
+            p.Shadow(r, 8, 20, 10, 0.45f);
+            p.Fill(r, c.bgChrome, kRadiusCard);
+            p.Stroke(r, c.lineStrong, kRadiusCard);
+            p.Text(Tr(names[i]), {r.x + 10, r.y, r.w - 20, 24}, TextStyle::Small, c.textSecondary);
+            const Rect body{r.x + 6, r.y + 24, r.w - 12, r.h - 30};
+            if (i == 2) {
+                const Rect screen{body.x + 10, body.y + 2, body.w - 20, 98};
+                p.Fill(screen.Inset(-3), Color::Hex(0x050608), 5);
+                PaintStill(p, {0, 0, 420, 227}, screen, 3);
+                p.Fill({screen.Cx() - 22, screen.Bottom() + 10, 44, 3}, c.lineControl, 1.5f);
+            } else {
+                PaintStill(p, i == 0 ? kMetersStill : kScopesStill, body, 4);
+            }
+            p.PopOpacity();
+        }
+    }
+
+private:
+    static constexpr parts::Part kBeside[] = {parts::Meters, parts::Colorist, parts::Tv};
+    struct Fade : AnimFloat {
+        Fade() : AnimFloat(0, Impact::Paint) {}
+    };
+    MiniWindow* mini_;
+    Fade beside_[std::size(kBeside)];
+};
+
+// "Another folder": the same size as the folders above it, outlined.
+class AddRow : public Widget {
+public:
+    AddRow() { interactive = focusable = true; }
+    void Paint(Painter& p) override {
+        const Palette& c = P();
+        if (IsHot()) p.Fill(rect, c.hover, kRadiusCard);
+        p.Stroke(rect, c.line, kRadiusCard);
+        PaintFocusRing(p, rect, 8);
+        p.Icon("add", {rect.x + 18, rect.Cy() - 11, 22, 22}, c.textSecondary);
+        p.Text(Tr(L"Another folder"), {rect.x + 56, rect.y, rect.w - 74, rect.h}, TextStyle::Body, c.textPrimary);
     }
 };
 
@@ -222,37 +382,43 @@ public:
         o.owner = main ? main->Hwnd() : nullptr;
         o.showInTaskbar = false;
         if (!host_.Create(o)) return false;
-        folder_ = DefaultVideosFolder();
+        for (const auto& [path, part] : {std::pair{KnownFolder(FOLDERID_Videos, L"Videos"), parts::Videos},
+                                         std::pair{KnownFolder(FOLDERID_Music, L"Music"), parts::Music}})
+            if (!path.empty()) folders_.push_back({path, part, TooBroad(path) == 0});
 
-        auto root = std::make_unique<OnbRoot>();
-        root->onLayout = [this] { LayoutChrome(); };
+        auto root = std::make_unique<Panel>();
         root->fill = [] { return P().bgBase; };
-        root->dir = Dir::None;
+        root->dir = Dir::Stack;
+        root->align = Align::Stretch;
         root->ncRole = NcRole::Caption;  // empty space drags the window
         root_ = root.get();
         host_.SetRoot(std::move(root));
-        BuildChrome();
-        Go(0, false);
+        Go(Step::Ask, false);
 
         host_.onKey = [this](const KeyEvent& e) { return OnKey(e); };
         host_.onCloseRequest = [this] {
-            Finish();
+            Finish(false);
             return false;
         };
-        langConn_ = Connect(TheApp().languageChanged, [this] { Relabel(); });
+        langConn_ = Connect(TheApp().languageChanged, [this] {
+            SetWindowTextW(host_.Hwnd(), Tr(L"Moonbow Setup"));
+            GoLater(step_, false);
+        });
         if (main) EnableWindow(main->Hwnd(), FALSE);
+        if (!AnimFloat::ReducedMotion()) host_.StartTimer(kBowMs, [this] { DrawBow(); }, true);
+        DrawBow();
         host_.Show();
         return true;
     }
 
-    void Finish() {
+    // `folders`: the last page was answered. Closing the window earlier adds none: what is scanned is only what
+    // the user said yes to.
+    void Finish(bool folders) {
         if (finished_) return;
         finished_ = true;
-        // Skip, Escape or closing on the first page leave the default folder (the user's real
-        // Videos) alone: it is scanned only after Continue confirmed it. A folder the user typed or
-        // picked is a choice already and is kept.
-        if (folderConfirmed_ || folderEdited_) CommitFolder();
         MainWindow* main = TheApp().main();
+        parts::Apply(Cfg(), set_);
+        if (folders) AddFolders();
         // Re-enable the owner before this window goes away so activation returns to it.
         if (main) EnableWindow(main->Hwnd(), TRUE);
         ShowWindow(host_.Hwnd(), SW_HIDE);
@@ -267,350 +433,303 @@ public:
     }
 
 private:
-    // --- chrome: footer buttons and step dots ----------------------------------------------------
+    enum class Step { Ask, Parts, Folders };
 
-    class Dots : public Widget {
-    public:
-        explicit Dots(OnboardingWindow* w) : w_(w) {}
-        void Paint(Painter& p) override {
-            const float total = (kSteps - 1) * 14.0f + 22;
-            float x = std::round(rect.Cx() - total / 2);
-            for (int i = 0; i < kSteps; ++i) {
-                const bool cur = i == w_->step_;
-                const float wdt = cur ? 22.0f : 6.0f;
-                p.Fill({x, rect.Cy() - 3, wdt, 6}, cur ? P().accent : i < w_->step_ ? P().textTertiary : P().lineStrong,
-                       3);
-                x += wdt + 8;
-            }
-        }
-
-    private:
-        OnboardingWindow* w_;
+    struct Folder {
+        std::wstring path;
+        parts::Part part = parts::kCount;  // the known folder of that part; kCount: added by hand
+        bool on = true;
+        long long files = -1;  // -1: not counted yet
+        SwitchRow* row = nullptr;
     };
 
-    void BuildChrome() {
-        page_ = nullptr;
-        skip_ = root_->Add<LinkButton>(Tr(L"Skip"), TextStyle::Large);
-        back_ = root_->Add<DButton>(Tr(L"Back"), BtnStyle::Neutral, TextStyle::Heading);
-        next_ = root_->Add<DButton>(Tr(L"Continue"), BtnStyle::Solid, TextStyle::Heading);
-        dots_ = root_->Add<Dots>(this);
-        skip_->tooltip = Tr(L"Keep the defaults and start using Moonbow");
-        skip_->onClick = [this] { Finish(); };
-        back_->onClick = [this] { Go(step_ - 1, true); };
-        next_->onClick = [this] { Next(); };
-    }
+    bool Wants(parts::Part p) const { return set_[p]; }
 
-    void LayoutChrome() {
-        const Rect r = root_->rect;
-        if (page_) page_->Arrange(r);
-        // Buttons grow with the text (Windows "Text size"), keeping the right edge and the 8 DIP gap.
-        const Size ns = next_->Measure(300, 64), bs = back_->Measure(300, 64);
-        const float nw = std::max(100.0f, ns.w), bw = std::max(100.0f, bs.w), bh = std::max(32.0f, ns.h);
-        const float nx = r.x + 1028 - nw, bx = nx - 8 - bw;
-        next_->Arrange({nx, r.y + 671, nw, bh});
-        back_->Arrange({bx, r.y + 671, bw, bh});
-        const Size s = skip_->Measure(200, 32);
-        skip_->Arrange({(step_ == 0 ? nx : bx) - 24 - s.w, r.y + 671 + (bh - s.h) / 2, s.w, s.h});
-        dots_->Arrange({r.x, r.y + 727, kW, 16});
-    }
-
-    void Relabel() {
-        SetWindowTextW(host_.Hwnd(), Tr(L"Moonbow Setup"));
-        skip_->text = Tr(L"Skip");
-        skip_->tooltip = Tr(L"Keep the defaults and start using Moonbow");
-        back_->SetText(Tr(L"Back"));
-        next_->SetText(step_ == kSteps - 1 ? Tr(L"Finish") : Tr(L"Continue"));
-        GoLater(step_, false);
-    }
+    // --- steps -----------------------------------------------------------------------------------
 
     // Rebuilding the page destroys the widget whose click is being handled: defer it.
-    void GoLater(int step, bool animate) {
+    void GoLater(Step step, bool animate) {
         host_.Post([this, step, animate] {
             if (!finished_) Go(step, animate);
         });
     }
 
+    void Go(Step step, bool animate) {
+        for (Folder& f : folders_) f.row = nullptr;
+        cards_ = {};
+        rows_.clear();
+        root_->ClearChildren();
+        page_ = root_->Add<Page>();
+        page_->direction = step >= step_ ? 1.0f : -1.0f;
+        step_ = step;
+        Widget* primary = step == Step::Ask ? BuildAsk() : step == Step::Parts ? BuildParts() : BuildFolders();
+        page_->appear.Set(animate ? 0.0f : 1.0f);
+        if (animate) page_->appear.To(1.0f, 220, Ease::Out);
+        host_.RequestLayout();
+        host_.SetFocus(primary, false);
+    }
+
+    // The answer is given: folders first when there is a library to fill.
+    void Next() {
+        if (step_ != Step::Folders && (Wants(parts::Videos) || Wants(parts::Music))) {
+            before_ = step_;
+            GoLater(Step::Folders, true);
+        } else {
+            host_.Post([this] { Finish(step_ == Step::Folders); });
+        }
+    }
+
+    void Back() {
+        if (step_ == Step::Folders) GoLater(before_, true);
+        else if (step_ == Step::Parts) GoLater(Step::Ask, true);
+    }
+
     bool OnKey(const KeyEvent& e) {
         if (e.key == VK_ESCAPE) {
-            Finish();
+            Finish(false);
             return true;
         }
         if (e.key == VK_RETURN) {
             Next();
             return true;
         }
-        if ((e.key == VK_LEFT && e.mods.alt) || (e.key == VK_BACK && step_ > 0)) {
-            if (step_ > 0) Go(step_ - 1, true);
+        if ((e.key == VK_LEFT && e.mods.alt) || e.key == VK_BACK) {
+            Back();
+            return true;
+        }
+        if (step_ == Step::Ask && (e.key == VK_LEFT || e.key == VK_RIGHT)) {
+            const int level = parts::Level(set_);
+            Pick(std::clamp(level ? level + (e.key == VK_RIGHT ? 1 : -1) : 2, 1, 3));
             return true;
         }
         return false;
     }
 
-    void Next() {
-        if (step_ == 0) {
-            CommitFolder();
-            folderConfirmed_ = true;
-        }
-        if (step_ >= kSteps - 1) {
-            Finish();
-            return;
-        }
-        Go(step_ + 1, true);
+    DButton* Primary(const wchar_t* text) {
+        auto button = std::make_unique<DButton>(Tr(text), BtnStyle::Solid, TextStyle::Heading);
+        button->height = Length::Px(kFootH);
+        button->onClick = [this] { Next(); };
+        return page_->Foot(std::move(button), 22);
+    }
+    LinkButton* Link(const wchar_t* text, std::function<void()> action) {
+        auto link = std::make_unique<LinkButton>(Tr(text), TextStyle::Body);
+        link->onClick = std::move(action);
+        return page_->Foot(std::move(link), 22);
+    }
+    Label* Heading(Rect r, const wchar_t* text) {
+        auto* l = page_->At<Label>(r, Tr(text), TextStyle::Display, Tone::Primary);
+        l->wrap = true;
+        return l;
     }
 
-    // Adds the chosen media folder to the library (and drops one added earlier).
-    void CommitFolder() {
-        std::wstring f = folderBox_ && step_ == 0 ? folderBox_->Text() : folder_;
-        while (!f.empty() && (f.back() == L'\\' || f.back() == L'/') && f.size() > 3) f.pop_back();
-        folder_ = f;
-        auto& lib = TheApp().library();
-        bool changed = false;
-        if (!added_.empty() && library::PathKey(added_) != library::PathKey(f)) {
-            changed = lib.RemoveRoot(added_);
-            added_.clear();
-        }
-        if (IsDir(f) && added_.empty()) {
-            if (lib.AddRoot(f)) added_ = f;
-            changed = true;
-        }
-        // Also when the new text is no folder: the old root is gone from disk and the snapshot too.
-        if (changed) {
-            lib.Save();
-            lib.Rescan();
-        }
-    }
+    // --- one question ------------------------------------------------------------------------------
 
-    void Go(int step, bool animate) {
-        step = std::clamp(step, 0, kSteps - 1);
-        const int from = step_;
-        if (page_) {
-            if (step_ == 0 && folderBox_) folder_ = folderBox_->Text();
-            root_->RemoveChild(page_);
-            page_ = nullptr;
-            folderBox_ = nullptr;
-        }
-        step_ = step;
-        auto page = std::make_unique<SlidingPage>();
-        page->dir = Dir::None;
-        page_ = page.get();
-        root_->AddChild(std::move(page), 0);  // below the footer buttons
-        switch (step_) {
-            case 0: BuildWelcome(page_); break;
-            case 1: BuildAppearance(page_); break;
-            default: BuildSummary(page_); break;
-        }
-        back_->visible = step_ > 0;
-        skip_->visible = step_ < kSteps - 1;
-        next_->SetText(step_ == kSteps - 1 ? Tr(L"Finish") : Tr(L"Continue"));
-        page_->appear.Set(animate ? 0.0f : 1.0f);
-        if (animate) page_->appear.To(1.0f, 180, Ease::Out);
-        page_->direction = step_ >= from ? 1.0f : -1.0f;
-        root_->InvalidateLayout();
-        host_.RequestLayout();
-        host_.SetFocus(next_, false);
-    }
-
-    // The current page; fades and slides in when the step changes.
-    class SlidingPage : public AbsPage {
-    public:
-        AnimFloat appear{1.0f};
-        float direction = 1;
-        void PaintChildren(Painter& p) override {
-            const float k = appear.Get();
-            if (k >= 0.999f) {
-                Widget::PaintChildren(p);
-                return;
-            }
-            D2D1_MATRIX_3X2_F old;
-            p.Ctx()->GetTransform(&old);
-            p.Ctx()->SetTransform(D2D1::Matrix3x2F::Translation((1 - k) * 16 * direction, 0) * old);
-            p.PushOpacity(k);
-            Widget::PaintChildren(p);
-            p.PopOpacity();
-            p.Ctx()->SetTransform(old);
-        }
-    };
-
-    // --- steps -----------------------------------------------------------------------------------
-
-    void BuildWelcome(AbsPage* pg) {
-        pg->Centered<IconView>(84, 104, 104, "moonbow", 104, Tone::Accent);
-        pg->Centered<Label>(214, 700, 39, Tr(L"Welcome to Moonbow"), TextStyle::Display, Tone::Primary)->halign =
-            HAlign::Center;
-        auto* d = pg->At<Label>(Rect{248, 276, 595, 72},
-                                Tr(L"Moonbow is a fast, quiet player for your videos and music. It opens almost any file, "
-                                   L"folder or network stream, remembers where you stopped and keeps your library in "
-                                   L"order."),
-                                TextStyle::Large, Tone::Secondary);
-        d->wrap = true;
-        d->valign = VAlign::Top;
-
-        // The language comes first: whoever reads the other one should not click through the setup in it.
-        pg->At<Label>(Rect{248, 380, 300, 36}, Tr(L"Interface language"), TextStyle::Body, Tone::Secondary)->valign =
-            VAlign::Center;
-        const bool en = Cfg().GetString("general.language") == "en";
-        auto* lang = pg->At<Segmented>(Rect{843 - 212, 380, 212, 36},
-                                       std::vector<Choice>{{L"Русский", "ru", {}}, {L"English", "en", {}}}, en ? 1 : 0);
-        lang->onChange = [](int i) { Cfg().SetString("general.language", i == 1 ? "en" : "ru"); };  // relabels
-
-        pg->At<Label>(Rect{248, 452, 595, 17}, Tr(L"Choose a folder with your media to start"), TextStyle::Body,
-                      Tone::Secondary);
-        folderBox_ = pg->At<TextBox>(Rect{248, 480, 471, 36}, Tr(L"Folder with your videos or music"), "folder");
-        folderBox_->SetText(folder_);
-        folderBox_->onSubmit = [this](const std::wstring&) { host_.Post([this] { Next(); }); };
-        auto* status = pg->At<Label>(Rect{248, 524, 595, 18}, L"", TextStyle::Small, Tone::Tertiary);
-        auto check = [status](const std::wstring& t) {
-            const bool dir = IsDir(t);
-            const int broad = dir ? TooBroad(t) : 0;
-            const wchar_t* text =
-                t.empty()     ? L"You can add folders later from the sidebar."
-                : broad == 1 ? L"This is a whole drive: Moonbow would scan all of it. Better pick your media folder."
-                : broad == 2 ? L"This is a system folder: Moonbow would scan all of it. Better pick your media folder."
-                : dir        ? L"Folder found. Moonbow will look for videos and music in it."
-                             : L"This folder doesn't exist. It won't be added.";
-            status->SetText(Tr(text));
-            // A missing folder is an error and a whole drive a warning, not the grey helper line.
-            // Primary, not danger: red text is under 4.5:1 on the dark theme.
-            status->tone = !t.empty() && !dir ? Tone::Primary : broad ? Tone::Secondary : Tone::Tertiary;
-            status->Invalidate();
+    Widget* BuildAsk() {
+        page_->backdrop = [this](Painter& p) {
+            if (ID2D1Bitmap* bow = bow_.Bitmap())
+                p.Ctx()->DrawBitmap(bow, D2D1::RectF(0, 0, kW, kH / 2), p.Opacity(), D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
         };
-        check(folder_);
-        folderBox_->onChange = [this, check](const std::wstring& t) {
-            folderEdited_ = true;
-            check(t);
-        };
-        auto* browse = pg->At<DButton>(Rect{729, 480, 114, 36}, Tr(L"Browse"), BtnStyle::Neutral, TextStyle::Large);
-        browse->minWidth = 114;
-        browse->onClick = [this, check] {
-            const std::wstring f = PickFolder(host_.Hwnd(), folderBox_->Text());
-            if (f.empty()) return;
-            folderBox_->SetText(f);
-            folderEdited_ = true;
-            check(f);
-        };
-    }
-
-    void BuildAppearance(AbsPage* pg) {
-        pg->Centered<Label>(72, 700, 39, Tr(L"Choose a theme"), TextStyle::Display, Tone::Primary)->halign =
-            HAlign::Center;
-        pg->Centered<PreviewWindow>(124, 480, 270);
-        const std::string theme = Cfg().GetString("general.theme");
-        struct Opt {
-            ChoiceCard::Kind kind;
-            const wchar_t* label;
-            const char* value;
-        };
-        const Opt opts[] = {{ChoiceCard::Kind::Light, L"Light", "light"},
-                            {ChoiceCard::Kind::Dark, L"Dark", "dark"},
-                            {ChoiceCard::Kind::System, L"System", "system"}};
-        for (int i = 0; i < 3; ++i) {
-            auto* card = pg->At<ChoiceCard>(Rect{331 + i * 156.0f, 434, 116, 157}, opts[i].kind);
-            card->caption = Tr(opts[i].label);
-            card->selected = theme == opts[i].value;
-            const char* v = opts[i].value;
-            card->onClick = [this, v] {
-                Cfg().SetString("general.theme", v);
-                GoLater(step_, false);
-            };
-        }
-    }
-
-    void BuildSummary(AbsPage* pg) {
-        pg->Centered<Label>(72, 700, 39, Tr(L"You're all set"), TextStyle::Display, Tone::Primary)->halign =
-            HAlign::Center;
-        pg->Centered<Label>(132, 700, 22, Tr(L"Here is how Moonbow is set up. Everything can be changed later in Settings."),
-                            TextStyle::Large, Tone::Tertiary)
+        Heading({0, 216, kW, 0}, L"How much Moonbow do you need?")->halign = HAlign::Center;
+        page_->At<Label>(Rect{0, 264, kW, 24}, Tr(L"The rest stays out of your way. You can turn it on at any time."),
+                         TextStyle::Large, Tone::Secondary)
             ->halign = HAlign::Center;
-        auto card = [pg](float y, float h) {
-            auto* c = pg->Centered<Panel>(y, 680, h);
-            c->fill = [] { return P().bgPanel; };
-            c->radius = kRadiusCard;
-            c->dir = Dir::Column;
-            c->pad = {20, 8, 12, 8};
-            return c;
-        };
-
-        const std::string theme = Cfg().GetString("general.theme");
-        const wchar_t* themeName = theme == "light" ? L"Light" : theme == "system" ? L"System" : L"Dark";
-        struct Row {
-            const wchar_t* key;
-            std::wstring value;
-            int step;
-        };
-        const std::vector<Row> rows = {
-            {L"Media folder", IsDir(folder_) ? folder_ : std::wstring(Tr(L"Not chosen")), 0},
-            {L"Theme", Tr(themeName), 1},
-            {L"Language", Cfg().GetString("general.language") == "en" ? L"English" : L"Русский", 0},
-        };
-        auto* setup = card(178, rows.size() * 48.0f + 16);
-        // The key column fits the longest key, not a fixed width.
-        float keyW = 0;
-        for (const Row& row : rows)
-            keyW = std::max(keyW, std::ceil(gfx::Text::Get().Measure(Tr(row.key), TextStyle::Body).width) + 1);
-        for (size_t i = 0; i < rows.size(); ++i) {
-            if (i > 0) AddSeparator(setup);
-            auto* r = setup->Add<Widget>();
-            r->dir = Dir::Row;
-            r->align = Align::Center;
-            r->width = Length::Grow();
-            r->height = Length::Px(47);
-            r->gap = 16;
-            auto* k = r->Add<Label>(Tr(rows[i].key), TextStyle::Body, Tone::Tertiary);
-            k->width = Length::Px(keyW);
-            auto* v = r->Add<Label>(rows[i].value, TextStyle::Body);
-            v->color = SoftText;
-            v->width = Length::Grow();
-            auto* change = r->Add<LinkButton>(Tr(L"Change"), TextStyle::Body);
-            const int s = rows[i].step;
-            change->onClick = [this, s] { GoLater(s, true); };
+        const std::pair<const wchar_t*, const wchar_t*> answers[] = {
+            {L"Only the player", L"Open a file and watch. No sections, no\u00A0folders."},
+            {L"Player and library", L"Films, series and music from your folders, playlists, your TV."},
+            {L"All of it", L"Radio, podcasts, torrents, and tools for sound and color too."}};
+        for (int i = 0; i < 3; ++i) {
+            cards_[static_cast<size_t>(i)] =
+                page_->At<AnswerCard>(Rect{kEdge + static_cast<float>(i) * 343, 338, AnswerCard::kMiniW, 318}, i + 1, answers[i].first,
+                                      answers[i].second);
+            cards_[static_cast<size_t>(i)]->onClick = [this, i] { Pick(i + 1); };
         }
-
-        // What Moonbow keeps about the user, right here instead of on a page of its own.
-        auto* prefs = card(178 + rows.size() * 48.0f + 16 + 16, 0);  // 0: as tall as its rows
-        // The Settings rows' own words, so a switch is found there under the same name.
-        const char* const opts[] = {"privacy.saveHistory", "privacy.rememberPosition", "library.thumbnails"};
-        const settings::Lang lang =
-            CurrentLanguage() == Language::Russian ? settings::Lang::Ru : settings::Lang::En;
-        for (size_t i = 0; i < std::size(opts); ++i) {
-            const settings::Item* item = settings::FindItem(opts[i]);
-            if (!item) continue;
-            if (i > 0) AddSeparator(prefs);
-            auto* row = prefs->Add<Widget>();
-            row->dir = Dir::Row;
-            row->align = Align::Center;
-            row->width = Length::Grow();
-            row->pad = {0, 12, 0, 12};
-            row->gap = 24;
-            auto* text = row->Add<Widget>();
-            text->dir = Dir::Column;
-            // A known width: measured as Grow, the description was one line and its second line
-            // ran into the separator below.
-            text->width = Length::Px(680 - 20 - 12 - 24 - 48);  // card - padding - gap - toggle
-            text->gap = 4;
-            text->Add<Label>(item->Label(lang), TextStyle::Body)->color = SoftText;
-            auto* d = text->Add<Label>(item->Description(lang), TextStyle::Small, Tone::Tertiary);
-            d->wrap = true;
-            d->width = Length::Grow();
-            const std::string key = opts[i];
-            auto* t = row->Add<Toggle>(Cfg().GetBool(key));
-            t->onChange = [key](bool on) { Cfg().SetBool(key, on); };
+        ShowPick(false);
+        // The language at the left: whoever reads the other one should not go through the setup in it.
+        const bool en = CurrentLanguage() == Language::English;
+        float x = kEdge;
+        for (const auto& [name, code] : {std::pair<const wchar_t*, const char*>{L"Русский", "ru"}, {L"English", "en"}}) {
+            auto* l = page_->At<LanguageLink>(Rect{}, name, (std::string(code) == "en") == en);
+            l->onClick = [code = std::string(code)] { Cfg().SetString("general.language", code); };
+            const Size s = l->Measure(200, kFootH);
+            page_->Place(l, {x, kFootY + (kFootH - s.h) / 2, s.w, s.h});
+            x += s.w + 14;
         }
+        Widget* start = Primary(L"Start");
+        Link(L"Choose part by part", [this] { GoLater(Step::Parts, true); });
+        return start;
+    }
+
+    void Pick(int level) {
+        set_ = parts::Preset(level);
+        ShowPick(true);
+    }
+    void ShowPick(bool animate) {
+        const int level = parts::Level(set_);
+        for (int i = 0; i < 3; ++i)
+            if (AnswerCard* c = cards_[static_cast<size_t>(i)]) c->Select(level == i + 1, animate);
+        if (AnimFloat::ReducedMotion()) DrawBow();
+    }
+
+    void DrawBow() {
+        if (finished_ || step_ != Step::Ask) return;
+        // A set of one's own lights as many bands as it has of the parts.
+        const int level = parts::Level(set_);
+        const int bands = level ? level : parts::Library(set_) ? 2 : 1;
+        const double now = AnimFloat::Now();
+        if (bowSince_ < 0) bowSince_ = now;
+        const bool still = AnimFloat::ReducedMotion();
+        for (int i = 0; i < 3; ++i) {
+            // One after another when the window opens.
+            const float to = i < bands && (still || now - bowSince_ > 200 + i * 350) ? 1.0f : 0.0f;
+            float& l = light_[static_cast<size_t>(i)];
+            l = still ? to : l + (to - l) * 0.14f;
+        }
+        const float scale = std::min(host_.Scale(), 1.5f);  // soft light: more pixels would not show
+        bow_.Render(static_cast<UINT>(kW * scale), static_cast<UINT>(kH * scale), 8 + static_cast<float>((now - bowSince_) / 1000), light_,
+                    P().bgBase.D2D(), Theme::Get().Mode() == ThemeMode::Light);
+        if (page_) page_->Invalidate();
+    }
+
+    // --- part by part --------------------------------------------------------------------------------
+
+    Widget* BuildParts() {
+        constexpr float kLeftW = 366;
+        preview_ = page_->At<Preview>(Rect{kEdge + kLeftW + kEdge - 2, 0, kW - 2 * kEdge - kLeftW + 2, kH});
+        preview_->Show(set_, false);
+        Heading({kEdge, 36, kLeftW, 0}, L"Put your Moonbow together");
+        presets_ = page_->At<Segmented>(Rect{kEdge, 148, kLeftW, 38},
+                                        std::vector<Choice>{{Tr(L"Player"), "1", {}}, {Tr(L"Library"), "2", {}}, {Tr(L"Everything"), "3", {}}},
+                                        parts::Level(set_) - 1);
+        presets_->segmentWidth = kLeftW / 3;
+        presets_->onChange = [this](int i) {
+            set_ = parts::Preset(i + 1);
+            for (auto& [part, row] : rows_) row->Set(set_[part]);
+            preview_->Show(set_, true);
+        };
+        float y = 200;
+        for (int i = 0; i < parts::kCount; ++i) {
+            const settings::Item* item = settings::FindItem(parts::kKeys[i]);
+            if (!item || item->hidden) continue;
+            std::wstring text = item->Summary(Lang());
+            if (!text.empty() && text.back() == L'.') text.pop_back();  // a caption here, not a sentence under a row
+            const parts::Part part = static_cast<parts::Part>(i);
+            auto* row = page_->At<SwitchRow>(Rect{kEdge, y, kLeftW, 54}, item->icon, item->Label(Lang()), std::move(text), set_[i],
+                                             [this, part](bool on) {
+                                                 set_[part] = on;
+                                                 presets_->SetSelected(parts::Level(set_) - 1);
+                                                 preview_->Show(set_, true);
+                                             });
+            row->first = rows_.empty();
+            rows_.push_back({part, row});
+            y += 54;
+        }
+        Widget* start = Primary(L"Start");
+        Link(L"Back", [this] { Back(); });
+        return start;
+    }
+
+    // --- folders ---------------------------------------------------------------------------------------
+
+    Widget* BuildFolders() {
+        constexpr float kBoxW = 620, kRowH = 64, kGap = 8;
+        const float x = (kW - kBoxW) / 2;
+        std::vector<Folder*> shown;
+        for (Folder& f : folders_)
+            if (f.part == parts::kCount || Wants(f.part)) shown.push_back(&f);
+        const bool more = shown.size() < 5;  // the rest in Settings: there is no scrolling here
+        const float rows = static_cast<float>(shown.size() + (more ? 1 : 0)) * (kRowH + kGap) - kGap;
+        float y = std::max(90.0f, std::round((kFootY - rows - 100) / 2));
+        const bool films = Wants(parts::Videos), music = Wants(parts::Music);
+        Heading({x, y, kBoxW, 0}, films && music ? L"Where are your films and music?"
+                                  : films        ? L"Where are your films?"
+                                                 : L"Where is your music?");
+        page_->At<Label>(Rect{x, y + 48, kBoxW, 24}, Tr(L"Moonbow only reads the folders. Nothing is moved or copied."), TextStyle::Large,
+                         Tone::Secondary);
+        y += 100;
+        for (Folder* f : shown) {
+            const std::wstring name = f->part == parts::Videos  ? std::wstring(Tr(L"Videos"))
+                                      : f->part == parts::Music ? std::wstring(Tr(L"Music"))
+                                                                : library::FileNameOf(f->path);
+            f->row = page_->At<SwitchRow>(Rect{x, y, kBoxW, kRowH}, "folder", name.empty() ? f->path : name, Caption(*f), f->on,
+                                          [path = f->path, this](bool on) {
+                                              for (Folder& one : folders_)
+                                                  if (one.path == path) one.on = on;
+                                          });
+            f->row->boxed = true;
+            y += kRowH + kGap;
+            if (f->files < 0) Count(f->path);
+        }
+        if (more) page_->At<AddRow>(Rect{x, y, kBoxW, kRowH})->onClick = [this] { host_.Post([this] { AddFolder(); }); };
+        Widget* done = Primary(L"Finish");
+        Link(L"Later", [this] { host_.Post([this] { Finish(false); }); });
+        auto* back = page_->At<LinkButton>(Rect{}, std::wstring(Tr(L"Back")), TextStyle::Body);
+        back->onClick = [this] { Back(); };
+        const Size s = back->Measure(200, kFootH);
+        page_->Place(back, {kEdge, kFootY + (kFootH - s.h) / 2, s.w, s.h});
+        return done;
+    }
+
+    static std::wstring Caption(const Folder& f) {
+        if (const int broad = TooBroad(f.path))
+            return Tr(broad == 1 ? L"A whole drive: Moonbow would look through all of it. Better pick a folder."
+                                 : L"A system folder: Moonbow would look through all of it. Better pick another.");
+        return f.files < 0 ? f.path : f.path + L" · " + (f.files ? lib::CountFiles(f.files) : std::wstring(Tr(L"empty for now")));
+    }
+
+    void Count(const std::wstring& path) {
+        if (TooBroad(path)) return;
+        TheApp().RunInBackground([path, videos = Wants(parts::Videos), music = Wants(parts::Music)]() -> std::function<void()> {
+            const long long n = CountMedia(path, videos, music);
+            return [path, n] {
+                OnboardingWindow* w = Instance().get();
+                if (!w || w->finished_) return;
+                for (Folder& f : w->folders_)
+                    if (f.path == path) {
+                        f.files = n;
+                        if (f.row) f.row->SetText(Caption(f));
+                    }
+            };
+        });
+    }
+
+    void AddFolder() {
+        const std::wstring picked = PickFolder(host_.Hwnd());
+        if (picked.empty() || finished_) return;
+        for (Folder& f : folders_)
+            if (library::PathKey(f.path) == library::PathKey(picked)) {
+                f.on = true;
+                return Go(Step::Folders, false);
+            }
+        folders_.push_back({picked, parts::kCount, TooBroad(picked) == 0});
+        Go(Step::Folders, false);
+    }
+
+    void AddFolders() {
+        library::MediaLibrary& library = TheApp().library();
+        bool changed = false;
+        for (const Folder& f : folders_)
+            if (f.on && (f.part == parts::kCount || Wants(f.part))) changed |= library.AddRoot(f.path);
+        if (!changed) return;
+        library.Save();
+        // After App::SyncParts, posted when the parts were set: it says what to look for.
+        if (MainWindow* main = TheApp().main()) main->Post([] { TheApp().library().Rescan(); });
     }
 
     Host host_;
     std::function<void()> done_;
-    OnbRoot* root_ = nullptr;
-    SlidingPage* page_ = nullptr;
-    LinkButton* skip_ = nullptr;
-    DButton* back_ = nullptr;
-    DButton* next_ = nullptr;
-    Dots* dots_ = nullptr;
-    TextBox* folderBox_ = nullptr;
-    std::wstring folder_, added_;
-    int step_ = 0;
+    Panel* root_ = nullptr;
+    Page* page_ = nullptr;
+    Step step_ = Step::Ask, before_ = Step::Ask;
+    parts::Set set_ = parts::Preset(2);
+    std::array<AnswerCard*, 3> cards_{};
+    std::vector<std::pair<parts::Part, SwitchRow*>> rows_;
+    Segmented* presets_ = nullptr;
+    Preview* preview_ = nullptr;
+    std::vector<Folder> folders_;
+    gfx::Bow bow_;
+    std::array<float, 3> light_{};
+    double bowSince_ = -1;
     bool finished_ = false;
-    bool folderConfirmed_ = false;
-    bool folderEdited_ = false;  // typed or picked on the first page: kept even on Skip
     ScopedConnection langConn_;
 };
 
@@ -620,7 +739,7 @@ void ShowOnboarding(std::function<void()> done) {
     inst = std::make_unique<OnboardingWindow>(std::move(done));
     if (!inst->Open()) {
         auto failed = std::move(inst);
-        failed->Finish();
+        failed->Finish(false);
     }
 }
 

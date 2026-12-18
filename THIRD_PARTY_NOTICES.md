@@ -80,6 +80,19 @@ have (music, lyrics, subtitle styles, statistics, the installer and others). The
 reference exports in `design/ref` and `design/ref/components` are frames of that file. Juxtopposed does not endorse
 Moonbow, and Moonbow is not affiliated with VLC or VideoLAN.
 
+### Example pictures
+
+The films and covers in the first-run window and the frame behind the subtitle example in Settings
+(`res/images/onboarding.jpg`, `res/images/subtitle-frame.jpg`). Changes: cropped and scaled. Their authors do not
+endorse Moonbow.
+
+| Work | License |
+| --- | --- |
+| [Big Buck Bunny](https://commons.wikimedia.org/wiki/File:BBB-Bunny.png), © 2008 Blender Foundation, www.bigbuckbunny.org | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
+| [Caminandes: Llamigos](https://commons.wikimedia.org/wiki/File:Blender_Foundation_-_Caminandes_-_Episode_3_-_Llamigos_-_Koro_and_Oti_share_more_food_to_eat_at_night.png), Blender Foundation, caminandes.com | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| [Cosmos Laundromat](https://commons.wikimedia.org/wiki/File:Franck_the_caterpillar.jpg), Blender Foundation, gooseberry.blender.org | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Prints by Ohara Koson (1877–1945) from the [Rijksmuseum](https://commons.wikimedia.org/wiki/Category:Prints_by_Ohara_Koson_in_the_Rijksmuseum_Amsterdam): RP-P-2001-735, RP-P-1999-389, RP-P-2000-348, RP-P-1999-503, RP-P-1999-520, RP-P-1999-442 | public domain, CC0 |
+
 ## Used by the website (`site/`)
 
 | Work | License |

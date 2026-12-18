@@ -496,7 +496,7 @@
 {L"As on DVDs", L"Как на DVD"},
 {L"Style", L"Стиль"},
 {L"Subtitle style", L"Стиль субтитров"},
-{L"— Did you see the sky glow?\n— It's a moonbow.", L"— Видел, как светится небо?\n— Это лунная радуга."},
+{L"— Did you eat all the berries?\n— What berries?", L"— Это ты съел все ягоды?\n— Какие ягоды?"},
 {L"Your own style: changed in the settings below.", L"Свой стиль: изменён в настройках ниже."},
 {L"RMS", L"RMS"},
 {L"Peak", L"Пик"},
@@ -855,3 +855,6 @@
 {L"The file is HDR, but HDR is off in Windows, so it is converted to SDR.",
  L"Файл в HDR, но в Windows HDR выключен, поэтому он переводится в SDR."},
 {L"The profile file you chose was not found.", L"Выбранный файл профиля не найден."},
+// the empty player without a library (StartView.cpp)
+{L"Drop a video or music here", L"Перетащите сюда видео или музыку"},
+{L"or open a file, a folder or a link", L"или откройте файл, папку, ссылку"},

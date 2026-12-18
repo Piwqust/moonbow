@@ -116,7 +116,7 @@ std::wstring PickPlaylistSaveFile(const std::wstring& suggestedName);
 using SharedQueue = std::shared_ptr<const std::vector<QueueItem>>;
 SharedQueue ShareQueue(std::vector<QueueItem> items);
 // "Add to playlist" submenu: existing playlists + "New playlist…".
-std::vector<ui::MenuItem> AddToPlaylistMenu(SharedQueue items);
+void AddPlaylistItem(std::vector<ui::MenuItem>& menu, SharedQueue items);  // none without Playlists (core/Parts.h)
 ui::MenuItem Item(const wchar_t* label, const char* icon, std::function<void()> action, bool enabled = true);
 // "Edit Tags…" for the songs among the items, when there are any whose tags can be written.
 void AddTagsItem(std::vector<ui::MenuItem>& menu, const std::vector<QueueItem>& items);

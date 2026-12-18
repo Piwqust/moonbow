@@ -731,6 +731,16 @@ const std::vector<ControlInfo>& AllControls() {
     return kControls;
 }
 
+bool ControlAvailable(ControlId id) {
+    switch (id) {
+        case ControlId::GoHome:
+        case ControlId::RightSidebar: return HasLibrary();
+        case ControlId::Favorite:
+        case ControlId::Playlists: return Has(parts::Playlists);
+        default: return true;
+    }
+}
+
 const ControlInfo& ControlInfoFor(ControlId id) {
     return kControls[static_cast<size_t>(id)];
 }
@@ -1290,6 +1300,7 @@ void ControlBar::ReadStyle() {
 // A right click on a bar item: remove it, then the bar's menu. Not on the volume and speed
 // buttons: their right click mutes and resets the speed.
 void ControlBar::AddItem(ControlId cid) {
+    if (!ControlAvailable(cid)) return;
     std::unique_ptr<Widget> w = CreateControl(cid);
     if (cid != ControlId::Volume && cid != ControlId::Speed && !w->onContextMenu) {
         Widget* raw = w.get();

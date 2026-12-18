@@ -29,6 +29,8 @@ for path in (root / "src").rglob("*.*"):
 code = "\n".join(sources)
 # Keys read by the schema's own mpv builders (Build* functions) count as used.
 builders = schema[: starts[0][0]] if starts else ""
+# The switches of parts::Get, read in a loop over this table.
+parts = (root / "src/core/Parts.cpp").read_text(encoding="utf-8")
 
 unused = []
 for key, chain in items:
@@ -43,7 +45,7 @@ for key, chain in items:
     # main.cpp looks for '\"library.singleInstance\"' in the raw settings text.
     calls = [m.group(1) for m in re.finditer(r'\b(\w+)\([^()]*' + re.escape(needle), code)]
     if any(not c.startswith("Set") for c in calls) or re.search(r'==\s*' + re.escape(needle), code) \
-            or needle in builders or needle.replace('"', '\\"') in code:
+            or needle in builders or needle in parts or needle.replace('"', '\\"') in code:
         continue
     # prefix lookups like GetString("audio.eq" + ...) are rare; report them for a manual look
     unused.append(key)

@@ -7,6 +7,7 @@
 #include "app/Signal.h"
 #include "app/SystemIntegration.h"
 #include "core/Config.h"
+#include "core/Parts.h"
 #include "library/Bookmarks.h"
 #include "library/History.h"
 #include "library/MediaLibrary.h"
@@ -21,6 +22,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -60,6 +62,14 @@ struct ViewState {
 
 const wchar_t* SectionName(Section s);  // English, translate with Tr()
 const char* SectionIcon(Section s);
+
+// Whether this part of Moonbow is switched on (core/Parts.h). Home and History are there while any part with
+// pages of its own is; without one there is only the player.
+bool Has(parts::Part p);
+bool Has(Section s);
+bool HasLibrary();
+// The part a section belongs to; nullopt for Home and History.
+std::optional<parts::Part> PartOf(Section s);
 
 // --- application ---------------------------------------------------------------------
 
@@ -171,7 +181,6 @@ public:
     // --- windows --------------------------------------------------------------------
     // `section`: see ShowSettingsWindow (Dialogs.h).
     void OpenSettings(const std::string& category = {}, const std::string& section = {});
-    void ShowOnboarding();
     void Quit();
     // Set once the main window starts closing (mpv shuts down on another thread): from then on
     // nothing may touch the player, and files sent by a new instance are refused.
@@ -292,6 +301,10 @@ private:
     };
     std::vector<NavEntry> nav_{NavEntry{}};
     bool DeadRoute(const Route& r) const;
+    void ApplyLibraryOptions();
+    void SyncParts();
+    parts::Set parts_;  // as last applied (SyncParts)
+    bool partsPosted_ = false;
     int historyPos_ = 0;
     bool playerShown_ = false;
     bool playerPending_ = false;

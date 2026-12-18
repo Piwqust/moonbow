@@ -121,6 +121,8 @@ struct Item {
     bool inferred = false;  // not visible in the design frames (below the fold); chosen by us
     std::string group;      // rows the UI may draw as one widget: "equalizer", "compressor", ...
     std::optional<Condition> enabledWhen;
+    // Switches of the parts of Moonbow the row is about (core/Parts.h): it shows while one of them is on.
+    std::vector<std::string> parts;
     std::vector<MpvMap> mpv;
 
     std::string category;  // filled by the schema

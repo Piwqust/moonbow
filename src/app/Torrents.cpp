@@ -187,6 +187,16 @@ std::string AddOne(const std::wstring& input, bool* added) {
     return hash;
 }
 
+// A torrent came although Torrents are switched off (core/Parts.h): says so and offers to turn them on and go on.
+bool OfferPart(std::function<void()> then) {
+    if (Has(parts::Torrents)) return false;
+    lib::Toast(Tr(L"Torrents are switched off"), "torrent", Tr(L"Turn on"), [then = std::move(then)] {
+        TheApp().config().SetBool(parts::kKeys[parts::Torrents], true);
+        TheApp().main()->Post(then);  // after App::SyncParts, posted by the line above, has started the engine
+    });
+    return true;
+}
+
 }  // namespace
 
 void Start() {
@@ -203,11 +213,14 @@ void Start() {
 }
 
 void ApplySettings() {
+    if (!Has(parts::Torrents)) return;
     Engine::Get().SetLimits(MemoryBytes(), UploadLimit());
     if (Engine::Get().SetProxy(Proxy())) Say(kBadProxy, 8000);
 }
 
-void Reload() { Engine::Get().Reload(); }
+void Reload() {
+    if (Has(parts::Torrents)) Engine::Get().Reload();
+}
 
 void Shutdown() { Engine::Get().Shutdown(); }
 
@@ -218,6 +231,7 @@ bool Any(const std::vector<std::wstring>& inputs) {
 }
 
 void AddOnly(const std::vector<std::wstring>& inputs) {
+    if (OfferPart([inputs] { AddOnly(inputs); })) return;
     int count = 0;
     for (const std::wstring& input : inputs)
         if (torrent::IsTorrentInput(input) && !AddOne(input, nullptr).empty()) ++count;
@@ -232,7 +246,7 @@ void Open(const std::vector<std::wstring>& inputs) {
     std::vector<std::wstring> torrents;
     for (const std::wstring& input : inputs)
         if (torrent::IsTorrentInput(input)) torrents.push_back(input);
-    if (torrents.empty()) return;
+    if (torrents.empty() || OfferPart([inputs] { Open(inputs); })) return;
     bool added = false;
     const std::string hash = AddOne(torrents.front(), &added);
     if (torrents.size() > 1) AddOnly({torrents.begin() + 1, torrents.end()});

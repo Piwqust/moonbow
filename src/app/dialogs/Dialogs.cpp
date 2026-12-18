@@ -201,14 +201,14 @@ public:
         const std::wstring q = library::SearchFold(Trim(query));
         std::vector<std::wstring> groups;
         for (const ActionInfo& a : AllActions()) {
-            if (a.action == Action::None || !a.group || !*a.group) continue;
+            if (a.action == Action::None || !a.group || !*a.group || !Has(a.action)) continue;
             if (std::find(groups.begin(), groups.end(), a.group) == groups.end()) groups.push_back(a.group);
         }
         int shown = 0;
         for (const std::wstring& g : groups) {
             Widget* section = nullptr;
             for (const ActionInfo& a : AllActions()) {
-                if (a.action == Action::None || g != a.group) continue;
+                if (a.action == Action::None || g != a.group || !Has(a.action)) continue;
                 const auto& keys = Bindings(a.action);
                 // Every binding: the first slot, then all the others (as Settings shows them).
                 const std::wstring k1 = JoinKeys(keys, 0, 1);
@@ -930,7 +930,7 @@ void ShowNetworkStreamDialog() {
         int bad = 0;
         const std::wstring text = urls->Text();
         const auto links = ParseLinks(text, &bad);
-        const bool many = links.size() > 1;
+        const bool many = links.size() > 1 && Has(parts::Playlists);
         if (save->visible != many || name->visible != (many && save->Value())) {
             save->visible = many;
             name->visible = many && save->Value();
@@ -1300,6 +1300,8 @@ void ShowAboutDialog(Host* host) {
     links->Add<AboutLink>(Tr(L"mpv and libmpv: GPL 2.0 or later"), L"https://github.com/mpv-player/mpv/blob/master/Copyright");
     links->Add<AboutLink>(Tr(L"FFmpeg: LGPL 2.1 or later"), L"https://ffmpeg.org/legal.html");
     links->Add<AboutLink>(Tr(L"Onest and Inter typefaces: SIL Open Font License 1.1"), L"https://openfontlicense.org");
+    links->Add<AboutLink>(Tr(L"Example films: Blender Foundation, CC BY; example covers: Ohara Koson"),
+                          L"https://github.com/Piwqust/moonbow/blob/main/THIRD_PARTY_NOTICES.md#example-pictures");
 
     // The online services (each off until turned on in Settings › Privacy). TMDB's terms ask for
     // this notice word for word.

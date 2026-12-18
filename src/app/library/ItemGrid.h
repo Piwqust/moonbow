@@ -78,7 +78,7 @@ public:
     std::wstring highlight;    // folded search query: its words are underlined in the texts (VIS-17)
     bool multiSelect = false;  // Ctrl+click toggles an item, Shift+click / Shift+arrows select a range
     bool roundImages = false;  // artist cards
-    bool smallCards = false;   // square cards above a list that matters more
+    bool smallCards = false;   // cards beside something that matters more
     bool thumbs = true;        // Rows: artwork before the title (album pages show only the track number)
     ColumnTitle heads[kHeadCount];
     std::string sort;  // current sort value, marks the sorted column

@@ -25,6 +25,8 @@ than VLC on the same PC ([measurement](qa/perf/compare)).
 
 ## What is inside
 
+- **Only what you need.** The first start asks how much Moonbow you want: only the player, the player with a library, or
+  everything. A part you leave out is gone from the menus and does no work, and one switch brings it back.
 - **Playback.** Every format mpv plays, hardware decoding, HDR, 4K, gapless music and crossfade, A-B loops,
   picture in picture, separate windows, skipping intros and credits, color that fits your screen, 360° video, a zoom
   that goes to the pointer, cameras.

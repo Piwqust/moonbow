@@ -17,7 +17,7 @@ struct HostOptions {
     std::wstring title = L"Moonbow";
     float width = 1280, height = 800;  // DIP, client area
     float minWidth = 480, minHeight = 320;
-    bool resizable = true;
+    bool resizable = true;  // false: on a screen too small for it the window is drawn smaller as a whole
     bool customFrame = true;  // draw our own title bar; Windows keeps shadow + snap
     bool roundCorners = true;
     HWND owner = nullptr;  // owned windows stay above their owner, no taskbar button
@@ -108,7 +108,7 @@ public:
     void RequestRender();
     void RequestLayout();
     // DIP-to-pixel factor: the monitor's DPI / 96, times the --scale test override.
-    float Scale() const { return static_cast<float>(dpi_) / 96.0f * ScaleOverride(); }
+    float Scale() const { return static_cast<float>(dpi_) / 96.0f * ScaleOverride() * fit_; }
     UINT Dpi() const { return dpi_; }  // the monitor's real DPI (window frame metrics)
     Size ClientSize() const;
     // Pixels the window is larger than its client area: the invisible resize band Windows keeps
@@ -295,6 +295,7 @@ private:
     HWND hwnd_ = nullptr;
     HostOptions options_;
     UINT dpi_ = 96;
+    float fit_ = 1;  // below 1: a window of a fixed size drawn smaller, to fit a small screen
     gfx::Surface surface_;
     std::unique_ptr<Widget> root_;
     std::vector<Popup> popups_;

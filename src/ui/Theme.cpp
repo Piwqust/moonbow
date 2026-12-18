@@ -6,8 +6,6 @@ namespace ui {
 
 namespace {
 
-constexpr const wchar_t* kAccentNames[kAccentCount] = {L"White", L"Pearl", L"Silver", L"Steel", L"Graphite"};
-
 Color ToColor(const skin::Rgba& c) {
     return {c.r, c.g, c.b, c.a};
 }
@@ -39,10 +37,6 @@ void Theme::SetSkin(std::shared_ptr<const skin::Skin> s) {
 
 Color Theme::AccentSwatch(int index) const {
     return ToColor(skin::AccentTone(mode_ == ThemeMode::Dark, index));
-}
-
-const wchar_t* Theme::AccentName(int index) {
-    return kAccentNames[std::clamp(index, 0, kAccentCount - 1)];
 }
 
 float Theme::MapRadius(float design) const {

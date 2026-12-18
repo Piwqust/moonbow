@@ -673,11 +673,11 @@ void ShowCommandPalette(bool time) {
         static const char* kQuickKeys[] = {
             "audio.nightMode", "audio.dialogueBoost", "audio.loudnessAutoGain", "audio.normalize", "audio.eq",
             "video.smoothMotion", "subtitles.enabled", "interface.alwaysOnTop",
-            "colorist.enabled", "colorist.gradeOn", "video.colorReport", "general.developerMode",
+            "colorist.gradeOn", "video.colorReport", "general.developerMode",
         };
         for (const char* key : kQuickKeys) {
             const settings::Item* item = settings::FindItem(key);
-            if (!item) continue;
+            if (!item || !cfg.Shown(*item)) continue;
             const std::wstring label = item->Label(lang);
             const bool cur = cfg.GetBool(key);
             MenuItem m{label, Tr(cur ? L"On" : L"Off")};
@@ -722,7 +722,7 @@ void ShowCommandPalette(bool time) {
         MenuItem c{cat.Label(lang)};
         for (const settings::Section& sec : cat.sections)
             for (const settings::Item& it : sec.items) {
-                if (it.hidden || it.Label(lang).empty()) continue;
+                if (!TheApp().config().Shown(it) || it.Label(lang).empty()) continue;
                 MenuItem m{it.Label(lang)};
                 const std::string id = cat.id;
                 const std::wstring q = it.Label(lang);
@@ -767,7 +767,22 @@ void ShowCommandPalette(bool time) {
                    std::move(timeJump));
 }
 
+bool Has(Action a) {
+    switch (a) {
+        case Action::GoHome:
+        case Action::ToggleSidebar:
+        case Action::Search:
+        case Action::Back:
+        case Action::Forward: return HasLibrary();
+        case Action::ToggleFavorite: return Has(parts::Playlists);
+        case Action::PlayOnTv: return Has(parts::Tv);
+        case Action::AudioMeters: return Has(parts::Meters);
+        default: return std::wcscmp(Info(a).group, L"Colorist") != 0 || Has(parts::Colorist);
+    }
+}
+
 bool Enabled(Action a) {
+    if (!Has(a)) return false;
     const PlayerState& s = PS();
     switch (a) {
         case Action::Snapshot:
@@ -832,6 +847,7 @@ bool Enabled(Action a) {
 }
 
 void Run(Action a) {
+    if (!Has(a)) return;
     App& app = TheApp();
     Player& p = app.player();
     MainWindow* w = Win();

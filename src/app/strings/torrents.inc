@@ -52,3 +52,4 @@
 {L"The list of files is not here yet: open to try again", L"Списка файлов пока нет: откройте, чтобы попробовать ещё раз"},
 {L"Continue watching", L"Продолжить просмотр"},
 {L"Play all", L"Воспроизвести всё"},
+{L"Torrents are switched off", L"Торренты выключены"},

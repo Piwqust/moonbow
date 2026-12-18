@@ -255,7 +255,7 @@ public:
         }
         std::wstring group;
         for (const ActionInfo& info : AllActions()) {
-            if (info.action == Action::None) continue;
+            if (info.action == Action::None || !Has(info.action)) continue;
             if (group != info.group) {
                 group = info.group;
                 auto* g = Add<PadLabel>(Tr(info.group), TextStyle::Large, Tone::Tertiary);

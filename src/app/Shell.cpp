@@ -39,7 +39,24 @@ public:
             if (!owner_->InPlayer()) TheApp().ShowPlayer(false);
             TheApp().Navigate(Route{section_, section_ == Section::Music ? lib::LastMusicTab() : std::wstring()});
         };
+        onContextMenu = [this](const MouseEvent& e) {
+            std::vector<MenuItem> items;
+            if (const auto part = PartOf(section_)) {
+                MenuItem off{Fmt(Tr(L"Remove “{0}”"), {Tr(SectionName(section_))}), L"", "remove"};
+                off.action = [key = parts::kKeys[*part], name = std::wstring(Tr(SectionName(section_)))] {
+                    TheApp().config().SetBool(key, false);
+                    ShowToast(TheApp().main(), Fmt(Tr(L"“{0}” is switched off. What it stored stays."), {name}), "view", 6000,
+                              Tr(L"Undo"), [key] { TheApp().config().SetBool(key, true); });
+                };
+                items.push_back(std::move(off));
+            }
+            MenuItem all{Tr(L"What's in Moonbow…"), L"", "settings"};
+            all.action = [] { TheApp().OpenSettings("general", "parts"); };
+            items.push_back(std::move(all));
+            ShowContextMenu(GetHost(), {e.x, e.y}, std::move(items));
+        };
     }
+    Section Sec() const { return section_; }
     bool Selected() const {
         return (owner_->InPlayer() || !TheApp().PlayerShown()) && TheApp().route().section == section_;
     }
@@ -82,8 +99,9 @@ public:
         onClick = [this] {
             std::vector<MenuItem> items;
             // It opens a folder picker: the ellipsis, as in the library's "⋯" menu.
-            items.push_back({Tr(L"Add Folder to Library…"), L"", "new-folder", false, true, false, false,
-                             [] { lib::AddFolderToLibrary(); }});
+            if (Has(parts::Videos) || Has(parts::Music))
+                items.push_back({Tr(L"Add Folder to Library…"), L"", "new-folder", false, true, false, false,
+                                 [] { lib::AddFolderToLibrary(); }});
             items.push_back({Tr(L"Open file"), ShortcutText(Action::OpenFile), "file", false, true, false, false,
                              [] { Run(Action::OpenFile); }});
             items.push_back({Tr(L"Open folder"), ShortcutText(Action::OpenFolder), "folder", false, true, false, false,
@@ -92,8 +110,9 @@ public:
                              false, false, [] { Run(Action::OpenNetwork); }});
             items.push_back({Tr(L"Open a camera"), L"", "capture-device", false, true, false, false,
                              [] { Run(Action::OpenCamera); }});
-            items.push_back({Tr(L"Add torrent"), L"", "torrent", false, true, false, false,
-                             [] { torrents::ShowAddDialog(); }});
+            if (Has(parts::Torrents))
+                items.push_back({Tr(L"Add torrent"), L"", "torrent", false, true, false, false,
+                                 [] { torrents::ShowAddDialog(); }});
             ShowMenu(GetHost(), rect, std::move(items), Place::Below, 220);
         };
     }
@@ -167,6 +186,12 @@ std::wstring FolderNameOf(const std::wstring& path) {
     return FileNameOf(path.substr(0, slash));
 }
 
+// The page the title bar's folder name leads to.
+Section SectionOf(const QueueItem& item) {
+    if (torrent::IsStreamUrl(item.path)) return Section::Torrents;
+    return library::KindOf(item.path) == library::MediaKind::Audio ? Section::Music : Section::Videos;
+}
+
 }  // namespace
 
 // --- TitleBar ---------------------------------------------------------------------------
@@ -204,9 +229,7 @@ TitleBar::TitleBar(MainWindow* window) : window_(window) {
             TheApp().Navigate(Route{Section::Torrents, Utf8ToWide(hash)});
         } else if (item && item->path.find(L"://") == std::wstring::npos) {
             const size_t slash = item->path.find_last_of(L"\\/");
-            const Section section =
-                library::KindOf(item->path) == library::MediaKind::Audio ? Section::Music : Section::Videos;
-            if (slash != std::wstring::npos) TheApp().Navigate(Route{section, item->path.substr(0, slash)});
+            if (slash != std::wstring::npos) TheApp().Navigate(Route{SectionOf(*item), item->path.substr(0, slash)});
         }
     };
     crumb_->Add<IconView>("folder", 20, Tone::Secondary);
@@ -257,7 +280,10 @@ void TitleBar::Refresh() {
                                                              : FolderNameOf(item->path);
     // Only what changed is laid out again: this also runs for every size change of the window.
     bool changed = false;
-    const bool crumbShown = app.PlayerShown() && !folder.empty();
+    const bool crumbShown = app.PlayerShown() && !folder.empty() && Has(SectionOf(*item));
+    const bool sidebar = HasLibrary();
+    changed |= sidebarBtn_->visible != sidebar;
+    sidebarBtn_->visible = sidebar;
     changed |= crumb_->visible != crumbShown;
     crumb_->visible = crumbShown;
     crumbLabel_->SetText(folder);
@@ -311,19 +337,23 @@ void TitleBar::ShowAppMenu() {
         m.action = [a] { Run(a); };
         return m;
     };
-    if (TheApp().PlayerShown()) {
+    if (TheApp().PlayerShown() && HasLibrary()) {
         items.push_back(item(L"Library", "home", Action::GoHome));
         items.push_back(MenuItem::Separator());
     }
     items.push_back(item(L"Open file", "file", Action::OpenFile));
     items.push_back(item(L"Open folder", "folder", Action::OpenFolder));
     items.push_back(item(L"Open network stream", "streaming", Action::OpenNetwork));
-    MenuItem addTorrent{Tr(L"Add torrent"), L"", "torrent"};
-    addTorrent.action = [] { torrents::ShowAddDialog(); };
-    items.push_back(std::move(addTorrent));
-    MenuItem addFolder{Tr(L"Add Folder to Library…"), L"", "new-folder"};
-    addFolder.action = [] { lib::AddFolderToLibrary(); };
-    items.push_back(std::move(addFolder));
+    if (Has(parts::Torrents)) {
+        MenuItem addTorrent{Tr(L"Add torrent"), L"", "torrent"};
+        addTorrent.action = [] { torrents::ShowAddDialog(); };
+        items.push_back(std::move(addTorrent));
+    }
+    if (Has(parts::Videos) || Has(parts::Music)) {
+        MenuItem addFolder{Tr(L"Add Folder to Library…"), L"", "new-folder"};
+        addFolder.action = [] { lib::AddFolderToLibrary(); };
+        items.push_back(std::move(addFolder));
+    }
     // What acts on the open file shows only with one: two greyed rows in the library are noise.
     if (Enabled(Action::OpenSubtitles)) items.push_back(item(L"Add subtitles", "subtitles", Action::OpenSubtitles));
     if (Enabled(Action::ShowInfo)) items.push_back(item(L"Media information", "info", Action::ShowInfo));
@@ -356,7 +386,8 @@ NavSidebar::NavSidebar() {
         Add<NavItem>(s, this);
     Add<AddItem>(this);
     width = Length::Px(200);
-    routeConn_ = Connect(TheApp().routeChanged, [this] { Invalidate(); });
+    Refresh();
+    routeConn_ = Connect(TheApp().routeChanged, [this] { Refresh(); });
     langConn_ = Connect(TheApp().languageChanged, [this] { SetCollapsed(collapsed_); });  // the rail's tooltips
 }
 
@@ -386,6 +417,11 @@ void NavSidebar::FitWindow(float windowW) {
 }
 
 void NavSidebar::Refresh() {
+    for (auto& c : Children())
+        if (auto* item = dynamic_cast<NavItem*>(c.get()); item && item->visible != Has(item->Sec())) {
+            item->visible = !item->visible;
+            InvalidateLayout();
+        }
     Invalidate();
 }
 

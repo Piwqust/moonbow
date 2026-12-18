@@ -98,6 +98,8 @@ void WheelVolume(float delta, bool toast);
 // Speaker icon for a volume level ("close_value-none" when muted).
 const char* VolumeIcon(double volume, bool mute);
 bool Enabled(Action a);
+// Whether the command belongs to Moonbow as it is set up (core/Parts.h); one that doesn't is listed nowhere.
+bool Has(Action a);
 // The command palette (Ctrl+K) over the main window. `time`: only the jump to a typed time (Ctrl+G).
 void ShowCommandPalette(bool time = false);
 

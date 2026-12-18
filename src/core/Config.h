@@ -64,6 +64,8 @@ public:
     // Evaluates the item's enabledWhen condition (true when it has none).
     bool IsEnabled(const settings::Item& item) const;
     bool IsEnabled(std::string_view key) const;
+    // Whether the row is in the Settings window: not hidden, and its part of Moonbow is on (Item::parts).
+    bool Shown(const settings::Item& item) const;
 
     // --- Writes ------------------------------------------------------------------------------
     // Validates against the schema. Returns false (and changes nothing) for unknown keys,

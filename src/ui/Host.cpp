@@ -420,6 +420,10 @@ bool Host::Create(const HostOptions& options) {
     // Never larger than the work area (minus a margin), as the Settings window already did by hand.
     int x = CW_USEDEFAULT, y = CW_USEDEFAULT, w = 0, h = 0;
     auto place = [&] {
+        fit_ = 1;
+        if (!options.resizable)  // 1920x1080 at 150 % leaves 680 DIP of the 760 that the first run takes
+            fit_ = std::min({1.0f, static_cast<float>(work.right - work.left) / ((options.width + 24) * Scale()),
+                             static_cast<float>(work.bottom - work.top) / ((options.height + 24) * Scale())});
         const int margin = static_cast<int>(std::lround(24 * Scale()));
         w = std::max(static_cast<int>(std::lround(options.minWidth * Scale())),
                      std::min(static_cast<int>(std::lround(options.width * Scale())),

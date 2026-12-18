@@ -273,7 +273,7 @@ bool Config::IsDefault(std::string_view key) const {
 size_t Config::ModifiedCount() const {
     size_t n = 0;
     for (const Item* item : settings::AllItems())
-        if (item->HasValue() && !item->hidden && !IsDefault(item->key)) ++n;
+        if (item->HasValue() && Shown(*item) && !IsDefault(item->key)) ++n;
     return n;
 }
 
@@ -323,6 +323,11 @@ bool Config::IsEnabled(const Item& item) const {
 bool Config::IsEnabled(std::string_view key) const {
     const Item* item = settings::FindItem(key);
     return item && IsEnabled(*item);
+}
+
+bool Config::Shown(const Item& item) const {
+    return !item.hidden && (item.parts.empty() || std::any_of(item.parts.begin(), item.parts.end(),
+                                                              [this](const std::string& key) { return GetBool(key); }));
 }
 
 // --- Writes -----------------------------------------------------------------------------------

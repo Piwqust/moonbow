@@ -461,7 +461,7 @@ private:
     void RebuildPalette() {
         grid_->ClearChildren();
         for (const ControlInfo& c : AllControls()) {
-            if (c.id == ControlId::PlayPause) continue;
+            if (c.id == ControlId::PlayPause || !ControlAvailable(c.id)) continue;
             if (!Repeatable(c.id) && std::find(seq_.begin(), seq_.end(), c.id) != seq_.end()) continue;
             grid_->Add<PaletteCell>(this, c.id);
         }

@@ -49,7 +49,6 @@ public:
 
     // Swatch shown in accent pickers for tone `index` in the current mode.
     Color AccentSwatch(int index) const;
-    static const wchar_t* AccentName(int index);  // English, for i18n lookup
 
     // A design radius (2, 4, 6, 12, 14: DESIGN.md section 3) as the skin sets it; any other value
     // (pills, circles, thumbs) is geometry and passes unchanged. Painter applies it.

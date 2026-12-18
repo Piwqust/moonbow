@@ -32,6 +32,8 @@ struct ControlInfo {
 };
 
 const std::vector<ControlInfo>& AllControls();
+// False for a button of a part of Moonbow that is switched off (core/Parts.h): it keeps its place, unseen.
+bool ControlAvailable(ControlId id);
 const ControlInfo& ControlInfoFor(ControlId id);
 
 // Which items sit left and right of the seek bar.

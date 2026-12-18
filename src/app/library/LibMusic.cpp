@@ -313,9 +313,7 @@ public:
             m.push_back(Item(L"Play All", "playback", [q, name] { PlayInOrder(*q, name); }));
             m.push_back(Item(L"Shuffle", "shuffle_right", [q, name] { PlayShuffled(*q, name); }));
             m.push_back(Item(L"Add to Queue", "queue", [q] { AddToQueue(*q); }));
-            MenuItem pl = Item(L"Add to Playlist", "playlist", nullptr);
-            pl.submenu = AddToPlaylistMenu(q);
-            m.push_back(std::move(pl));
+            AddPlaylistItem(m, q);
             m.push_back(MenuItem::Separator());
         }
         m.push_back(Item(L"Rescan Library", "refresh", [] { RescanLibrary(); }, !TheApp().library().Scanning()));
@@ -491,9 +489,7 @@ private:
         m.push_back(Item(L"Shuffle", "shuffle_right", [q, name] { PlayShuffled(*q, name); }));
         m.push_back(Item(L"Play Next", "next_twotone", [q] { PlayNext(*q); }));
         m.push_back(Item(L"Add to Queue", "queue", [q] { AddToQueue(*q); }));
-        MenuItem pl = Item(L"Add to Playlist", "playlist", nullptr);
-        pl.submenu = AddToPlaylistMenu(q);
-        m.push_back(std::move(pl));
+        AddPlaylistItem(m, q);
         if (kind == EntryKind::Album) AddTagsItem(m, *q);
         ShowContextMenu(GetHost(), at, std::move(m));
     }

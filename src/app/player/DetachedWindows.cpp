@@ -81,8 +81,9 @@ const PanelDef* FindDef(const std::string& id) {
 }
 
 bool Available(const PanelDef& d) {
-    if (d.colorist) return Settings().GetBool("colorist.enabled");
-    return !d.audio || audio::ProcessLoopbackSupported();
+    if (d.colorist) return Has(parts::Colorist);
+    // The visualization is the music view's own; the others are the meters.
+    return !d.audio || (audio::ProcessLoopbackSupported() && (Has(parts::Meters) || std::string(d.id) == "viz"));
 }
 
 // --- where the windows were (windows.json) ------------------------------------------------------
@@ -597,7 +598,7 @@ void CloseWindow(const PanelDef& def) {
 // The windows that follow a Settings row; the scopes go when the colorist's tools are turned off.
 void Sync() {
     for (const PanelDef& d : kPanels) {
-        if (d.colorist && !Available(d)) {
+        if (!Available(d)) {
             CloseWindow(d);
             continue;
         }
@@ -717,6 +718,10 @@ void InitDetachedWindows() {
     token = Settings().Subscribe("interface.", [](const std::string& key) {
         if (key == "interface.controlsWindow" || key == "interface.metersWindow")
             if (MainWindow* main = TheApp().main()) main->Post(Sync);
+    });
+    static Config::Token meters = 0;
+    meters = Settings().Subscribe(parts::kKeys[parts::Meters], [](const std::string&) {
+        if (MainWindow* main = TheApp().main()) main->Post(Sync);
     });
     static Config::Token colorist = 0;
     colorist = Settings().Subscribe("colorist.", [](const std::string& key) {
