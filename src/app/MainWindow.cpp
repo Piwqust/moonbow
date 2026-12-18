@@ -376,7 +376,7 @@ bool FullscreenWithoutControls(const MainWindow* w) {
 void MainWindow::WatchMinimized(bool minimized) {
     Player& p = TheApp().player();
     if (minimized && !minimizedPause_ && TheApp().config().GetBool("playback.pauseOnMinimize") && p.State().fileLoaded &&
-        p.State().hasVideo && !p.State().paused && !p.State().eof) {
+        p.State().hasVideo && !p.State().paused && !p.State().eof && !p.Remoted()) {
         p.SetPause(true);
         minimizedPause_ = p.Touches();
     } else if (!minimized && minimizedPause_) {

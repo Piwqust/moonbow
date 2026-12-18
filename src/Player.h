@@ -257,7 +257,33 @@ public:
     double OutputGain() const;  // mpv's software gain, (volume / 100)^3; 0 when muted
     static constexpr double kTapVolume = 0.001;
 
+    // A TV plays the file instead (app/Cast.h): pauses, seeks and the volume go to it, State() shows what it
+    // reports, and mpv waits at the file, paused. Null: mpv plays again, from where the TV was.
+    class Remote {
+    public:
+        virtual ~Remote() = default;
+        virtual void OnPause(bool paused) = 0;
+        virtual void OnSeek(double seconds) = 0;
+        virtual void OnVolume(double volume) = 0;  // 0..100, 0 when muted
+    };
+    struct RemoteState {
+        double position = 0, volume = -1;  // volume < 0: not told
+        bool paused = false, buffering = false, ended = false;
+    };
+    void SetRemote(Remote* remote);
+    bool Remoted() const { return remote_ != nullptr; }
+    void ShowRemote(const RemoteState& r);  // ProcessEvents reports what changed
+
 private:
+    // The TV has told of the loaded file: its position counts, not mpv's.
+    bool RemoteShown() const { return remote_ && remoteSerial_ != 0 && remoteSerial_ == state_.loadSerial; }
+    void SeekRemote(double seconds);
+    Remote* remote_ = nullptr;
+    uint64_t remoteSerial_ = 0;
+    unsigned remoteChanges_ = 0;
+    double ownVolume_ = 100, followedTo_ = 0;
+    bool ownMute_ = false;
+
     // Crossfade between songs (audio/Crossfader.h). Settings arrive as the pseudo options
     // "user-data/moonbow/crossfade" (seconds, 0 = off) and "user-data/moonbow/crossfade-albums".
     bool CrossfadeOption(const std::string& name, const std::string& value);

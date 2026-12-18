@@ -24,6 +24,7 @@
 #include "library/MediaTypes.h"
 #include "library/SeriesOverrides.h"
 #include "ui/Theme.h"
+#include "app/Cast.h"
 #include "app/I18n.h"
 #include "app/MainWindow.h"
 #include "app/player/DetachedWindows.h"
@@ -859,7 +860,7 @@ void App::OnPlayerEvents() {
     }
     if ((changes & kChangeFile) && s.fileLoaded) fitPending_ = true;
     if (changes & (kChangeVideoSize | kChangeFile)) FitIfPending();
-    if (changes & kChangeVolume) config_.SetDouble("audio.lastVolume", std::round(s.volume));
+    if ((changes & kChangeVolume) && !player_.Remoted()) config_.SetDouble("audio.lastVolume", std::round(s.volume));
     if (playerPending_ && main_) {
         main_->RequestLayout();  // the unseen player places the video window for the new file
         CheckPlayerHold();
@@ -1517,6 +1518,7 @@ void App::SyncNextInPlayer(bool force) {
     // A station never ends by itself: with an entry waiting, mpv would move on the moment the stream is cut and the
     // station would be skipped instead of opened again (ReconnectLiveStream).
     if (const QueueItem* now = queue_.CurrentItem(); i >= 0 && now && now->live) i = -1;
+    if (player_.Remoted()) i = -1;  // mpv stands still: OnPlaybackEnded opens the next one
     queuedIndex_ = i;
     player_.QueueNext(i >= 0 ? queue_.Items()[static_cast<size_t>(i)].path : std::wstring());
 }
@@ -1975,6 +1977,7 @@ void App::BeginQuit() {
     SaveWindowPlacement();
     // The separate windows close with the app and open again next time.
     CloseDetachedWindows();
+    Cast::Get().Quit();
     quitting_ = true;
     desktop::SyncScreenRate();
     if (saveCancel_) *saveCancel_ = true;
@@ -2456,6 +2459,26 @@ bool App::AutomationCommand(const std::wstring& command, std::string* reply) {
         }
         ShowTagDialog(std::move(paths));
         r = "tags " + arg;
+        return true;
+    }
+
+    if (verb == "cast") {  // cast [<part of a device's name>|off|seek <seconds>]: what is found and how it goes
+        Cast& c = Cast::Get();
+        static bool looking = false;
+        if (!std::exchange(looking, true)) c.Look(true);
+        if (arg == "off") c.Stop();
+        if (arg.rfind("seek ", 0) == 0) player_.SeekAbsolute(atof(arg.c_str() + 5), true);
+        for (const cast::Device& d : c.Devices()) {
+            r += WideToUtf8(d.name) + " (" + WideToUtf8(d.model) + ")\n";
+            if (!arg.empty() && d.name.find(warg) != std::wstring::npos) {
+                c.Start(d);
+                break;
+            }
+        }
+        const PlayerState& s = player_.State();
+        r += "on=" + WideToUtf8(c.DeviceName()) + "\nstate=" + WideToUtf8(c.StateText()) + "\nposition=" + std::to_string(s.position) +
+             "\npaused=" + (s.paused ? "1" : "0") + "\nvolume=" + std::to_string(s.volume) + "\neof=" + (s.eof ? "1" : "0") +
+             "\nbuffering=" + (s.buffering ? "1" : "0") + "\npath=" + WideToUtf8(s.path);
         return true;
     }
 

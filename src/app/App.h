@@ -207,6 +207,8 @@ public:
     // results use. Made on the UI thread; a post after the app has ended goes nowhere. For threads that
     // outlive one job: the audio-focus watcher, the loudness scan.
     std::function<void(std::function<void()>)> UiPoster();
+    // Playback went to a TV or came back (app/Cast.h).
+    void CastChanged() { SyncNextInPlayer(); }
     void SaveWindowPlacement();
     // Writes the stores that changed. `periodic` (the 3 s timer): while a file plays, History only
     // every 30 s, as its position changes all the time.

@@ -41,7 +41,7 @@ enum class Action : int {
     // The Color grading window, the grade on or off (bypass), before / after, its undo history.
     ColoristGrade, ColoristGradeBypass, ColoristCompare, ColoristGradeUndo, ColoristGradeRedo,
     // What people know from VLC and Media Player Classic.
-    GoToTime, ShowTime, SubtitleHigher, SubtitleLower, SubtitleSyncNext, SubtitleSyncPrev, CopyFrame, SaveAs,
+    GoToTime, PlayOnTv, ShowTime, SubtitleHigher, SubtitleLower, SubtitleSyncNext, SubtitleSyncPrev, CopyFrame, SaveAs,
     OpenCamera, DeleteFile, HidePlayer,
     Count,
 };

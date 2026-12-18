@@ -13,6 +13,7 @@
 #include "app/Shell.h"
 #include "app/player/Colorist.h"
 #include "app/player/GradeView.h"
+#include "app/player/PanelTabs.h"
 #include "app/player/ControlBar.h"
 #include "app/player/DetachedWindows.h"
 #include "app/player/Episodes.h"
@@ -64,6 +65,7 @@ const std::vector<ActionInfo>& Table() {
         {Action::ToggleShuffle, "playback.shuffle", L"Shuffle", L"Playback", {{'H', kNone}}},
         {Action::ABLoop, "playback.ab_loop", L"A-B loop", L"Playback", {{'L', kShift}}},
         {Action::GoToTime, "playback.go_to_time", L"Go to time", L"Playback", {{'G', kCtrl}}},
+        {Action::PlayOnTv, "playback.play_on_tv", L"Play on TV", L"Playback", {}},
         {Action::ShowTime, "playback.show_time", L"Show the time", L"Playback", {{'T', kNone}}},
         // The keyboard's volume keys are Windows' (its flyout), unless audio.volumeKeys (ActionForKey).
         {Action::VolumeUp, "audio.volume_up", L"Volume up", L"Audio", {{VK_UP, kNone}}},
@@ -1003,6 +1005,11 @@ void Run(Action a) {
             Toast(Tr(L"Subtitles shifted to this line"), "subtitles");
             break;
         case Action::GoToTime: ShowCommandPalette(true); break;
+        case Action::PlayOnTv:
+            app.ShowPlayer(true);
+            if (!PlayerPanelOpen(PanelKind::Settings)) TogglePlayerPanel(PanelKind::Settings, {});
+            panel::ShowPanelPage(panel::kPlayCast);
+            break;
         case Action::ShowTime: {
             std::wstring text = Clock(s.position);
             if (s.duration > 0) {

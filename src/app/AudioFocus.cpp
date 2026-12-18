@@ -231,7 +231,7 @@ void OnSound(Change change, DWORD pid) {
     Player& player = TheApp().player();
     const PlayerState& s = player.State();
     if (change == Change::Started) {
-        if (audiofocus::ShouldPause(g_hold, Playing(s))) {
+        if (!player.Remoted() && audiofocus::ShouldPause(g_hold, Playing(s))) {
             player.SetPause(true);
             g_hold = {true, player.Touches()};
             if (MainWindow* w = TheApp().main())

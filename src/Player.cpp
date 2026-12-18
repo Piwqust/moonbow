@@ -504,7 +504,7 @@ unsigned Player::ProcessEvents() {
                 settledSerial_ = state_.loadSerial;
                 holdResume_ = false;
                 loadedPath_ = startedPath_;
-                if (confirmTracks && getAsync_)
+                if ((confirmTracks || remote_) && getAsync_)
                     getAsync_(mpv_, kTracksReply + state_.loadSerial, "track-list", MPV_FORMAT_NODE);
                 state_.eof = false;
                 endReported_ = false;
@@ -592,6 +592,7 @@ unsigned Player::ProcessEvents() {
                 break;
         }
     }
+    changes |= std::exchange(remoteChanges_, 0u);
     if (changes & (kChangeTime | kChangeState)) CheckCrossfade();
     return changes;
 }
@@ -607,22 +608,30 @@ unsigned Player::OnProperty(const mpv_event_property* prop, uint64_t id) {
     };
 
     switch (id) {
-        case kPropTimePos: state_.position = dbl(); return kChangeTime;
+        case kPropTimePos:
+            if (RemoteShown()) return 0;
+            state_.position = dbl();
+            return kChangeTime;
         case kPropDuration: state_.duration = dbl(); return kChangeTime;
         case kPropPause:
-            if (seekHold_) return 0;  // internal pause, no play-button flash
+            if (seekHold_ || remote_) return 0;  // internal pause, no play-button flash
             state_.paused = flag();
             if (!state_.paused) holdResume_ = false;
             SyncCrossfade();
             return kChangeState | CheckEnded();
         case kPropVolume:
+            if (remote_) return 0;
             state_.volume = has ? dbl() : 100.0;
             // Volume 0 from anywhere (the startup volume, a setting) becomes the tap's stand-in.
             if (has && state_.volume <= 0 && signalTap_) SetDouble("volume", kTapVolume);
             if (state_.volume < kTapVolume * 10) state_.volume = 0;  // SetSignalTap's stand-in for 0
             SyncCrossfade();
             return kChangeVolume;
-        case kPropMute: state_.mute = flag(); SyncCrossfade(); return kChangeVolume;
+        case kPropMute:
+            if (remote_) return 0;
+            state_.mute = flag();
+            SyncCrossfade();
+            return kChangeVolume;
         case kPropTitle: state_.title = str(); return kChangeMeta;
         case kPropPath: state_.path = library::PlainPath(str()); return kChangeFile;
         case kPropStart: state_.startAt = has ? std::atof(*static_cast<char**>(prop->data)) : 0.0; return 0;
@@ -642,13 +651,20 @@ unsigned Player::OnProperty(const mpv_event_property* prop, uint64_t id) {
         case kPropContainerFps: state_.videoFps = dbl(); return kChangeVideoSize;
         case kPropSpeed: state_.speed = has ? dbl() : 1.0; SyncCrossfade(); return kChangeState;
         case kPropEof:
+            if (RemoteShown()) return 0;
             state_.eof = flag();
             return kChangeState | CheckEnded();
         case kPropSeekable: state_.seekable = !has || flag(); return kChangeState;
-        case kPropPausedForCache: state_.buffering = flag(); return kChangeState;
+        case kPropPausedForCache:
+            if (RemoteShown()) return 0;
+            state_.buffering = flag();
+            return kChangeState;
         case kPropBuffering: state_.bufferPercent = dbl(); return kChangeState;
         case kPropCacheTime: state_.cacheTime = dbl(); return kChangeTime;
-        case kPropChapter: state_.chapter = has ? i64() : -1; return kChangeChapters;
+        case kPropChapter:
+            if (RemoteShown()) return 0;
+            state_.chapter = has ? i64() : -1;
+            return kChangeChapters;
         case kPropHwdec: state_.hwdec = str(); return kChangeState;
         case kPropVolumeMax: volumeMax_ = has ? dbl() : 100.0; return 0;
         case kPropSpdif: {
@@ -953,12 +969,20 @@ void Player::TogglePause() {
         SetPause(false);
         return;
     }
+    if (remote_) return SetPause(!state_.paused);
     if (state_.eof && state_.paused) Cmd({"seek", "0", "absolute"});
     Cmd({"cycle", "pause"});
 }
 
 void Player::SetPause(bool paused) {
     ++touches_;
+    if (remote_) {
+        state_.paused = paused;
+        if (!paused) state_.eof = holdResume_ = false;
+        remoteChanges_ |= kChangeState;
+        if (startedPath_ == loadedPath_) remote_->OnPause(paused);  // else another file is on its way: it says how it begins
+        return;
+    }
     if (seekHold_) {
         // A key press, audio focus change or unplugged headset wins over auto-resume.
         state_.paused = paused;
@@ -981,6 +1005,7 @@ void Player::SeekAbsolute(double seconds, bool exact) {
     FinishTimelineSeek();
     if (!state_.fileLoaded) return;
     holdResume_ = false;
+    if (remote_) return SeekRemote(seconds);
     CancelCrossfade();
     std::string pos = std::to_string(seconds < 0 ? 0 : seconds);
     Cmd({"seek", pos.c_str(), exact ? "absolute+exact" : "absolute+keyframes"});
@@ -994,6 +1019,10 @@ void Player::SeekTimeline(double seconds, bool exact, bool scrubbing) {
     // Click feedback is immediate, even if a long GOP is still decoding. Only
     // the most recent request can hand the playhead back to mpv on restart.
     state_.seekTarget = std::clamp(seconds, 0.0, state_.duration);
+    if (remote_) {  // the TV goes there when the button is let go
+        if (!scrubbing) SeekRemote(std::exchange(state_.seekTarget, -1.0));
+        return;
+    }
     timelineExact_ = exact;
     scrubbing_ = scrubbing;
     const double now = Seconds();
@@ -1043,6 +1072,7 @@ void Player::SeekRelative(double seconds) {
     FinishTimelineSeek();
     if (!state_.fileLoaded) return;
     holdResume_ = false;
+    if (remote_) return SeekRemote(state_.position + seconds);
     CancelCrossfade();
     std::string delta = std::to_string(seconds);
     // No "+exact": the precision is the "Seek precisely" setting (hr-seek). With it off a step
@@ -1055,6 +1085,11 @@ void Player::SeekChapter(int delta) {
     FinishTimelineSeek();
     if (!state_.fileLoaded || state_.chapters.empty()) return;
     holdResume_ = false;
+    if (remote_) {
+        const int64_t last = static_cast<int64_t>(state_.chapters.size()) - 1, to = state_.chapter + delta;
+        if (to <= last) SeekRemote(to < 0 ? 0 : state_.chapters[static_cast<size_t>(to)].time);
+        return;
+    }
     CancelCrossfade();
     std::string d = std::to_string(delta);
     Cmd({"add", "chapter", d.c_str()});
@@ -1063,7 +1098,7 @@ void Player::SeekChapter(int delta) {
 void Player::FrameStep(bool back) {
     ++touches_;
     FinishTimelineSeek();
-    if (!state_.fileLoaded) return;
+    if (!state_.fileLoaded || remote_) return;
     CancelCrossfade();
     Cmd({back ? "frame-back-step" : "frame-step"});
 }
@@ -1071,12 +1106,24 @@ void Player::FrameStep(bool back) {
 void Player::SetVolume(double volume) {
     if (volume < 0) volume = 0;
     if (volume > volumeMax_) volume = volumeMax_;  // audio.maxVolume
+    if (remote_) {
+        state_.volume = std::min(volume, 100.0);
+        state_.mute = false;
+        remoteChanges_ |= kChangeVolume;
+        remote_->OnVolume(state_.volume);
+        return;
+    }
     state_.volume = volume;  // optimistic, so repeated wheel steps accumulate
     SetDouble("volume", MpvVolume(volume));
 }
 
 void Player::SetMute(bool mute) {
     state_.mute = mute;
+    if (remote_) {
+        remoteChanges_ |= kChangeVolume;
+        remote_->OnVolume(mute ? 0 : state_.volume);
+        return;
+    }
     SetProperty("mute", mute);
 }
 
@@ -1084,7 +1131,67 @@ void Player::ToggleMute() {
     SetMute(!state_.mute);
 }
 
+void Player::SetRemote(Remote* remote) {
+    if (remote == remote_) return;
+    FinishTimelineSeek();
+    CancelCrossfade();
+    if (remote) {
+        ownVolume_ = state_.volume, ownMute_ = state_.mute;
+        remote_ = remote;
+        SetProperty("pause", true);  // State().paused stays what the person wants
+        if (getAsync_ && state_.fileLoaded) getAsync_(mpv_, kTracksReply + state_.loadSerial, "track-list", MPV_FORMAT_NODE);
+        return;
+    }
+    const bool shown = RemoteShown();
+    remote_ = nullptr;
+    remoteSerial_ = 0;
+    state_.volume = ownVolume_, state_.mute = ownMute_;
+    state_.buffering = false;
+    remoteChanges_ |= kChangeState | kChangeVolume | kChangeTime;
+    if (!state_.fileLoaded) return;
+    if (shown && !state_.eof) Cmd({"seek", std::to_string(state_.position).c_str(), "absolute+exact"});
+    if (!state_.eof) SetProperty("pause", state_.paused);
+}
+
+void Player::SeekRemote(double seconds) {
+    if (state_.duration > 0) seconds = std::min(seconds, state_.duration);
+    state_.position = std::max(0.0, seconds);
+    state_.eof = false;
+    remoteChanges_ |= kChangeSeek | kChangeTime;
+    remote_->OnSeek(state_.position);
+}
+
+void Player::ShowRemote(const RemoteState& r) {
+    if (!remote_) return;
+    auto set = [this](auto& value, auto now, unsigned change) {
+        if (value == now) return;
+        value = now;
+        remoteChanges_ |= change;
+    };
+    if (r.volume >= 0 && !(state_.mute && r.volume == 0)) {
+        set(state_.volume, std::round(r.volume), kChangeVolume);
+        set(state_.mute, false, kChangeVolume);
+    }
+    if (!state_.fileLoaded) return;
+    remoteSerial_ = state_.loadSerial;
+    set(state_.paused, r.paused, kChangeState);
+    set(state_.buffering, r.buffering, kChangeState);
+    set(state_.position, r.position, kChangeTime);
+    if (r.ended && !state_.eof) state_.eof = true, remoteChanges_ |= kChangeState | kChangeEnd;
+    if (!state_.chapters.empty()) {
+        int64_t chapter = -1;
+        for (const Chapter& c : state_.chapters) chapter += c.time <= state_.position + 0.01;
+        set(state_.chapter, chapter, kChangeChapters);
+    }
+    // mpv follows in steps: its resume point stays close, and the frame under the card is the scene that plays.
+    if (std::abs(state_.position - followedTo_) > 15 && !state_.eof) {
+        followedTo_ = state_.position;
+        Cmd({"seek", std::to_string(followedTo_).c_str(), "absolute+keyframes"});
+    }
+}
+
 void Player::SetSpeed(double speed) {
+    if (remote_) return;  // TVs play at their own
     if (speed < 0.1) speed = 0.1;
     if (speed > 8.0) speed = 8.0;
     state_.speed = speed;

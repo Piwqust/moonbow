@@ -57,6 +57,7 @@ bool FileOpen(const PlayerState& s) {
 void OnLost(int formFactor) {
     Player& player = TheApp().player();
     const PlayerState& s = player.State();
+    if (player.Remoted()) return;  // the sound is the TV's
     if (!audiodevice::PausesOnLoss(TheApp().config().GetBool("playback.pauseOnDeviceLoss"), FileOpen(s), formFactor)) {
         Log("audio device: the output went away (form factor " + std::to_string(formFactor) + "), nothing to pause");
         return;

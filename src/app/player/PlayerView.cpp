@@ -3,6 +3,7 @@
 #include "Util.h"
 #include "app/Actions.h"
 #include "app/App.h"
+#include "app/Cast.h"
 #include "app/I18n.h"
 #include "app/MainWindow.h"
 #include "app/Shell.h"
@@ -174,6 +175,7 @@ void ShowVideoContextMenu(Host* host, Point at, std::vector<MenuItem> head, std:
         }
         items.push_back(PanelRow(L"Speed", "speed", PanelKind::Settings, panel::SpeedValue(), panel::kPlaySpeed));
         items.push_back(PanelRow(L"Sleep Timer", "sleep", PanelKind::Settings, panel::SleepValue(), panel::kPlaySleep));
+        items.push_back(PanelRow(L"Play on TV", "tv", PanelKind::Settings, Cast::Get().DeviceName(), panel::kPlayCast));
         items.push_back(MenuItem::Separator());
         items.push_back(Item(L"Queue", Action::TogglePlaylist, "list"));
         if (music) {
@@ -672,6 +674,8 @@ PlayerView::PlayerView(MainWindow* window) : window_(window) {
     pip_->visible = false;
     nextEpisode_ = Add<NextEpisodeCard>(window);
     skipChapter_ = Add<SkipChapterButton>(nextEpisode_);
+    castCard_ = AddChild(MakeCastCard());
+    castConn_ = Connect(Cast::Get().changed, [this] { InvalidateLayout(); });
     bar_ = Add<ControlBar>();
     stats_ = std::make_unique<StatsOverlay>(window, [this] { Invalidate(); });
     colorReport_ = std::make_unique<ColorReportOverlay>([this] { Invalidate(); });
@@ -893,6 +897,12 @@ void PlayerView::OnLayout() {
         const float top = bottom - sz.h < v.y + v.h * 0.5f ? v.y + (immersive ? 64.0f : 20.0f) : bottom - sz.h;
         w->Arrange({v.Right() - 24 - sz.w, top, sz.w, sz.h});
     };
+    castCard_->visible = Cast::Get().On() && !pip && !error_->visible;
+    if (castCard_->visible) {
+        const Size sz = castCard_->Measure(std::min(420.0f, v.w - 32), v.h);
+        // Beside the cover of a song, not on it.
+        castCard_->Arrange(audioOnly ? Rect{musicArea.Right() - 24 - sz.w, musicArea.Bottom() - 24 - sz.h, sz.w, sz.h} : v.Center(sz.w, sz.h));
+    }
     nextEpisode_->visible = nextEpisode_->Wanted() && s.fileLoaded && !pip && v.w > 400;
     if (nextEpisode_->visible) place(nextEpisode_, nextEpisode_->Measure(std::min(340.0f, v.w - 48), v.h));
     skipChapter_->visible = skipChapter_->Wanted() && !nextEpisode_->visible && !pip;
@@ -926,7 +936,8 @@ void PlayerView::CoverPicture(bool cover) {
 void PlayerView::Paint(Painter& p) {
     const bool immersive = window_->IsFullscreen() || window_->UiHidden();
     // Black over the picture until it is up (CoverPicture), so mpv's first frames never pop in.
-    const float cover = music_->visible ? 0.0f : 1.0f - picture_.Get();
+    // Dimmed while a TV plays: the still frame here is not what is going on.
+    const float cover = music_->visible ? 0.0f : std::max(1.0f - picture_.Get(), castCard_->visible ? 0.65f : 0.0f);
     if (immersive) {
         if (cover > 0) p.Fill(video_->Inner(true), P().videoBg.Fade(cover));
         return;

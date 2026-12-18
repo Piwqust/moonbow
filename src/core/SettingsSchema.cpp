@@ -2973,6 +2973,7 @@ void BuildSystem(Builder& b) {
               L"Регистрирует Moonbow в Windows для файлов .torrent и magnet-ссылок для текущего пользователя (права администратора не нужны).");
 
     b.Sec("remote", L"Mobile remote", L"Мобильный пульт");
+    b.Text("network.castDevices", L"TVs for tests", L"Телевизоры для проверок").Hidden();  // app/Cast.cpp
     b.Toggle("network.webRemote", L"Enable LAN web remote", L"Включить веб-пульт в локальной сети", false)
         .Desc(L"Control Moonbow from a phone browser on the same Wi-Fi network, protected by a 6-digit PIN.",
               L"Управляйте Moonbow с телефона в той же Wi-Fi сети, с защитой 6-значным PIN-кодом.");

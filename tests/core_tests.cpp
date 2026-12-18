@@ -42,6 +42,7 @@
 #include "../src/net/IpcProtocol.h"
 #include "../src/net/QrCode.h"
 #include "../src/net/OnlineData.h"
+#include "../src/cast/CastData.h"
 #include "../src/net/PodcastData.h"
 #include "../src/net/RadioData.h"
 #include "../src/net/Xml.h"
@@ -6054,6 +6055,7 @@ void TestQrCode() {
 #include "display_color_tests.inc"
 #include "radio_tests.inc"
 #include "podcast_tests.inc"
+#include "cast_tests.inc"
 #include "series_override_tests.inc"
 #include "audiofocus_tests.inc"
 #include "stability_tests.inc"
@@ -6107,6 +6109,9 @@ const TestCase kTests[] = {
     {"tag_reader", TestTagReader},
     {"tag_reader_fuzz", TestTagReaderFuzz},
     {"library_tag_reader", TestLibraryTagReader},
+    {"cast_dlna", TestCastDlna},
+    {"cast_chromecast", TestCastChromecast},
+    {"cast_files", TestCastFiles},
     {"podcast_feed", TestPodcastFeed},
     {"podcast_parts", TestPodcastParts},
     {"tag_writer", TestTagWriter},

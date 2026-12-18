@@ -66,6 +66,7 @@ private:
     ui::Widget* dock_ = nullptr;  // the queue pinned beside the music view (QueueDockSide)
     ui::Widget* pip_ = nullptr;
     NextEpisodeCard* nextEpisode_ = nullptr;
+    ui::Widget* castCard_ = nullptr;
     SkipChapterButton* skipChapter_ = nullptr;
     ControlBar* bar_ = nullptr;
     std::unique_ptr<StatsOverlay> stats_;
@@ -81,7 +82,7 @@ private:
     float thinW_ = 0;
     int thinPx_ = -1;
     uint64_t configToken_ = 0;
-    ScopedConnection playerConn_, screenConn_, liveConn_, langConn_, coloristConn_, sampleConn_;
+    ScopedConnection playerConn_, screenConn_, liveConn_, langConn_, coloristConn_, sampleConn_, castConn_;
 };
 
 // Built by the player module (MusicView.cpp): cover art, blurred backdrop, titles.

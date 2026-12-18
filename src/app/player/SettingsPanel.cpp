@@ -4,6 +4,7 @@
 #include "Util.h"
 #include "app/Actions.h"
 #include "app/App.h"
+#include "app/Cast.h"
 #include "app/I18n.h"
 #include "app/MainWindow.h"
 #include "app/player/ControlBar.h"
@@ -872,6 +873,43 @@ std::unique_ptr<Widget> PlaybackPanel(int id) {
                        [](const std::string& v) { Live().SetAfterFile(v); }, Tr(L"After this file"));
             AddHint(AddSection(page), Tr(L"Once, for the file that plays now. The PC waits 30 seconds, and you can cancel."));
             break;
+        case kPlayCast: {
+            // The network is asked while this page is open.
+            struct Looking : Widget {
+                Looking() { Cast::Get().Look(true); }
+                ~Looking() override { Cast::Get().Look(false); }
+            };
+            page->Add<Looking>();
+            AddChoiceList(
+                page,
+                [] {
+                    Cast& cast = Cast::Get();
+                    std::vector<ChoiceRow> rows(1);
+                    rows[0].label = Tr(L"This PC");
+                    rows[0].checked = !cast.On();
+                    rows[0].select = [] { Cast::Get().Stop(); };
+                    for (const cast::Device& d : cast.Devices()) {
+                        ChoiceRow r;
+                        r.label = d.name;
+                        if (d.model != d.name) r.detail = d.model;
+                        r.checked = cast.On() && cast.DeviceId() == d.id;
+                        r.select = [d] { Cast::Get().Start(d); };
+                        rows.push_back(std::move(r));
+                    }
+                    return rows;
+                },
+                Tr(L"Play on TV"));
+            Label* hint = AddHint(AddSection(page), L"");
+            auto sync = [hint] {
+                const std::wstring text = Tr(Cast::Get().Devices().empty()
+                                                 ? L"Looking for TVs, Chromecasts and speakers… They must be on and in the same network as this PC."
+                                                 : L"Subtitles and the sound track you choose here go along. If Windows asks, allow Moonbow in the network.");
+                if (text != hint->Text()) hint->SetText(text);
+            };
+            sync();
+            page->OnSync(sync);
+            break;
+        }
         case kPlayLoop: {
             Gap(page, 8);
             Widget* s = AddSection(page);
@@ -967,6 +1005,7 @@ std::unique_ptr<Widget> PlaybackPanel(int id) {
             NavRow(page, "sleep", L"Sleep Timer", [] { return LabelOf(SleepOpts(), std::to_string(Live().sleepMinutes)); },
                    kPlaySleep);
             NavRow(page, "replay", L"A-B Loop", LoopText, kPlayLoop);
+            NavRow(page, "tv", L"Play on TV", [] { return Cast::Get().On() ? Cast::Get().DeviceName() : std::wstring(Tr(L"Off")); }, kPlayCast);
             ListRow* remembered = NavRow(page, "bookmark", L"Remembered for this file", nullptr, kPlayRemembered);
             auto sync = [remembered] {
                 const bool on = AnythingRemembered();
@@ -1131,8 +1170,8 @@ std::wstring SettingsPageTitle(PanelKind kind, int page) {
         }
         default: {
             static const wchar_t* k[] = {L"Playback", L"Speed", L"Repeat", L"Sleep Timer", L"A-B Loop", L"Remembered for this file",
-                                         L"After this file"};
-            t = k[std::clamp(page, 0, 6)];
+                                         L"After this file", L"Play on TV"};
+            t = k[std::clamp(page, 0, 7)];
             break;
         }
     }

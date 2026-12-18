@@ -52,7 +52,7 @@ std::wstring SettingsPageTitle(PanelKind kind, int page);
 // Opens an inner page of the open settings panel (Panels.cpp).
 void ShowPanelPage(int page);
 // The inner pages of the playback panel (PanelKind::Settings).
-enum PlaybackPage { kPlaySpeed = 1, kPlayRepeat, kPlaySleep, kPlayLoop, kPlayRemembered, kPlayAfter };
+enum PlaybackPage { kPlaySpeed = 1, kPlayRepeat, kPlaySleep, kPlayLoop, kPlayRemembered, kPlayAfter, kPlayCast };
 // What the playback panel's Speed and Sleep timer rows say ("Normal", "Off"), for the menu.
 std::wstring SpeedValue();
 std::wstring SleepValue();
