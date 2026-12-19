@@ -21,7 +21,7 @@ PLAYER = {
     'subtitles': ('Субтитры', 'Subtitles', 'OpenSubtitles, стили, двое субтитров', 'OpenSubtitles, styles, two at once'),
     'torrents': ('Торренты', 'Torrents', 'Magnet-ссылка играет без загрузки', 'A magnet link plays without a download'),
     'colorist': ('Колорист', 'Colorist', 'Видеоскопы, ложный цвет, LUT', 'Video scopes, false colour, LUTs'),
-    'control': ('Управление', 'Control', '82 команды, пульт с телефона, JSON', '82 commands, phone remote, JSON'),
+    'control': ('Управление', 'Control', '98 команд, пульт с телефона, JSON', '98 commands, phone remote, JSON'),
     'looks': ('Оформление', 'Looks', 'Пять тем, свои скины, отдельные окна', 'Five themes, own skins, separate windows'),
     'privacy': ('Приватность', 'Privacy', 'Что уходит в сеть и что нет', 'What goes online and what never does'),
 }

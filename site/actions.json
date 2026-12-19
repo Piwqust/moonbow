@@ -168,6 +168,30 @@
   "key": "Shift+L"
  },
  {
+  "id": "playback.go_to_time",
+  "name": "Перейти ко времени",
+  "group": "Воспроизведение",
+  "name_en": "Go to time",
+  "group_en": "Playback",
+  "key": "Ctrl+G"
+ },
+ {
+  "id": "playback.play_on_tv",
+  "name": "На телевизор",
+  "group": "Воспроизведение",
+  "name_en": "Play on TV",
+  "group_en": "Playback",
+  "key": ""
+ },
+ {
+  "id": "playback.show_time",
+  "name": "Показать время",
+  "group": "Воспроизведение",
+  "name_en": "Show the time",
+  "group_en": "Playback",
+  "key": "T"
+ },
+ {
   "id": "audio.volume_up",
   "name": "Громче",
   "group": "Аудио",
@@ -288,6 +312,38 @@
   "key": "R"
  },
  {
+  "id": "subtitles.sync_next",
+  "name": "Звучит следующая строка",
+  "group": "Субтитры",
+  "name_en": "The next line is heard now",
+  "group_en": "Subtitles",
+  "key": "Alt+PgDn"
+ },
+ {
+  "id": "subtitles.sync_prev",
+  "name": "Звучит предыдущая строка",
+  "group": "Субтитры",
+  "name_en": "The previous line is heard now",
+  "group_en": "Subtitles",
+  "key": "Alt+PgUp"
+ },
+ {
+  "id": "subtitles.higher",
+  "name": "Субтитры выше",
+  "group": "Субтитры",
+  "name_en": "Subtitles higher",
+  "group_en": "Subtitles",
+  "key": "Alt+↑"
+ },
+ {
+  "id": "subtitles.lower",
+  "name": "Субтитры ниже",
+  "group": "Субтитры",
+  "name_en": "Subtitles lower",
+  "group_en": "Subtitles",
+  "key": "Alt+↓"
+ },
+ {
   "id": "video.fullscreen",
   "name": "Полный экран",
   "group": "Видео",
@@ -326,6 +382,14 @@
   "name_en": "Snapshot",
   "group_en": "Video",
   "key": "Ctrl+Shift+S"
+ },
+ {
+  "id": "video.copy_frame",
+  "name": "Скопировать кадр",
+  "group": "Видео",
+  "name_en": "Copy the frame",
+  "group_en": "Video",
+  "key": "Ctrl+C"
  },
  {
   "id": "video.record",
@@ -432,12 +496,36 @@
   "key": "Ctrl+V"
  },
  {
+  "id": "media.open_camera",
+  "name": "Открыть камеру",
+  "group": "Медиа",
+  "name_en": "Open a camera",
+  "group_en": "Media",
+  "key": ""
+ },
+ {
   "id": "media.open_subtitles",
   "name": "Добавить файл субтитров",
   "group": "Медиа",
   "name_en": "Add subtitle file",
   "group_en": "Media",
   "key": "Ctrl+Shift+L"
+ },
+ {
+  "id": "media.save_as",
+  "name": "Сохранить в MP4, MP3 или GIF…",
+  "group": "Медиа",
+  "name_en": "Save as MP4, MP3 or GIF…",
+  "group_en": "Media",
+  "key": "Ctrl+S"
+ },
+ {
+  "id": "media.delete_file",
+  "name": "Удалить файл в корзину",
+  "group": "Медиа",
+  "name_en": "Move the file to the Recycle Bin",
+  "group_en": "Media",
+  "key": "Shift+Del"
  },
  {
   "id": "media.close",
@@ -566,6 +654,14 @@
   "name_en": "Audio meters",
   "group_en": "App",
   "key": "Ctrl+Shift+M"
+ },
+ {
+  "id": "app.hide",
+  "name": "Пауза и свернуть Moonbow",
+  "group": "Приложение",
+  "name_en": "Pause and hide Moonbow",
+  "group_en": "App",
+  "key": "Shift+Esc"
  },
  {
   "id": "colorist.scopes",

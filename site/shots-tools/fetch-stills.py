@@ -28,6 +28,9 @@ def get(url):
 
 
 stills = json.loads((here / "stills.json").read_text("utf-8"))
+for key, s in stills.items():
+    if "url" in s and not list(out.glob(key + ".*")):  # better at the source than the copy on Commons
+        (out / (key + pathlib.PurePosixPath(s["url"]).suffix)).write_bytes(get(s["url"]))
 missing = {f"File:{s['file']}": key for key, s in stills.items() if not list(out.glob(key + ".*"))}
 if missing:
     query = urllib.parse.urlencode({"action": "query", "format": "json", "titles": "|".join(missing), "prop": "imageinfo",

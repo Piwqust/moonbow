@@ -3,7 +3,7 @@
 What changes for the person using Moonbow, newest first. The release notes on GitHub are taken from here.
 The day-by-day development journal (in Russian) is in [`changelog/`](changelog/README.md).
 
-## Unreleased
+## 0.8.0 (unreleased)
 
 What VLC and Media Player Classic could do and Moonbow could not, one row, key or gesture each. And a first start that
 asks how much of all this you want.
@@ -65,6 +65,8 @@ asks how much of all this you want.
 - **The key layouts of VLC and Media Player Classic** beside YouTube's (Settings → Controls).
 - **`--start=1:30`, `--fullscreen`, `--play-and-exit` and `--enqueue`** on the command line; VLC's `--start-time` works too.
 - **Fixed: "Add to the Moonbow queue" in Explorer** opened the file in place of the one playing.
+- **Fixed: Continue Watching** could be up to five seconds behind when another file was opened over a film, or miss a
+  film that had just been opened.
 
 ## 0.7.0 (2026-12-17)
 

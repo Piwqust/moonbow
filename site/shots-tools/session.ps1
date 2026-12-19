@@ -14,7 +14,7 @@ $ShotsOut = Join-Path $PSScriptRoot $(if ($Lang -eq "en") { "..\shots-raw-en" } 
 # A fresh data folder with the window placed at an exact size (client 1280x800 DIP at 2x = 2560x1600 px
 # plus the frame) and the onboarding skipped. -Settings is merged into settings.json.
 function New-Moonbow([string]$Name, [hashtable]$Settings = @{}, [string[]]$Files = @(), [switch]$NoLibrary) {
-  $data = Join-Path $env:TEMP "moonbow-site2\data-$Name"
+  $data = Join-Path $env:TEMP "moonbow-site2\data-$Lang-$Name"
   if (Test-Path $data) { Remove-Item -Recurse -Force $data }
   New-Item -ItemType Directory -Force $data | Out-Null
   [IO.File]::WriteAllText("$data\ui.json", '{"onboarded":"1","window.placement":"100,60,2660,1700,0"}', $Enc)
@@ -44,7 +44,9 @@ function Shot([int]$Id, [string]$Name, [string]$Title = "") {
 function Watch([int]$Id) {
   foreach ($h in $Demo.history) {
     Cmd $Id "open $($h.file)"; Idle $Id; Start-Sleep -Milliseconds 900
-    Cmd $Id "action playback.jump_$($h.percent)"; Idle $Id; Start-Sleep -Milliseconds 900
+    Cmd $Id "action playback.jump_$([math]::Min(90, $h.percent))"; Idle $Id
+    if ($h.percent -gt 90) { 1..3 | ForEach-Object { Cmd $Id "action playback.seek_forward_long"; Idle $Id } }  # watched: past 95 %
+    Start-Sleep -Milliseconds 900
   }
   Cmd $Id "action media.close"; Idle $Id
 }

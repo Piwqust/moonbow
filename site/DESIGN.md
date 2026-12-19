@@ -67,7 +67,7 @@ archive shots), frame.jpg (orvey), logo.png (res/moonbow.ico).
   (`make-media.mjs` builds a demo library from 27 cohesive stills drawn in orvey, kept in
   %TEMP%\moonbow-site\photos-orvey; `capture.ps1`, `themes.ps1` (five skins, same history),
   `capture-instruments.ps1`). Raw PNGs in `shots-raw/`, page sizes in `modes/` (desktop) and `modes-m/`
-  (4:5 phone crops).
+  (4:5 phone crops). Since 2026-12-19 the stills are real photos, NASA and NOAA footage and old prints, listed in shots-tools/stills.json.
 - Rhythm: hero centred (music window peeking inside the bow; the bow lowers onto it with scroll and spills
   its spectrum on the window edge), modes split (big index left, window right, scale varies per mode),
   palette centred, VS split (giant 0,42 and a ledger), looks mirrored (five real skins, wipe rises as a bow),

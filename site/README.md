@@ -28,13 +28,16 @@ unchanged.
 ## Window screenshots
 
 Real captures of the current `build\Moonbow.exe`, taken in hidden `--automation` instances (nothing shows on
-screen). The demo films, series and albums are made from stills drawn for the site.
+screen). The demo films, series and albums have made-up titles over real photos, NASA and NOAA footage and old prints;
+`shots-tools/stills.json` names each file, its author and licence, and so does `THIRD_PARTY_NOTICES.md`. Never generated
+pictures.
 
 ```powershell
-node site/shots-tools/make-media.mjs --photos <stills folder>      # Russian library (make-media-en.mjs for English)
-powershell -File site/shots-tools/capture.ps1                       # and themes.ps1, capture-instruments.ps1; *-en.ps1
-python site/make-pictures.py                                        # shots-raw*/ -> modes*/ (desktop) and modes-m*/ (phone)
-py -3.12 site/make-page-pictures.py                                 # shots-raw*/ -> pages/img/{ru,en}/ for the inner pages
+py -3.12 site/shots-tools/fetch-stills.py                  # the photos, prints and clips, once
+node site/shots-tools/make-media.mjs --lang ru             # the demo library in %TEMP%\moonbow-site2; then --lang en
+powershell -File site/shots-tools/capture.ps1 -Language ru # and themes.ps1, capture-instruments.ps1; then -Language en
+py -3.12 site/make-pictures.py                             # shots-raw*/ -> modes*/ (desktop) and modes-m*/ (phone)
+py -3.12 site/make-page-pictures.py                        # shots-raw*/ -> pages/img/{ru,en}/ for the inner pages
 ```
 
 `shots-raw*/` (the PNGs) are not committed.

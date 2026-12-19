@@ -70,7 +70,7 @@ mistake? [Open an issue](https://github.com/Piwqust/moonbow/issues).
 ## Install
 
 1. **Installer:** [`Moonbow-windows-x64-setup.exe`](https://github.com/Piwqust/moonbow/releases/latest/download/Moonbow-windows-x64-setup.exe)
-   (about 47 MB), for the current user, no administrator rights.
+   (about 52 MB), for the current user, no administrator rights.
 2. **Portable:** [`Moonbow-windows-x64.zip`](https://github.com/Piwqust/moonbow/releases/latest/download/Moonbow-windows-x64.zip):
    settings and history stay in `Data\` beside `Moonbow.exe`.
 3. **Scoop:**
@@ -92,7 +92,7 @@ The builds are not signed with a paid certificate yet, so SmartScreen asks on th
 | Next subtitles | `V` | Audio meters | `Ctrl+Shift+M` |
 | Video scopes | `Ctrl+Shift+W` | Colour grading | `Ctrl+Shift+A` |
 
-All 94 commands and their keys are in the app under `F1`.
+All 98 commands and their keys are in the app under `F1`.
 
 On the command line: `Moonbow.exe film.mkv --start=1:02:03 --fullscreen --play-and-exit`, and `--enqueue` adds to the
 queue of the window that is open.
@@ -117,4 +117,4 @@ Open an [issue](https://github.com/Piwqust/moonbow/issues/new/choose); English a
 ([CONTRIBUTING.md](CONTRIBUTING.md)). Logs and crash reports are kept on your PC in `%APPDATA%\Moonbow\logs\` and are
 never sent anywhere by themselves: **Settings → General → Diagnostics → Logs and crash reports** opens them.
 
-<p align="center">GNU General Public License v3.0 · <a href="LICENSE">LICENSE</a> · <a href="THIRD_PARTY_NOTICES.md">Third-party notices</a></p>
+<p align="center">GNU General Public License v3.0 · <a href="LICENSE">LICENSE</a> · <a href="THIRD_PARTY_NOTICES.md">Third-party notices</a> · <a href="THIRD_PARTY_NOTICES.md#example-pictures">Photo credits</a></p>

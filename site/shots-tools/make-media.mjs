@@ -16,7 +16,7 @@ const tr = (ru, en) => (lang === 'ru' ? ru : en);
 const root = path.join(os.tmpdir(), 'moonbow-site2');
 const stills = path.join(root, 'stills');
 const out = path.join(root, `media-${lang}`);
-const inst = path.join(root, `instruments-${lang}`);
+const inst = path.join(root, `instruments-${lang}`, tr('Материал', 'Footage'));
 const tmp = path.join(root, 'work');  // what both languages share is made once
 for (const d of [out, inst, tmp]) fs.mkdirSync(d, { recursive: true });
 
@@ -29,14 +29,15 @@ const isClip = (file) => /\.(webm|mp4|ogv)$/.test(file);
 const exists = (f) => fs.existsSync(f) && fs.statSync(f).size > 0;
 const hms = (s) => [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map((n) => String(n).padStart(2, '0')).join(':');
 // 16:9 out of any picture; `up` is the part of the cut that comes off the top (photos keep their subject there).
-const wide = (up = 0.5) => `scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080:(iw-1920)/2:(ih-1080)*${up}`;
+// Without the photo's ICC profile: ffmpeg would write it into the film, and films have none.
+const wide = (up = 0.5) => `sidedata=delete,scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080:(iw-1920)/2:(ih-1080)*${up}`;
 
 // ---- Films and episodes: one still each, 1 frame/s, no sound (cards and the series page only need a frame).
 function film(id, sec, file, up) {
   const made = path.join(tmp, `${id}-${sec}.mp4`);
   if (!exists(made)) {
     const src = still(id);
-    ff([...(isClip(src) ? ['-ss', '6'] : []), '-i', src, '-vf', `select=eq(n\\,0),${wide(up)},format=yuv420p,loop=-1:1,setpts=N/TB`, '-t', String(sec), '-r', '1', '-an',
+    ff([...(isClip(src) ? ['-ss', id === 'jelly' ? '26' : '6'] : []), '-i', src, '-vf', `select=eq(n\\,0),${wide(up)},format=yuv420p,loop=-1:1,setpts=N/TB`, '-t', String(sec), '-r', '1', '-an',
       '-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'stillimage', '-crf', '24', '-g', '600', '-movflags', '+faststart', made], file);
   }
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -56,10 +57,12 @@ card('Китоглав', 'The Shoebill', 2019, 'shoebill2', 5210, 0.4);
 
 const odd = tr('Странные звери', 'Odd Creatures');
 const deep = tr('Глубина', 'The Deep');
-const episode = (show, s, e) => path.join(shows, show, `${show} S0${s}E0${e}.mp4`);
+const episode = (show, s, e, name) => path.join(shows, show, `${show} S0${s}E0${e} ${name}.mp4`);
+const beasts = tr(['Манул', 'Китоглав', 'Долгопят', 'Фенек', 'Кролик', 'Красная панда'], ['Manul', 'Shoebill', 'Tarsier', 'Fennec', 'Rabbit', 'Red Panda']);
+const jellies = tr(['Светящаяся', 'Пятнистая', 'Крапива'], ['The Glowing One', 'The Spotted One', 'The Nettle']);
 [['manul', 2771, 0.35], ['shoebill', 2650, 0.5], ['tarsier', 2904, 0.4], ['fennec', 2770, 0.6], ['rabbit2', 2588, 0.5], ['panda2', 3012, 0.3]]
-  .forEach(([id, sec, up], i) => film(id, sec, episode(odd, 1, i + 1), up));
-[['jelly', 2340], ['spotted', 2512], ['nettle', 2398]].forEach(([id, sec], i) => film(id, sec, episode(deep, 2, i + 1)));
+  .forEach(([id, sec, up], i) => film(id, sec, episode(odd, 1, i + 1, beasts[i]), up));
+[['jelly', 2340], ['spotted', 2512], ['nettle', 2398]].forEach(([id, sec], i) => film(id, sec, episode(deep, 2, i + 1, jellies[i])));
 
 // ---- The hero film: 24 fps, five scenes, chapters, two audio tracks, Russian and English subtitles. The seek preview
 // shows another scene than the playing one; the scene in the middle is real moving footage.
@@ -74,7 +77,9 @@ if (!exists(hero)) {
   const parts = scenes.flatMap(([id, sec, , up], i) => {
     const f = path.join(tmp, `scene${i}.mp4`);
     const src = still(id);
-    if (!exists(f)) ff([...(isClip(src) ? ['-stream_loop', '3'] : ['-loop', '1', '-framerate', '24']), '-i', src, '-t', '10', '-vf', `${wide(up)},fps=24,format=yuv420p`,
+    // The time-lapse at its brightest, four times slower, without the black bars beside its 3:2 picture.
+    const clip = isClip(src);
+    if (!exists(f)) ff([...(clip ? ['-ss', '2'] : ['-loop', '1', '-framerate', '24']), '-i', src, '-t', '10', '-vf', `${clip ? 'setpts=4*(PTS-STARTPTS),crop=ih*3/2:ih,' : ''}${wide(up)},fps=24,format=yuv420p`,
       '-an', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-g', '240', '-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709',
       '-color_trc', 'bt709', f], `scene ${i}`);
     return Array(sec / 10).fill(f);
@@ -89,9 +94,9 @@ if (!exists(hero)) {
   // A line every 6 s for the whole film, so any captured moment has one (30 % falls on line 3, 90 % on line 8).
   const say = {
     ru: ['Тише. Оно потрескивает.', 'Дверь не закрывай, пусть печка тоже посмотрит.', 'Зелёный цвет даёт кислород.', 'Красный тоже, только выше.',
-      'Чайник успеет остыть три раза.', 'Облака обещали к утру.', 'Так может длиться всю ночь.', 'Лунная радуга: луна, дождь и немного терпения.'],
+      'Чайник успеет остыть три раза.', 'Облака обещали к утру.', 'Так может длиться всю ночь.', 'Радуга, только ночью.'],
     en: ['Hush. It crackles.', 'Leave the door open, let the stove watch too.', 'The green comes from oxygen.', 'So does the red, only higher up.',
-      'The kettle will go cold three times.', 'They promised clouds by morning.', 'It can go on like this all night.', 'A moonbow takes a moon, some rain and patience.'],
+      'The kettle will go cold three times.', 'They promised clouds by morning.', 'It can go on like this all night.', 'A rainbow, at night.'],
   };
   const srt = (lines) => {
     const rows = [];
@@ -189,13 +194,14 @@ fs.writeFileSync(track.replace(/\.mp3$/, '.lrc'), ['[ar:Lunar Drift]', `[ti:${tr
   ...lyrics.map(([s, ru, en]) => `[${hms(s).slice(3)}.00]${tr(ru, en)}`)].join('\n'), 'utf8');
 
 // ---- The instruments: a still film for the scopes (full-range JPEG to limited-range BT.709, as films are), the first
-// song as FLAC for the meters, and a torrent nobody has: the app lists it and shows its page without going online.
+// song as FLAC for the meters (as loud as a released one, and in stereo), and a torrent nobody has: the app lists it and shows its page without going online.
 const graded = path.join(inst, `${tr('Домик под сиянием', 'A Cabin under the Lights')} (2026).mp4`);
 if (!exists(graded))
   ff(['-loop', '1', '-framerate', '24', '-i', still('cabin'), '-t', '600', '-vf', `${wide(0.85)},scale=in_range=full:out_range=limited:out_color_matrix=bt709,format=yuv420p`,
     '-c:v', 'libx264', '-preset', 'veryfast', '-tune', 'stillimage', '-crf', '14', '-g', '240', '-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', graded], 'graded');
 const flac = path.join(inst, 'track.flac');
-if (!exists(flac)) ff(['-i', track, '-map', '0', '-c:a', 'flac', '-c:v', 'copy', '-disposition:v', 'attached_pic', flac], 'flac');
+if (!exists(flac)) ff(['-i', track, '-filter_complex', '[0:a]pan=mono|c0=c0,asplit[m][d];[d]adelay=7,volume=0.16[s];[m][s]amerge,pan=stereo|c0=c0+c1|c1=c0-c1,loudnorm=I=-13:TP=-1:LRA=9,aresample=48000[a]',
+  '-map', '[a]', '-map', '0:v', '-c:a', 'flac', '-c:v', 'copy', '-disposition:v', 'attached_pic', flac], 'flac');
 const bencode = (v) => {
   if (typeof v === 'number') return Buffer.from(`i${v}e`);
   if (typeof v === 'string') v = Buffer.from(v, 'utf8');
@@ -205,14 +211,16 @@ const bencode = (v) => {
   return Buffer.concat([Buffer.from('d'), ...keys.flatMap((k) => [bencode(k), bencode(v[k])]), Buffer.from('e')]);
 };
 const piece = 4 * 1024 * 1024;
-const files = tr(['Манул', 'Китоглав', 'Долгопят', 'Фенек', 'Кролик', 'Красная панда'], ['Manul', 'Shoebill', 'Tarsier', 'Fennec', 'Rabbit', 'Red Panda'])
+const files = beasts
   .map((name, i) => ({ length: 1_900_000_000 + ((i * 73_000_007) % 410_000_000), path: [`${odd} S01E0${i + 1} ${name} 1080p.mkv`] }));
 const pieces = Buffer.concat(Array.from({ length: Math.ceil(files.reduce((a, f) => a + f.length, 0) / piece) }, (_, i) => crypto.createHash('sha1').update(`demo-${i}`).digest()));
 const torrent = path.join(inst, `${odd} S01.torrent`);
 fs.writeFileSync(torrent, bencode({ announce: 'udp://tracker.invalid:6969/announce', info: { name: `${odd} S01 1080p`, 'piece length': piece, files, pieces } }));
 
 // What was watched, oldest first: the home page and the series page show where each stopped.
-const history = [[episode(odd, 1, 1), 90], [episode(odd, 1, 2), 90], [rabbit, 20], [moonbow, 60], [episode(deep, 2, 1), 40], [episode(odd, 1, 3), 30], [hero, 30]];
+// Two episodes to the end, the third begun.
+const history = [[episode(odd, 1, 1, beasts[0]), 97], [episode(odd, 1, 2, beasts[1]), 97], [rabbit, 20], [moonbow, 60], [episode(deep, 2, 1, jellies[0]), 40],
+  [episode(odd, 1, 3, beasts[2]), 30], [hero, 30]];
 fs.writeFileSync(path.join(root, `shots-${lang}.json`), JSON.stringify({
   media: out, hero, track, show: odd.toLowerCase(), album: pick(albums[0].album), history: history.map(([file, percent]) => ({ file, percent })), graded, flac, torrent }, null, 1));
 console.log(`media in ${out}`);

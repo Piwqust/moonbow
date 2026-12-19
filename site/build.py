@@ -79,7 +79,7 @@ def nav(slug, lang):
       <button type="button" aria-expanded="false" aria-controls="mega">{'Плеер' if ru else 'The player'}{CHEV}</button>
       <div class="mega" id="mega"><div class="mw"><ul>{items}</ul>
         <div class="pic"><a href="@download" aria-label="{'Установка' if ru else 'Install'}"><img src="%nav.jpg" alt="" width="600" height="385" loading="lazy"></a>
-        <p>{'Версия 0.7.0 от 17 декабря 2026. Около 51 МБ, без прав администратора.' if ru else 'Version 0.7.0 of 17 December 2026. About 51 MB, no administrator rights.'}</p></div></div></div>
+        <p>{'Версия 0.8.0 от 19 декабря 2026. Около 52 МБ, без прав администратора.' if ru else 'Version 0.8.0 of 19 December 2026. About 52 MB, no administrator rights.'}</p></div></div></div>
       <a href="@download"{cur('download')}>{'Установка' if ru else 'Install'}</a><a href="@roadmap"{cur('roadmap')}>{'Планы' if ru else 'Roadmap'}</a>
       <a class="opt" href="@home#vs">{'Сравнение с VLC' if ru else 'vs VLC'}</a>
     </nav>
@@ -100,7 +100,8 @@ def foot(slug, lang):
             + col('Плеер' if ru else 'Player', [(f'@{s}', name(s, lang)) for s in pages[:5]])
             + col('Инструменты' if ru else 'Tools', [(f'@{s}', name(s, lang)) for s in pages[5:]])
             + col('Скачать' if ru else 'Download', [('@download', name('download', lang)), ('https://github.com/Piwqust/moonbow/releases/latest', 'Последняя версия' if ru else 'Latest release'),
-                                                   ('https://github.com/Piwqust/moonbow/blob/main/CHANGELOG.md', 'Список изменений' if ru else 'Changelog')])
+                                                   ('https://github.com/Piwqust/moonbow/blob/main/CHANGELOG.md', 'Список изменений' if ru else 'Changelog'),
+                                                   ('https://github.com/Piwqust/moonbow/blob/main/THIRD_PARTY_NOTICES.md#example-pictures', 'Авторы фото' if ru else 'Photo credits')])
             + col('Проект' if ru else 'Project', [('@roadmap', name('roadmap', lang)), ('https://github.com/Piwqust/moonbow', 'Исходный код' if ru else 'Source code'),
                                                  ('https://github.com/Piwqust/moonbow/issues', 'Сообщить об ошибке' if ru else 'Report a bug'),
                                                  (url(where(slug, lang), where(slug, other)), 'English' if ru else 'Русский')])

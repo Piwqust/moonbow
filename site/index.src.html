@@ -403,20 +403,20 @@
 
     <section class="try" id="try" aria-labelledby="h2">
       <div>
-        <h2 id="h2">82 команды плеера в одном поиске</h2>
+        <h2 id="h2">98 команд плеера в одном поиске</h2>
         <p>Нажмите <kbd>Ctrl+K</kbd> и начните печатать: субтитры, громкость, скорость. Команда сразу сработает в окне ниже.</p>
       </div>
       <div class="app" role="group" aria-label="Окно Moonbow с поиском команд">
         <div class="bar-top">
           <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17a9 9 0 0 1 18 0M6.5 17a5.5 5.5 0 0 1 11 0M10 17a2 2 0 0 1 4 0"/></svg>
           <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M9 4.5v15"/></svg>
-          <span style="display:flex;align-items:center;gap:7px"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>Дом у моря</span>
-          <span class="title">Дом у моря · S01E04</span>
+          <span style="display:flex;align-items:center;gap:7px"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>Фильмы</span>
+          <span class="title">Ночь над Аляской (2026)</span>
           <span class="wc" aria-hidden="true"><span><svg class="ico" viewBox="0 0 24 24"><path d="M6 12h12"/></svg></span><span><svg class="ico" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1"/></svg></span><span><svg class="ico" viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"/></svg></span></span>
         </div>
         <div class="screen">
           <div class="osd" id="osd" aria-live="polite"></div>
-          <div class="subline" id="subline">Свет на маяке зажигают в шесть.</div>
+          <div class="subline" id="subline">Зелёный цвет даёт кислород.</div>
           <div class="pal">
             <label><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
               <input id="q" type="text" placeholder="Найти команду или настройку" autocomplete="off" aria-label="Найти команду" aria-controls="rows">
@@ -429,9 +429,9 @@
           <svg class="ico" viewBox="0 0 24 24"><path d="M6 6v12M18 6l-9 6 9 6z"/></svg>
           <span class="play" id="play"><svg class="ico" viewBox="0 0 24 24" style="fill:currentColor"><path d="M7.5 5.5h3v13h-3zM13.5 5.5h3v13h-3z"/></svg></span>
           <svg class="ico" viewBox="0 0 24 24"><path d="M18 6v12M6 6l9 6-9 6z"/></svg>
-          <span>14:07</span>
+          <span>14:32</span>
           <span class="seek"><u></u><i></i><b style="left:22%"></b><b style="left:58%"></b><b style="left:79%"></b></span>
-          <span>44:52</span>
+          <span>46:10</span>
           <svg class="ico" viewBox="0 0 24 24"><path d="M4 9.5h3l4.5-4v13L7 14.5H4z"/><path d="M15 9a4 4 0 0 1 0 6M17.5 6.5a7.5 7.5 0 0 1 0 11"/></svg><span class="vol"><i id="vol"></i></span>
           <span class="icons"><svg class="ico" viewBox="0 0 24 24"><path d="M4 14v-2a8 8 0 0 1 16 0v2M4 14h3v5H5a1 1 0 0 1-1-1zM20 14h-3v5h2a1 1 0 0 0 1-1z"/></svg><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="M7 14.5h4M13 14.5h4M7 11h10"/></svg><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/></svg><svg class="ico" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></span>
         </div>
@@ -448,12 +448,14 @@
         </div>
       </div>
       <ol class="spec">
+        <li><h3><a class="tl" href="@download#first">Только нужное</a></h3><p>При первом запуске Moonbow спрашивает, сколько его вам нужно: только плеер, плеер с медиатекой или всё сразу. Выключенные части исчезают из меню и ничего не делают в фоне.</p></li>
         <li><h3><a class="tl" href="@video">Воспроизведение</a></h3><p>Всё, что играет mpv: аппаратное декодирование, HDR и 4K. Музыка без пауз и с кроссфейдом, повтор A-B, картинка в картинке, DVD и Blu-ray с меню.</p></li>
+        <li><h3><a class="tl" href="@video">На телевизор</a></h3><p>DLNA и Chromecast: фильм идёт на телевизоре, а пультом остаётся Moonbow. То, чего телевизор не умеет, перекодируется на ходу вместе с субтитрами.</p></li>
         <li><h3><a class="tl" href="@library">Медиатека</a></h3><p>Фильмы, сериалы по сезонам, музыка по альбомам и исполнителям. «Продолжить просмотр» помнит, сколько осталось. Папки отслеживаются сами, обложки песен видны в Проводнике.</p></li>
         <li><h3><a class="tl" href="@library">Сериалы</a></h3><p>Заставка пропускается даже без глав: плеер сравнивает звук соседних серий у вас на компьютере. Аниме-релизы и E05 узнаются, выбранные дорожки переходят на следующую серию.</p></li>
         <li><h3><a class="tl" href="@torrents">Торренты</a></h3><p>Перетащите .torrent или magnet-ссылку на окно, и видео пойдёт, пока качается. На диск ничего не пишется. Для провайдеров, которые режут BitTorrent, есть SOCKS5-прокси.</p></li>
         <li><h3><a class="tl" href="@subtitles">Субтитры</a></h3><p>Поиск в OpenSubtitles прямо из плеера, а если на вашем языке субтитров нет, плеер найдёт их сам. Пять стилей, от тонкой обводки до жёлтого, как на DVD, и двое субтитров сразу.</p></li>
-        <li><h3><a class="tl" href="@music">Музыка</a></h3><p>Синхронные тексты из .lrc и LRCLIB, караоке по словам, волна песни на полосе перемотки. Скробблинг в Last.fm и ListenBrainz, статус в Discord.</p></li>
+        <li><h3><a class="tl" href="@music">Музыка</a></h3><p>Синхронные тексты из .lrc и LRCLIB, караоке по словам, волна песни на полосе перемотки. Подписки на подкасты, правка тегов и обложек, скробблинг в Last.fm и ListenBrainz.</p></li>
         <li><h3><a class="tl" href="@music">Звук</a></h3><p>Громкость по EBU R128, выравнивание без перекодирования, усиление диалогов, VU-стрелки, спектр и гониометр. Любой индикатор открывается в своём окне.</p></li>
         <li><h3><a class="tl" href="@colorist">Колорист</a></h3><p>Вейвформа, парад, вектороскоп, гистограмма и CIE. Ложный цвет, зебры, разметка кадра, цветовые колёса и кривые на видеокарте, LUT .cube на входе и на выходе.</p></li>
         <li><h3><a class="tl" href="@control">Управление</a></h3><p>Любая команда по Ctrl+K, пульт с телефона по Wi-Fi (QR-код и PIN), медиаклавиши Windows, JSON-канал для своих скриптов.</p></li>
@@ -514,7 +516,7 @@
         <article class="way">
           <span class="tag">Для большинства</span>
           <h3>Установщик</h3>
-          <p>Около 47 МБ, ставится для текущего пользователя. Новую версию плеер скачает сам и поставит, когда вы его закроете.</p>
+          <p>Около 52 МБ, ставится для текущего пользователя. Новую версию плеер скачает сам и поставит, когда вы его закроете.</p>
           <a class="btn" href="https://github.com/Piwqust/moonbow/releases/latest/download/Moonbow-windows-x64-setup.exe">Скачать .exe</a>
         </article>
         <article class="way">
@@ -537,7 +539,7 @@ scoop install moonbow</code></pre>
     <section class="road" id="roadmap" aria-labelledby="h-road">
       <div class="rhead">
         <h2 id="h-road">Как растёт Moonbow</h2>
-        <p>Первая строка кода появилась 17 октября 2026 года. С тех пор вышло пять версий и почти 800 коммитов, все в открытом репозитории.</p>
+        <p>Первая строка кода появилась 17 октября 2026 года. С тех пор вышло восемь версий и больше 860 коммитов, все в открытом репозитории.</p>
       </div>
       <ol class="line" id="line">
         <li class="done"><time datetime="2026-10-17">17 октября</time><div><h3>Первый кадр</h3><p>Окно на Win32 и Direct2D поверх libmpv. Оно появлялось на экране через 50 мс после запуска.</p></div></li>
@@ -545,11 +547,14 @@ scoop install moonbow</code></pre>
         <li class="done"><time datetime="2026-11-20">20 ноября</time><div><h3>0.2</h3><p>Плеер обновляется сам. Каждое обновление подписано, скачанный файл сверяется байт в байт.</p></div></li>
         <li class="done"><time datetime="2026-11-21">21 ноября</time><div><h3>0.3</h3><p>Любая часть плеера открывается в своём окне: обложка, текст песни, очередь, VU-стрелки, спектр.</p></div></li>
         <li class="done"><time datetime="2026-11-24">24 ноября</time><div><h3>0.4</h3><p>Пропуск заставки по звуку, DVD и Blu-ray, автозагрузка субтитров, скробблинг, Scoop и портативный zip.</p></div></li>
-        <li class="done now"><time datetime="2026-12-04">4 декабря</time><div><h3>0.5 <span class="pill">последняя</span></h3><p>Торренты прямо в плеере, инструменты колориста, настройки «Основные / Все» и исправления безопасности.</p></div></li>
-        <li class="next"><span class="st">Дальше</span><div><h3>Moonbow в winget</h3><p>Установка одной командой <code>winget install Piwqust.Moonbow</code>. Манифесты готовы и проходят проверку.</p></div></li>
+        <li class="done"><time datetime="2026-12-04">4 декабря</time><div><h3>0.5</h3><p>Торренты прямо в плеере, инструменты колориста, настройки «Основные / Все» и исправления безопасности.</p></div></li>
+        <li class="done"><time datetime="2026-12-10">10 декабря</time><div><h3>0.6</h3><p>Ровная громкость всей медиатеки, титры и заставки по звуку, клипы MP4 и GIF, цвет под ваш экран, защита от зависаний.</p></div></li>
+        <li class="done"><time datetime="2026-12-17">17 декабря</time><div><h3>0.7</h3><p>Картинка идёт за ползунком перемотки кадр за кадром, а клик по шкале находит точный кадр вдвое быстрее.</p></div></li>
+        <li class="done now"><time datetime="2026-12-19">19 декабря</time><div><h3>0.8 <span class="pill">последняя</span></h3><p>Первый запуск, который спрашивает, сколько Moonbow вам нужно. Фильм на телевизоре, подкасты, правка тегов, сохранение в MP4, MP3 и GIF, видео 360°.</p></div></li>
+        <li class="next"><span class="st">Дальше</span><div><h3>Moonbow в winget</h3><p>Установка одной командой <code>winget install Piwqust.Moonbow</code>. Манифесты готовы, осталось отправить их в каталог.</p></div></li>
         <li class="next"><span class="st">Дальше</span><div><h3>Новый движок mpv</h3><p>Переход на mpv 0.42 и облегчённая сборка libmpv, чтобы файл был меньше, а первый кадр появлялся ещё раньше.</p></div></li>
         <li class="idea"><span class="st">Изучаем</span><div><h3>Субтитры из речи</h3><p>Распознавание речи прямо на компьютере, через Whisper, для видео, к которым субтитров нет нигде.</p></div></li>
-        <li class="idea"><span class="st">Изучаем</span><div><h3>DLNA и Chromecast</h3><p>Отправить фильм на телевизор из того же окна, где он играет.</p></div></li>
+        <li class="idea"><span class="st">Изучаем</span><div><h3>Сборка для ARM64</h3><p>Свой Moonbow для ноутбуков на Snapdragon, без эмуляции.</p></div></li>
       </ol>
       <p class="rnote"><a href="@roadmap">Все планы Moonbow</a>. Все изменения по версиям: <a href="https://github.com/Piwqust/moonbow/blob/main/CHANGELOG.md">список изменений</a>. Не хватает чего-то важного? <a href="https://github.com/Piwqust/moonbow/issues">Предложите в Issues</a>.</p>
     </section>
@@ -563,6 +568,7 @@ scoop install moonbow</code></pre>
         <details><summary>Это правда бесплатно?</summary><p>Да. Moonbow распространяется под GPL-3.0, весь код открыт на GitHub. Ни рекламы, ни платной версии, ни подписки.</p></details>
         <details><summary>Что плеер отправляет в интернет?</summary><p>Без вашего разрешения ничего, кроме проверки обновлений раз в день (её можно выключить). Поиск субтитров, обложки, тексты песен и скробблинг выключены, пока вы их не включите. Журналы и отчёты о сбоях остаются у вас в <code>%APPDATA%\Moonbow\logs</code>.</p></details>
         <details><summary>Почему Windows предупреждает при первом запуске?</summary><p>Сборки не подписаны платным сертификатом, поэтому SmartScreen спрашивает: «Подробнее», затем «Выполнить в любом случае». Проверить файл можно по контрольной сумме .sha256 рядом с ним на странице релиза.</p></details>
+        <details><summary>Можно оставить только плеер, без медиатеки?</summary><p>Да. Выберите «Только плеер» при первом запуске или выключите лишнее позже: «Настройки → Общие → Что есть в Moonbow». Выключенные части исчезают из меню и настроек и ничего не делают в фоне, а ваши данные остаются.</p></details>
         <details><summary>Какие форматы он открывает?</summary><p>Всё, что играет mpv: MKV, MP4, HEVC, AV1, HDR, FLAC, Opus и остальное. А ещё образы и папки DVD и Blu-ray, сетевые потоки, радио и торренты.</p></details>
         <details><summary>Торренты сохраняются на диск?</summary><p>Нет. То, что играет, держится в памяти (512 МБ по умолчанию) и исчезает, когда вы закончили смотреть. Как в любом торрент-клиенте, другие участники видят ваш IP-адрес; если нужно, включите SOCKS5-прокси в настройках сети.</p></details>
         <details><summary>Зачем вписывать свои ключи OpenSubtitles и TMDB?</summary><p>У Moonbow нет общих ключей: поиск субтитров и описания фильмов идут через ваш бесплатный ключ, а настройки подсказывают, где его взять. Сериалы из TVmaze работают без ключа.</p></details>

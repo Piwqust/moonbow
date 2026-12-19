@@ -25,14 +25,16 @@ try {
   # Each player shot on its own scene of the film (make-media.mjs), so the site doesn't repeat one still.
   function Scene([string]$Jump) { Cmd $id "action playback.$Jump"; Idle $id; Set-Pointer $id 1300 700; Start-Sleep -Milliseconds 3000 }
   if (& $want "player-seek") { Scene "jump_10"; Set-Pointer $id 1500 1575; Start-Sleep -Milliseconds 300; Set-Pointer $id 1520 1575; Start-Sleep -Milliseconds 1200; Shot $id "player-seek" }
-  if (& $want "player-stats") { Scene "jump_50"; Cmd $id "action video.statistics"; Start-Sleep -Milliseconds 900; Shot $id "player-stats"; Cmd $id "action video.statistics" }
+  if (& $want "player-stats") { Scene "jump_50"; Cmd $id "action video.statistics"
+    # A while of playing: the bit rate is counted over it.
+    Cmd $id "action playback.play_pause"; Start-Sleep -Milliseconds 14000; Cmd $id "action playback.play_pause"; Idle $id; Set-Pointer $id 1310 700; Start-Sleep -Milliseconds 900; Shot $id "player-stats"; Cmd $id "action video.statistics" }
   if (& $want "palette") { Scene "jump_70"; Cmd $id "action app.commands"; Start-Sleep -Milliseconds 700; Shot $id "palette"; Key $id "Escape"; Key $id "Escape"; Cmd $id "menu close"; Start-Sleep -Milliseconds 400 }
   if (& $want "subtitles") { Scene "jump_90"; Cmd $id "panel subtitles"; Idle $id; Start-Sleep -Milliseconds 700; Shot $id "subtitles"; Cmd $id "panel close" }
 
   # Music with synced lyrics.
   if (& $want "music-lyrics") {
     Cmd $id "open $($Demo.track)"; Idle $id; Start-Sleep -Milliseconds 1200
-    Cmd $id "action playback.jump_30"; Idle $id; Start-Sleep -Milliseconds 1500
+    Cmd $id "action playback.jump_30"; Idle $id; Start-Sleep -Milliseconds 3000
     Set-Pointer $id 1300 600; Start-Sleep -Milliseconds 400
     Shot $id "music-lyrics"
   }

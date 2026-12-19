@@ -71,7 +71,7 @@ Windows 10 и 11. Фильм 1080p открывается за 0,42 секунд
 ## Установка
 
 1. **Установщик:** [`Moonbow-windows-x64-setup.exe`](https://github.com/Piwqust/moonbow/releases/latest/download/Moonbow-windows-x64-setup.exe)
-   (около 47 МБ), для текущего пользователя, без прав администратора.
+   (около 52 МБ), для текущего пользователя, без прав администратора.
 2. **Портативная версия:** [`Moonbow-windows-x64.zip`](https://github.com/Piwqust/moonbow/releases/latest/download/Moonbow-windows-x64.zip):
    настройки и история лежат в `Data\` рядом с `Moonbow.exe`.
 3. **Scoop:**
@@ -93,7 +93,7 @@ Windows 10 и 11. Фильм 1080p открывается за 0,42 секунд
 | Следующие субтитры | `V` | Индикаторы звука | `Ctrl+Shift+M` |
 | Видеоскопы | `Ctrl+Shift+W` | Цветокоррекция | `Ctrl+Shift+A` |
 
-Все 94 команды и их клавиши есть в плеере по `F1`.
+Все 98 команд и их клавиши есть в плеере по `F1`.
 
 Из командной строки: `Moonbow.exe film.mkv --start=1:02:03 --fullscreen --play-and-exit`, а `--enqueue` добавляет в
 очередь уже открытого окна.
@@ -118,4 +118,4 @@ cmd /c tests\build-tests.bat
 ([CONTRIBUTING.md](CONTRIBUTING.md)). Журналы и отчёты о сбоях хранятся у вас в `%APPDATA%\Moonbow\logs\` и сами никуда
 не отправляются: **Настройки → Общие → Диагностика → Журналы и отчёты о сбоях** открывает их.
 
-<p align="center">GNU General Public License v3.0 · <a href="LICENSE">LICENSE</a> · <a href="THIRD_PARTY_NOTICES.md">Сторонние компоненты</a></p>
+<p align="center">GNU General Public License v3.0 · <a href="LICENSE">LICENSE</a> · <a href="THIRD_PARTY_NOTICES.md">Сторонние компоненты</a> · <a href="THIRD_PARTY_NOTICES.md#example-pictures">Авторы фото</a></p>

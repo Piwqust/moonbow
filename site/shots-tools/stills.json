@@ -1,7 +1,7 @@
 {
   "cabin": {"file": "Alaska Northern Lights (30180082671).jpg", "author": "Bureau of Land Management", "licence": "Public domain"},
   "tent": {"file": "-mypubliclandsroadtrip 2016- Take the Backroads, Steese Highway (27857465220).jpg", "author": "Bureau of Land Management", "licence": "Public domain"},
-  "timelapse": {"file": "Alaskan Aurora Time Lapse (SVS15077).webm", "author": "NASA / Mike Toillion", "licence": "Public domain"},
+  "timelapse": {"file": "Alaskan Aurora Time Lapse (SVS15077).webm", "author": "NASA / Mike Toillion", "licence": "Public domain", "url": "https://svs.gsfc.nasa.gov/vis/a010000/a015000/a015077/15077_AuroraTimelapse_4K_YouTube.mp4"},
   "purple": {"file": "Aurora Boreal Marco Brotto-4.jpg", "author": "Marco Brotto", "licence": "CC BY 4.0"},
   "river": {"file": "Aurora Boreal Marco Brotto-3.jpg", "author": "Marco Brotto", "licence": "CC BY 4.0"},
   "moonbow": {"file": "Moonbow at the beach of Spiekeroog, Germany 01.jpg", "author": "Stephan Sprinz", "licence": "CC BY 4.0"},

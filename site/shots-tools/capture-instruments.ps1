@@ -46,7 +46,8 @@ if (& $want "meters") {
   try {
     Idle $id 60000
     Cmd $id "open $($Demo.flac)"; Idle $id; Start-Sleep -Milliseconds 800
-    Cmd $id "action app.audio_meters"; Start-Sleep -Milliseconds 15000
+    Cmd $id "action playback.jump_20"; Idle $id  # into the chorus, so the needles and the loudness have a way to go
+    Cmd $id "action app.audio_meters"; Start-Sleep -Milliseconds 18000
     Shot $id "meters" (Title "Индикаторы" "Audio meters")
   } finally { Stop-Moonbow $id }
 }
