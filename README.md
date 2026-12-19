@@ -30,6 +30,10 @@ than VLC on the same PC ([measurement](qa/perf/compare)).
 - **Playback.** Every format mpv plays, hardware decoding, HDR, 4K, gapless music and crossfade, A-B loops,
   picture in picture, separate windows, skipping intros and credits, color that fits your screen, 360° video, a zoom
   that goes to the pointer, cameras.
+- **Animations.** Telegram stickers (`.tgs`), Lottie (`.json`, `.lottie`) and animated SVG play like any video: seek, slow
+  down, step frame by frame, save as GIF or MP4.
+- **Several files at once.** `G` shows the queue as a grid, up to 16 pictures that play together. A click gives one of them
+  the sound and the controls.
 - **Play on TV.** DLNA TVs and speakers, Chromecast. Moonbow stays the remote control, and what the TV can't play is
   converted on the way, subtitles included.
 - **Save as.** The whole file or an A-B part of it as MP4, MP3, FLAC, GIF or an exact copy (`Ctrl+S`).
@@ -104,6 +108,7 @@ Windows 10 or 11 x64 and Visual Studio 2022 with the C++ desktop workload:
 ```powershell
 powershell -ExecutionPolicy Bypass -File tools\fetch-libmpv.ps1 -Tag 20261017
 powershell -ExecutionPolicy Bypass -File tools\fetch-libtorrent.ps1
+powershell -ExecutionPolicy Bypass -File tools\fetch-webview2.ps1
 cmd /c build.bat
 cmd /c tests\build-tests.bat
 ```

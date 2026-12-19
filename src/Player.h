@@ -140,6 +140,10 @@ public:
     std::function<double(const std::wstring& path)> audioResumeAt;
     // The next Open starts here instead of where the file was left (--start on the command line); once.
     double startNextAt = -1;
+    // The grid (app/player/VideoGrid): every file opened from now on repeats, and the other pictures follow
+    // the seeks, whoever asked for them. shortcut: not the chapter keys.
+    bool loopFiles = false;
+    std::function<void(double seconds, bool exact)> onSeek;
     // Runs on the UI thread at the start of Open and Stop, while the old file is still loaded.
     std::function<void()> beforeLeave;
     // Read the track list once more after each file loads (TracksConfirmed).
@@ -348,6 +352,7 @@ private:
     // Per-file settings (see fileOptions).
     std::string LoadfileOptions(const std::wstring& path) const;
     static bool IsMusic(const std::wstring& path);
+    static bool StartsOver(const std::wstring& path);  // no resume point: songs, animations
     void CountTrackChoice(const char* prop);
     decltype(&::mpv_get_property_async) getAsync_ = nullptr;  // not in MpvApi
     std::wstring loadedPath_;

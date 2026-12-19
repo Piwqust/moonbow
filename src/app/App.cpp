@@ -3,6 +3,8 @@
 
 #include "Trace.h"
 #include "Util.h"
+#include "anim/Animation.h"
+#include "anim/WebFrames.h"
 #include "app/Actions.h"
 #include "app/AudioDevice.h"
 #include "app/Desktop.h"
@@ -18,6 +20,7 @@
 #include "app/player/NowPlaying.h"
 #include "app/player/ScreenColor.h"
 #include "app/player/SeekPreview.h"
+#include "app/player/VideoGrid.h"
 #include "core/Json.h"
 #include "core/Log.h"
 #include "core/Paths.h"
@@ -193,7 +196,7 @@ std::vector<std::wstring> FileDialog(HWND owner, bool folders, bool multi, bool 
          L"*.rmvb;*.rm;*.hevc;*.av1;*.h264;*.h265;*.264;*.265;*.m2v;*.divx;*.xvid;*.asf;*.f4v;*.mxf;*.y4m;*.dv;"
          L"*.ivf;*.qt;*.mk3d;*.mp3;*.flac;*.m4a;*.aac;*.ogg;*.oga;*.opus;*.wav;*.wma;*.ac3;*.dts;*.eac3;*.aiff;"
          L"*.aif;*.aifc;*.alac;*.ape;*.wv;*.mka;*.m4b;*.mpc;*.tta;*.amr;*.au;*.caf;*.dsf;*.dff;*.spx;*.mp2;*.mpa;"
-         L"*.tak;*.w64;*.ra;*.m3u;*.m3u8;*.pls;*.iso;*.torrent"},
+         L"*.tak;*.w64;*.ra;*.m3u;*.m3u8;*.pls;*.iso;*.torrent;*.tgs;*.lottie;*.json;*.svg"},
         {Tr(L"All files"), L"*.*"},
     };
     const COMDLG_FILTERSPEC subs[] = {
@@ -220,6 +223,21 @@ std::vector<std::wstring> FileDialog(HWND owner, bool folders, bool multi, bool 
         }
     }
     return out;
+}
+
+// The middle of a Lottie or a sticker, for the queue and the history: many start empty. Not of an SVG, it would
+// start a browser for a small picture.
+std::shared_ptr<library::ThumbnailBitmap> AnimationThumbnail(const std::wstring& path, int size) {
+    if (_wcsicmp(PathFindExtensionW(path.c_str()), L".svg") == 0) return nullptr;
+    const auto source = anim::Open(path, std::max(size, 16), false);
+    if (!source) return nullptr;
+    auto bmp = std::make_shared<library::ThumbnailBitmap>();
+    bmp->width = static_cast<uint32_t>(source->Get().w);
+    bmp->height = static_cast<uint32_t>(source->Get().h);
+    bmp->pixels.resize(static_cast<size_t>(bmp->width) * bmp->height * 4);
+    const std::atomic<bool> cancel{false};
+    source->Frame(source->Get().frames / 2, reinterpret_cast<uint32_t*>(bmp->pixels.data()), cancel);
+    return bmp;
 }
 
 }  // namespace
@@ -694,11 +712,12 @@ int App::Run(HINSTANCE instance, std::vector<std::wstring> args) {
     library_.SetWatchNotify(main_->Hwnd(), kLibraryWatchMessage);
     ApplyLibraryOptions();
     thumbnails_.SetNotifyWindow(main_->Hwnd(), kThumbnailsMessage);
+    library::drawAnimation = AnimationThumbnail;
     // A double-click on one video shouldn't compete for disk and CPU with a full
     // library scan. Release it at the first picture, or after a bounded wait even
     // if the input is unreadable, a slow share or a folder with a video extension.
     if (!library_.Roots().empty() && pendingOpen_.size() == 1 && !IsUrl(pendingOpen_.front()) &&
-        library::KindOf(pendingOpen_.front()) == library::MediaKind::Video)
+        (library::KindOf(pendingOpen_.front()) == library::MediaKind::Video || library::IsAnimationPath(pendingOpen_.front())))
         scanTimer_ = main_->StartWorkTimer(1000, [this] { StartLibraryScan(); });
     else
         StartLibraryScan();
@@ -778,6 +797,7 @@ int App::Run(HINSTANCE instance, std::vector<std::wstring> args) {
     FlushStores();
     Trace("close: stores saved");
     ShutdownSeekPreview();
+    anim::ShutdownBrowser();
     Trace("close: seek preview stopped");
     Skins::Get().Stop();
     main_.reset();
@@ -1080,7 +1100,7 @@ void App::ApplyWindowOptions() {
 void App::FitWindowToVideo() {
     const std::string mode = config_.GetString("interface.autoResize");
     if (mode == "never" || (mode == "first" && fittedOnce_)) return;
-    if (!main_ || !playerShown_ || main_->IsFullscreen() || main_->IsWindowMaximized() || main_->UiHidden()) return;
+    if (!main_ || !playerShown_ || main_->IsFullscreen() || main_->IsWindowMaximized() || main_->UiHidden() || VideoGrid::Get().On()) return;
     const PlayerState& s = player_.State();
     MONITORINFO mi{sizeof(mi)};
     if (!GetMonitorInfoW(MonitorFromWindow(main_->Hwnd(), MONITOR_DEFAULTTONEAREST), &mi)) return;
@@ -1356,7 +1376,7 @@ void App::BuildFolderQueue(std::wstring file) {
     // Start the chosen file immediately. The worker only fills in the queue around it.
     PlayQueueItems({ItemFor(file)}, 0, FileNameOf(folder));
     folderQueue_ = folder;
-    if (folder.empty() || !library::IsMediaPath(file)) return;
+    if (folder.empty() || !(library::IsMediaPath(file) || library::IsAnimationPath(file))) return;
     ++folderWalks_;
     RunInBackground([this, job = ++folderJob_, file = std::move(file), folder,
                      sort = config_.GetString("playback.folderOrder"), orders = UiValue("queue.folderOrders")] {
@@ -1419,7 +1439,7 @@ void App::Open(const std::vector<std::wstring>& paths) {
         if (attr == INVALID_FILE_ATTRIBUTES) return MissingFile(paths[0]);
         const bool folderInput = (attr & FILE_ATTRIBUTE_DIRECTORY) != 0;
         // Ordinary media needs just the one attribute query above, including on a share.
-        if (!folderInput && library::IsMediaPath(paths[0])) return BuildFolderQueue(paths[0]);
+        if (!folderInput && (library::IsMediaPath(paths[0]) || library::IsAnimationPath(paths[0]))) return BuildFolderQueue(paths[0]);
         // A DVD or Blu-ray (an .iso, a disc folder): mpv plays it as a disc, with its menus.
         if (const std::wstring disc = library::DiscEntry(paths[0]); !disc.empty()) {
             std::wstring title = paths[0];
@@ -1482,6 +1502,7 @@ void App::PlayQueueItems(std::vector<QueueItem> items, int index, std::wstring n
     SaveHistoryPosition();  // the queue still knows the file this open takes the place of
     auto previous = queue_.Set(std::move(items), index, std::move(name));
     settingCurrent_ = false;
+    VideoGrid::Get().OnNewQueue();
     PlayIndex(queue_.Current(), showPlayer);
     // Switching out of a large playlist can free hundreds of thousands of strings.
     // Only the old data goes to the pool. If submission fails, free it here.
@@ -1576,7 +1597,9 @@ void App::SyncNextInPlayer(bool force) {
     if (i >= 0 && torrent::IsStreamUrl(queue_.Items()[static_cast<size_t>(i)].path)) i = -1;
     // A station never ends by itself: with an entry waiting, mpv would move on the moment the stream is cut and the
     // station would be skipped instead of opened again (ReconnectLiveStream).
-    if (const QueueItem* now = queue_.CurrentItem(); i >= 0 && now && now->live) i = -1;
+    // Nor does an animation, which repeats: the next one would be drawn ahead for nothing.
+    if (const QueueItem* now = queue_.CurrentItem(); i >= 0 && now && (now->live || library::IsAnimationPath(now->path))) i = -1;
+    if (player_.loopFiles) i = -1;  // in the grid every file repeats
     if (player_.Remoted()) i = -1;  // mpv stands still: OnPlaybackEnded opens the next one
     queuedIndex_ = i;
     player_.QueueNext(i >= 0 ? queue_.Items()[static_cast<size_t>(i)].path : std::wstring());
@@ -1664,9 +1687,11 @@ void App::StopPlayback() {
     ShowPlayer(false);
 }
 
-void App::OpenFileDialog() {
+void App::OpenFileDialog(bool grid) {
     auto files = FileDialog(main_->Hwnd(), false, true, false);
-    if (!files.empty()) Open(files);
+    if (files.empty()) return;
+    if (grid) VideoGrid::Get().OpenNext();
+    Open(files);
 }
 
 void App::OpenFolderDialog() {
@@ -1763,8 +1788,8 @@ std::wstring PickSaveExportPath(HWND owner, const std::wstring& defaultName, con
 }
 
 // The save dialog: the file type is the format. Matroska keeps the packets as they are, the others are
-// encoded; a song has only the sound formats. The last pick is remembered.
-std::wstring PickClipPath(HWND owner, const std::wstring& stem, bool hasVideo, video::ClipFormat* format) {
+// encoded; a song has only the sound formats, a vector animation has no packets. The last pick is remembered.
+std::wstring PickClipPath(HWND owner, const std::wstring& stem, bool hasVideo, bool packets, video::ClipFormat* format) {
     struct Kind {
         const char* name;
         const wchar_t* ext;
@@ -1778,6 +1803,8 @@ std::wstring PickClipPath(HWND owner, const std::wstring& stem, bool hasVideo, v
         types.insert(types.begin(), {Tr(L"MP4 video, H.264 (.mp4)"), L"*.mp4"});
         kinds.push_back({"gif", L".gif", video::ClipFormat::Gif});
         types.push_back({Tr(L"Animated GIF (.gif)"), L"*.gif"});
+    }
+    if (hasVideo && packets) {
         kinds.push_back({"mkv", L".mkv", video::ClipFormat::Copy});
         types.push_back({Tr(L"Matroska video, original quality (.mkv)"), L"*.mkv"});
     }
@@ -1864,7 +1891,7 @@ void App::SaveAs() {
 
     video::ClipFormat format = video::ClipFormat::Copy;
     const std::wstring out = PickClipPath(main_->Hwnd(), StemOf(src) + Tr(part ? L" - Clip" : L" - Copy"),
-                                          player_.State().hasVideo, &format);
+                                          player_.State().hasVideo, !library::IsAnimationPath(src), &format);
     if (out.empty()) return;
     if ((format == video::ClipFormat::Mp3 || format == video::ClipFormat::Flac) && !info.hasAudio) {
         ShowToast(main_.get(), Tr(L"This file has no sound to save"), "info", 5000);
@@ -2035,6 +2062,7 @@ void App::BeginQuit() {
     SaveWindowPlacement();
     // The separate windows close with the app and open again next time.
     CloseDetachedWindows();
+    VideoGrid::Get().Close();
     Cast::Get().Quit();
     quitting_ = true;
     desktop::SyncScreenRate();
@@ -2263,7 +2291,7 @@ void App::OnCopyData(const std::wstring& payload) {
     // The first one plays already: the queue grows around it instead of opening it again.
     const QueueItem* current = queue_.CurrentItem();
     const bool plain = std::all_of(forwarded_.begin(), forwarded_.end(), [](const std::wstring& p) {
-        return !IsUrl(p) && !IsPlaylistFile(p) && library::IsMediaPath(p) &&
+        return !IsUrl(p) && !IsPlaylistFile(p) && (library::IsMediaPath(p) || library::IsAnimationPath(p)) &&
                GetFileAttributesW(library::LongPath(p).c_str()) != INVALID_FILE_ATTRIBUTES;
     });
     if (engineReady_ && plain && current && current->path == forwarded_[0]) {
@@ -2499,6 +2527,15 @@ bool App::AutomationCommand(const std::wstring& command, std::string* reply) {
         r = "usage: sim audio-lost <form factor> | sim audio-gone <id> <form factor> <default 0|1> | sim audio-device <mpv name> | "
             "sim resume | sim gpu-lost | sim display";
         return false;
+    }
+
+    if (verb == "grid") {
+        // grid: the pictures and how they stand | grid choose <cell> | grid open: the next files open as a grid
+        VideoGrid& grid = VideoGrid::Get();
+        if (arg.rfind("choose ", 0) == 0) grid.Choose(atoi(arg.c_str() + 7));
+        if (arg == "open") grid.OpenNext();
+        r = grid.DebugText();
+        return true;
     }
 
     if (verb == "hang") {

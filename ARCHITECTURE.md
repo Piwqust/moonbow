@@ -24,6 +24,8 @@ src/app/player   PlayerView, ControlBar (+ SeekBar, volume, control registry), P
                  scopes), ScopesView, GradeView (colour wheels, primaries, curves, LUT)
 src/video        Scopes: waveform, parade, vectorscope, histogram and frame statistics of a BGRx frame (pure, tested);
                  Grade: the grade's math (the CPU twin of res/shaders/moonbow-grade.glsl), curves, .cube export
+                 VideoGrid: the queue's pictures side by side, an mpv and a child window for each; the player itself plays the
+                 current one over its cell (GridMath: where the cells stand, tested)
 src/app/library  library pages (CreateLibraryView)
 src/app/settings settings window
 src/app/dialogs  dialogs, onboarding, customize player
@@ -32,6 +34,11 @@ src/torrent  Torrent streaming (docs/TORRENT-STREAMING.md): TorrentSource (links
              TorrentDisk (pieces in memory instead of files), TorrentStream (torrent:// for mpv).
              app/Torrents and app/library/LibTorrents are the UI. libtorrent is third_party, built by
              tools/build-libtorrent.bat with tools/libtorrent-moonbow.patch applied.
+src/anim     Vector animations (.tgs, .json, .lottie, .svg) as video for mpv: Unpack (gzip, zip, images; pure, tested),
+             Animation (a file's frames, drawn by rlottie), WebFrames (SVG and the Lottie rlottie can't draw, by the
+             WebView2 of Windows: hidden, offline, seeked frame by frame), AnimStream (anim://, raw frames with
+             transparency; every player instance registers it and opens files by anim::MpvPath). rlottie is
+             third_party/rlottie, built by tools/build-rlottie.bat.
 Player.h/.cpp  libmpv wrapper (all commands async; ProcessEvents → PlayerChange mask)
 ```
 

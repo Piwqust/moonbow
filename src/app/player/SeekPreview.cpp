@@ -2,6 +2,7 @@
 #include "app/player/SeekPreview.h"
 
 #include "Util.h"
+#include "anim/AnimStream.h"
 #include "app/App.h"
 #include "app/MainWindow.h"
 #include "gfx/Gpu.h"
@@ -321,6 +322,7 @@ private:
         h_ = api.mpv_create();
         if (!h_) return false;
         SetQuietMpvOptions(api, h_);
+        anim::RegisterMpvProtocol(api.module, h_);
         const char* opts[][2] = {
             {"vo", "libmpv"}, {"aid", "no"}, {"sid", "no"}, {"pause", "yes"}, {"keep-open", "always"},
             {"idle", "yes"}, {"force-window", "no"}, {"msg-level", "all=no"}, {"osd-level", "0"}, {"osd-on-seek", "no"},
@@ -423,7 +425,7 @@ private:
         RenderIfNew();  // a frame left over from an abandoned job
         const unsigned before = updates_.load();
         if (loaded_ != job.path) {
-            const std::string p = WideToUtf8(library::LongPath(job.path));
+            const std::string p = WideToUtf8(anim::MpvPath(job.path, true));
             const std::string start = "start=" + t + (job.kind == Job::Exact ? ",hr-seek=yes" : ",hr-seek=no");
             const char* cmd[] = {"loadfile", p.c_str(), "replace", "-1", start.c_str(), nullptr};
             started_ = false;

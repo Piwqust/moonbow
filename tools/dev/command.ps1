@@ -32,6 +32,7 @@
 #     media.open_file media.open_folder media.open_network media.open_subtitles media.close
 #     media.home media.sidebar media.playlist media.search media.back media.forward
 #     media.bookmark media.favorite media.info media.show_in_explorer media.save_as media.delete_file
+#     video.grid (the queue's pictures side by side; needs two) media.open_grid
 #     media.open_camera (opens a camera at once when there is only one: its light goes on)
 #     app.settings app.shortcuts app.customize app.hide app.quit
 #     (media.open_file/open_folder/open_subtitles/save_as/show_in_explorer do nothing visible in
@@ -103,6 +104,8 @@
 #                         devices found and what the player shows. --automation never asks the real
 #                         network: the hidden setting network.castDevices names the devices
 #                         ("dlna=http://127.0.0.1:1/d.xml;cast=127.0.0.1:2")
+#   grid [choose <cell>|open]  the pictures of the grid and how they stand (which is current, position, dropped
+#                         frames, rect in DIPs); choose = a click on that cell, open = the next queue opens as a grid
 #   hang <ms>             block the UI thread for that long (the hang watch's test)
 param([Parameter(Mandatory = $true)][int]$ProcessId, [Parameter(Mandatory = $true)][string]$Command,
       [int]$TimeoutMs = 10000, [switch]$Quiet)

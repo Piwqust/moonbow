@@ -19,6 +19,8 @@ MOONBOW_VIEW RCDATA "shaders/moonbow-view.glsl"
 MOONBOW_GRADE RCDATA "shaders/moonbow-grade.glsl"
 // A 360° video seen from inside (zoom mode "360").
 MOONBOW_360 RCDATA "shaders/moonbow-360.glsl"
+// Draws Lottie with text, expressions or effects (src/anim/WebFrames.cpp): lottie-web 5.13.0, MIT License.
+MOONBOW_LOTTIE_WEB RCDATA "lottie.min.js"
 // Example pictures, made by tools/dev/example-pictures.py; whose they are is in THIRD_PARTY_NOTICES.md.
 // The frame behind the subtitle example in Settings (app/settings/SettingsSubtitlePreview.cpp).
 MOONBOW_SUB_FRAME RCDATA "images/subtitle-frame.jpg"

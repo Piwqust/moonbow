@@ -106,6 +106,8 @@ public:
                              [] { Run(Action::OpenFile); }});
             items.push_back({Tr(L"Open folder"), ShortcutText(Action::OpenFolder), "folder", false, true, false, false,
                              [] { Run(Action::OpenFolder); }});
+            items.push_back({Tr(L"Open files in a grid…"), ShortcutText(Action::OpenGrid), "grid", false, true, false, false,
+                             [] { Run(Action::OpenGrid); }});
             items.push_back({Tr(L"Open network stream"), ShortcutText(Action::OpenNetwork), "streaming", false, true,
                              false, false, [] { Run(Action::OpenNetwork); }});
             items.push_back({Tr(L"Open a camera"), L"", "capture-device", false, true, false, false,
@@ -343,6 +345,7 @@ void TitleBar::ShowAppMenu() {
     }
     items.push_back(item(L"Open file", "file", Action::OpenFile));
     items.push_back(item(L"Open folder", "folder", Action::OpenFolder));
+    items.push_back(item(L"Open files in a grid…", "grid", Action::OpenGrid));
     items.push_back(item(L"Open network stream", "streaming", Action::OpenNetwork));
     if (Has(parts::Torrents)) {
         MenuItem addTorrent{Tr(L"Add torrent"), L"", "torrent"};

@@ -10,3 +10,5 @@ dist/
 
 third_party/libtorrent/
 third_party/boost/
+third_party/webview2/
+third_party/rlottie/lib/

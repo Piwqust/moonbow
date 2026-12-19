@@ -1,6 +1,7 @@
 #include "Util.h"
 
 #include "library/MediaLibrary.h"
+#include "anim/Animation.h"
 #include "library/MediaTypes.h"
 
 #include <shlwapi.h>
@@ -77,6 +78,7 @@ std::vector<std::wstring> ListSiblingMedia(const std::wstring& path, std::string
     size_t slash = path.find_last_of(L"\\/");
     if (slash == std::wstring::npos) return files;
     std::wstring dir = path.substr(0, slash + 1);
+    const bool animations = library::IsAnimationPath(path);
 
     std::vector<library::FileEntry> found;
     WIN32_FIND_DATAW fd;
@@ -88,7 +90,7 @@ std::vector<std::wstring> ListSiblingMedia(const std::wstring& path, std::string
         if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
         if (LeftOut(fd.dwFileAttributes) && _wcsicmp(fd.cFileName, path.c_str() + slash + 1) != 0) continue;
         // All entries share a directory. Natural sorting only needs to compare the names.
-        if (library::IsMediaPath(fd.cFileName))
+        if (animations ? anim::IsAnimationFile(dir + fd.cFileName) : library::IsMediaPath(fd.cFileName))
             found.push_back({fd.cFileName, ticks(fd.ftLastWriteTime), ticks(fd.ftCreationTime),
                              (static_cast<uint64_t>(fd.nFileSizeHigh) << 32) | fd.nFileSizeLow});
     } while (FindNextFileW(h, &fd));
@@ -105,11 +107,12 @@ namespace {
 constexpr size_t kMaxWalkFiles = 5000;
 constexpr int kMaxWalkFolders = 10000;
 
-void WalkMedia(const std::wstring& dir, bool recursive, std::string_view order, int& visited,
+// `any`: a name of the kind to list (ListSiblingMedia).
+void WalkMedia(const std::wstring& dir, bool recursive, std::string_view order, const wchar_t* any, int& visited,
                std::vector<std::wstring>& out) {
     std::wstring probe = dir;
     if (!probe.empty() && probe.back() != L'\\') probe += L'\\';
-    for (std::wstring& f : ListSiblingMedia(probe + L"x", order)) out.push_back(std::move(f));  // lists the folder of a path
+    for (std::wstring& f : ListSiblingMedia(probe + any, order)) out.push_back(std::move(f));  // lists the folder of a path
     if (!recursive) return;
     std::vector<std::wstring> subdirs;
     WIN32_FIND_DATAW fd;
@@ -130,7 +133,7 @@ void WalkMedia(const std::wstring& dir, bool recursive, std::string_view order, 
     for (const auto& sub : subdirs) {
         if (out.size() > kMaxWalkFiles || visited >= kMaxWalkFolders) break;
         ++visited;
-        WalkMedia(sub, true, order, visited, out);
+        WalkMedia(sub, true, order, any, visited, out);
     }
 }
 
@@ -138,8 +141,10 @@ void WalkMedia(const std::wstring& dir, bool recursive, std::string_view order, 
 
 std::vector<std::wstring> MediaInFolder(const std::wstring& dir, bool recursive, std::string_view order) {
     std::vector<std::wstring> out;
-    int visited = 0;
-    WalkMedia(dir, recursive, order, visited, out);
+    for (const wchar_t* any : {L"x", L"x.svg"}) {
+        int visited = 0;
+        if (out.empty()) WalkMedia(dir, recursive, order, any, visited, out);
+    }
     return out;
 }
 

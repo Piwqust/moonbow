@@ -15,6 +15,11 @@ if not exist "%ROOT%third_party\libtorrent\include\libtorrent\session.hpp" (
     exit /b 1
 )
 
+if not exist "%ROOT%third_party\webview2\WebView2LoaderStatic.lib" (
+    echo WebView2 SDK not found. Run: powershell -ExecutionPolicy Bypass -File tools\fetch-webview2.ps1
+    exit /b 1
+)
+
 if not defined VCINSTALLDIR (
     set "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
     for /f "usebackq tokens=*" %%i in (`"!VSWHERE!" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSINSTALL=%%i"
@@ -33,6 +38,11 @@ if not exist "%LTLIB%" call "%ROOT%tools\build-libtorrent.bat" %LTCONF% || exit 
 rem These change libtorrent's class layouts: tools\build-libtorrent.bat compiles it with the same.
 set "TORRENT=/DBOOST_ALL_NO_LIB /DBOOST_ASIO_ENABLE_CANCELIO /DBOOST_ASIO_NO_DEPRECATED /DTORRENT_DISABLE_LOGGING /external:I"%ROOT%third_party\libtorrent\include" /external:I"%ROOT%third_party\boost" /external:W0"
 
+rem Vector animations: rlottie, compiled once per configuration too, and the WebView2 SDK.
+set "RLLIB=%ROOT%third_party\rlottie\lib\%LTCONF%\rlottie.lib"
+if not exist "%RLLIB%" call "%ROOT%tools\build-rlottie.bat" %LTCONF% || exit /b 1
+set "ANIM=/DLOT_STATIC /external:I"%ROOT%third_party\rlottie\inc" /external:I"%ROOT%third_party\webview2\include""
+
 set "OUT=%ROOT%build"
 if defined MOONBOW_OUT set "OUT=%MOONBOW_OUT%"
 set "OBJ=%OUT%\obj\%CONFIG%"
@@ -46,7 +56,7 @@ if exist "%RSP%" del "%RSP%"
 set "LINKRSP=%OBJ%\linkobjs.rsp"
 if exist "%LINKRSP%" del "%LINKRSP%"
 
-set "CFLAGS=/nologo /std:c++20 /utf-8 /EHsc /W4 /permissive- /Zc:__cplusplus /MP /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN /DNOMINMAX /D_WIN32_WINNT=0x0A00 /I"%ROOT%src" /I"%ROOT%third_party\mpv\include" %TORRENT%"
+set "CFLAGS=/nologo /std:c++20 /utf-8 /EHsc /W4 /permissive- /Zc:__cplusplus /MP /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN /DNOMINMAX /D_WIN32_WINNT=0x0A00 /I"%ROOT%src" /I"%ROOT%third_party\mpv\include" %TORRENT% %ANIM%"
 rem The exe's own imports come from System32 only (0x800 = LOAD_LIBRARY_SEARCH_SYSTEM32), so a DLL
 rem planted next to a setup in Downloads never loads; src\main.cpp does the same for the delayed ones.
 set "LFLAGS=/SUBSYSTEM:WINDOWS /MANIFEST:NO /DYNAMICBASE /NXCOMPAT /DEPENDENTLOADFLAG:0x800"
@@ -75,7 +85,7 @@ if /i "%CONFIG%"=="debug" (
     set "DLLFLAGS=/LTCG /OPT:REF /OPT:ICF /DEBUG"
 )
 rem uiautomationcore.lib comes before windowsapp.lib, whose API-set imports of it would load at startup.
-set "LIBS=user32.lib gdi32.lib advapi32.lib shell32.lib shlwapi.lib ole32.lib oleaut32.lib uuid.lib dwmapi.lib imm32.lib windowscodecs.lib propsys.lib d3d11.lib dxgi.lib d2d1.lib dwrite.lib dcomp.lib uiautomationcore.lib windowsapp.lib winhttp.lib crypt32.lib bcrypt.lib dbghelp.lib ws2_32.lib mswsock.lib iphlpapi.lib xmllite.lib delayimp.lib"
+set "LIBS=user32.lib gdi32.lib advapi32.lib shell32.lib shlwapi.lib ole32.lib oleaut32.lib uuid.lib dwmapi.lib imm32.lib windowscodecs.lib propsys.lib d3d11.lib dxgi.lib d2d1.lib dwrite.lib dcomp.lib uiautomationcore.lib windowsapp.lib winhttp.lib crypt32.lib bcrypt.lib dbghelp.lib version.lib ws2_32.lib mswsock.lib iphlpapi.lib xmllite.lib delayimp.lib"
 
 if /i "%CONFIG%"=="fast" goto :fast_build
 
@@ -85,7 +95,7 @@ for /r "%ROOT%src" %%f in (*.cpp) do (
     if "!F:\src\thumbs\=!"=="!F!" echo "%%f">>"%RSP%"
 )
 rc /nologo /i "%ROOT%res" /fo "%OBJ%\app.res" "%ROOT%res\app.rc" || exit /b 1
-cl %CFLAGS% /Fo"%OBJ%\\" /Fd"%OBJ%\\" @"%RSP%" "%OBJ%\app.res" /Fe"%OUT%\Moonbow.exe" /link %LFLAGS% "%LTLIB%" %LIBS% || exit /b 1
+cl %CFLAGS% /Fo"%OBJ%\\" /Fd"%OBJ%\\" @"%RSP%" "%OBJ%\app.res" /Fe"%OUT%\Moonbow.exe" /link %LFLAGS% "%LTLIB%" "%RLLIB%" "%ROOT%third_party\webview2\WebView2LoaderStatic.lib" %LIBS% || exit /b 1
 
 rem Explorer's thumbnail provider for audio (src\thumbs); it reuses the exe's tag reader objects.
 if not exist "%OBJ%\thumbs" mkdir "%OBJ%\thumbs"
@@ -106,7 +116,7 @@ for %%A in ("%RSP%") do set "RSP_SIZE=%%~zA"
 if !RSP_SIZE! GTR 0 (
     cl /c %CFLAGS% /Fo"%OBJ%\\" /Fd"%OBJ%\\" @"%RSP%" || exit /b 1
 )
-link /nologo @"%LINKRSP%" "%OBJ%\app.res" /OUT:"%OUT%\Moonbow.exe" %LFLAGS% "%LTLIB%" %LIBS% || exit /b 1
+link /nologo @"%LINKRSP%" "%OBJ%\app.res" /OUT:"%OUT%\Moonbow.exe" %LFLAGS% "%LTLIB%" "%RLLIB%" "%ROOT%third_party\webview2\WebView2LoaderStatic.lib" %LIBS% || exit /b 1
 if not exist "%OBJ%\thumbs" mkdir "%OBJ%\thumbs"
 set "NEED_THUMBS=1"
 if exist "%OUT%\MoonbowThumbs.dll" (

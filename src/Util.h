@@ -21,11 +21,12 @@ void SetListHiddenFiles(bool show);
 // Media files (library::IsMediaPath) in the same folder as `path`, in `order`
 // (library::SortFileEntries: "name" sorts like Explorer's name column, "date:desc" newest
 // first...). Hidden files are left out unless SetListHiddenFiles; `path` itself never is.
+// For an animation (library::IsAnimationPath): the folder's animations.
 std::vector<std::wstring> ListSiblingMedia(const std::wstring& path, std::string_view order = "name");
 
 // The media of `dir` and, with `recursive`, of its folders (each in `order`). Links to folders
 // (junctions, symlinks) are not followed, they can loop; stops after 10000 folders or about 5000
-// files. Blocks: for a worker thread.
+// files. Its animations when it has no media. Blocks: for a worker thread.
 std::vector<std::wstring> MediaInFolder(const std::wstring& dir, bool recursive, std::string_view order);
 
 // Known folder + subfolder, created if missing. Empty string on failure.

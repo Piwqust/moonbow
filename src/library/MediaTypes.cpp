@@ -28,6 +28,7 @@ constexpr std::wstring_view kAudioExts[] = {
 };
 
 constexpr std::wstring_view kSubtitleExts[] = {L"srt", L"ass", L"ssa", L"sub", L"idx", L"vtt", L"sup", L"smi", L"lrc"};
+constexpr std::wstring_view kAnimationExts[] = {L"tgs", L"lottie", L"json", L"svg"};
 constexpr std::wstring_view kPlaylistExts[] = {L"m3u", L"m3u8", L"pls", L"cue", L"xspf"};
 
 // Lower-cased extension without the dot, or empty. Extensions are ASCII in practice.
@@ -75,6 +76,10 @@ bool IsMediaPath(std::wstring_view path) {
 
 bool IsSubtitlePath(std::wstring_view path) {
     return InList(ExtOf(path), kSubtitleExts);
+}
+
+bool IsAnimationPath(std::wstring_view path) {
+    return path.find(L"://") == std::wstring_view::npos && InList(ExtOf(path), kAnimationExts);
 }
 
 bool IsPlaylistPath(std::wstring_view path) {

@@ -3,6 +3,7 @@
 #include "MpvApi.h"
 #include "Player.h"
 #include "Util.h"
+#include "anim/AnimStream.h"
 #include "gfx/Gpu.h"
 #include "library/MediaTypes.h"
 
@@ -109,6 +110,7 @@ bool GenerateContactSheet(const MpvApi& api, HMODULE mpvModule, const std::wstri
              "scale=w=%d:h=%d:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=bicubic,"
              "pad=%d:%d:(ow-iw)/2:(oh-ih)/2:black",
              plan.tileW, plan.tileH, plan.tileW, plan.tileH);
+    anim::RegisterMpvProtocol(api.module, h);
 
     const char* opts[][2] = {
         {"vo", "libmpv"},
@@ -199,7 +201,7 @@ bool GenerateContactSheet(const MpvApi& api, HMODULE mpvModule, const std::wstri
 
     bool ok = true;
     int renderedCount = 0;
-    const std::string utf8File = WideToUtf8(library::LongPath(videoPath));
+    const std::string utf8File = WideToUtf8(anim::MpvPath(videoPath, true));
     const ULONGLONG overallDeadline = GetTickCount64() + 90000;
 
     for (size_t i = 0; i < plan.timestamps.size() && ok; ++i) {
@@ -330,6 +332,7 @@ bool ExportAbClip(const MpvApi& api, const std::wstring& videoPath, double start
     snprintf(endBuf, sizeof(endBuf), "%.3f", endSec);
 
     SetQuietMpvOptions(api, h);
+    anim::RegisterMpvProtocol(api.module, h);
     auto opt = [&](const char* name, const std::string& val) { api.mpv_set_option_string(h, name, val.c_str()); };
     for (const char* name : {"keep-open", "idle", "gapless-audio", "prefetch-playlist"}) opt(name, "no");
     opt("hr-seek", "yes");
@@ -350,7 +353,7 @@ bool ExportAbClip(const MpvApi& api, const std::wstring& videoPath, double start
 
     bool ok = api.mpv_initialize(h) >= 0;
     if (ok) {
-        const std::string file = WideToUtf8(library::LongPath(videoPath));
+        const std::string file = WideToUtf8(anim::MpvPath(videoPath, true));
         const char* load[] = {"loadfile", file.c_str(), "replace", nullptr};
         ok = api.mpv_command(h, load) >= 0;
     }

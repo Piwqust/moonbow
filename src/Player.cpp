@@ -2,6 +2,7 @@
 
 #include "Trace.h"
 #include "Util.h"
+#include "anim/AnimStream.h"
 #include "audio/CrossfadeMath.h"
 #include "audio/Crossfader.h"
 #include "app/player/Lyrics.h"
@@ -241,6 +242,7 @@ bool Player::InitOnWorker(int64_t wid) {
 
     // torrent:// plays from the torrent engine's memory (src/torrent).
     if (!torrent::RegisterMpvProtocol(api_.module, mpv_)) Log("mpv: torrent:// could not be registered");
+    if (!anim::RegisterMpvProtocol(api_.module, mpv_)) Log("mpv: anim:// could not be registered");
 
     api_.mpv_set_option(mpv_, "wid", MPV_FORMAT_INT64, &wid);
     opt("vo", "gpu-next");
@@ -280,6 +282,10 @@ bool Player::InitOnWorker(int64_t wid) {
         "video-pan-y,video-rotate,stream-record");
     opt("audio-display", "no");  // cover art is shown by our music view
     opt("background-color", "#000000");
+    // Under a picture with transparency (stickers, Lottie, SVG): two greys that show black and white drawings alike.
+    opt("background", "tiles");
+    opt("background-tile-color-0", "#8E8E8E");
+    opt("background-tile-color-1", "#9A9A9A");
 
     std::wstring appData = DataDir();
     InstallBuiltinShaders(appData);
@@ -633,7 +639,7 @@ unsigned Player::OnProperty(const mpv_event_property* prop, uint64_t id) {
             SyncCrossfade();
             return kChangeVolume;
         case kPropTitle: state_.title = str(); return kChangeMeta;
-        case kPropPath: state_.path = library::PlainPath(str()); return kChangeFile;
+        case kPropPath: state_.path = anim::PlainPath(str()); return kChangeFile;
         case kPropStart: state_.startAt = has ? std::atof(*static_cast<char**>(prop->data)) : 0.0; return 0;
         case kPropIdle:
             state_.idle = flag();
@@ -848,7 +854,7 @@ void Player::Open(const std::wstring& path) {
     ++queueGen_;
     startedPath_ = path;
     // libmpv takes a path over 260 characters only in its "\\?\" form (State().path reads it back plain).
-    const std::string utf8 = WideToUtf8(library::LongPath(path));
+    const std::string utf8 = WideToUtf8(anim::MpvPath(path));
     std::string opts = LoadfileOptions(path);
     if (const double at = std::exchange(startNextAt, -1.0); at >= 0)
         opts += (opts.empty() ? "" : ",") + std::string("resume-playback=no,start=") + json::FormatNumber(at);
@@ -887,12 +893,24 @@ std::string Player::LoadfileOptions(const std::wstring& path) const {
         const double at = audioResumeAt ? audioResumeAt(path) : 0;
         if (at >= 1) opts += ",start=" + std::to_string(static_cast<long long>(at));
     }
+    // A vector animation lasts seconds and is made to repeat. Its frames come uncompressed: a short read-ahead.
+    if (library::IsAnimationPath(path)) {
+        const std::string name = WideToUtf8(FileNameOf(path));
+        opts += std::string(opts.empty() ? "" : ",") +
+                "resume-playback=no,loop-file=inf,demuxer-max-bytes=48MiB,demuxer-max-back-bytes=0,"
+                "force-media-title=%" + std::to_string(name.size()) + "%" + name;
+    } else if (loopFiles) {
+        opts += opts.empty() ? "loop-file=inf" : ",loop-file=inf";
+    }
     return opts;
 }
 
 // Positions are remembered for videos only: a three-minute song is heard again from its start.
 bool Player::IsMusic(const std::wstring& path) {
     return library::KindOf(path) == library::MediaKind::Audio;
+}
+bool Player::StartsOver(const std::wstring& path) {
+    return IsMusic(path) || library::IsAnimationPath(path);
 }
 
 void Player::Stop() {
@@ -919,7 +937,7 @@ void Player::QueueNext(const std::wstring& path) {
     // Everything but the playing entry: the file queued before, or the one that just ended.
     Cmd({"playlist-clear"});
     if (path.empty()) return;
-    const std::string utf8 = WideToUtf8(library::LongPath(path));
+    const std::string utf8 = WideToUtf8(anim::MpvPath(path));
     const std::string opts = LoadfileOptions(path);
     const char* argv[] = {"loadfile", utf8.c_str(), "append", opts.empty() ? nullptr : "-1", opts.c_str(), nullptr};
     api_.mpv_command_async(mpv_, kAppendReply + queueGen_, argv);
@@ -934,7 +952,7 @@ void Player::RequeueNext() {
 
 void Player::ForgetPosition(const std::wstring& path) {
     if (path.empty()) return;
-    const std::string utf8 = WideToUtf8(library::LongPath(path));  // the name loadfile got
+    const std::string utf8 = WideToUtf8(anim::MpvPath(path));  // the name loadfile got
     Cmd({"delete-watch-later-config", utf8.c_str()});
 }
 
@@ -1009,6 +1027,7 @@ void Player::SeekAbsolute(double seconds, bool exact) {
     CancelCrossfade();
     std::string pos = std::to_string(seconds < 0 ? 0 : seconds);
     Cmd({"seek", pos.c_str(), exact ? "absolute+exact" : "absolute+keyframes"});
+    if (onSeek) onSeek(seconds, exact);
 }
 
 void Player::SeekTimeline(double seconds, bool exact, bool scrubbing) {
@@ -1065,6 +1084,7 @@ void Player::SendTimelineSeek(bool exact) {
     const std::string pos = std::to_string(sentTarget_);
     const char* args[] = {"seek", pos.c_str(), sentExact_ ? "absolute+exact" : "absolute+keyframes", nullptr};
     if (api_.mpv_command_async(mpv_, kSeekReply + ++seekId_, args) < 0) FinishTimelineSeek();
+    else if (onSeek) onSeek(sentTarget_, exact);
 }
 
 void Player::SeekRelative(double seconds) {
@@ -1078,6 +1098,7 @@ void Player::SeekRelative(double seconds) {
     // No "+exact": the precision is the "Seek precisely" setting (hr-seek). With it off a step
     // lands on a keyframe, about twice as fast; forcing "exact" here made the setting do nothing.
     Cmd({"seek", delta.c_str(), "relative"});
+    if (onSeek) onSeek(state_.position + seconds, true);
 }
 
 void Player::SeekChapter(int delta) {
@@ -1101,6 +1122,7 @@ void Player::FrameStep(bool back) {
     if (!state_.fileLoaded || remote_) return;
     CancelCrossfade();
     Cmd({back ? "frame-back-step" : "frame-step"});
+    if (onSeek && state_.videoFps > 0) onSeek(state_.position + (back ? -1 : 1) / state_.videoFps, true);
 }
 
 void Player::SetVolume(double volume) {
@@ -1274,7 +1296,7 @@ bool Player::NearEnd() const {
 
 void Player::SaveWatchLater() {
     if (!state_.fileLoaded || holdResume_) return;
-    if (NearEnd() || IsMusic(state_.path))
+    if (NearEnd() || StartsOver(state_.path))
         Cmd({"delete-watch-later-config"});
     else if (rememberPosition)
         Cmd({"write-watch-later-config"});
@@ -1377,7 +1399,7 @@ void Player::Shutdown() {
     if (mpv) {
         Trace("close: player shutdown");
         // Runs off the UI thread (see App shutdown), so a blocking call is fine here.
-        const bool forget = NearEnd() || IsMusic(state_.path);
+        const bool forget = NearEnd() || StartsOver(state_.path);
         if (state_.fileLoaded && !holdResume_ && (forget || rememberPosition)) {
             const char* argv[] = {forget ? "delete-watch-later-config" : "write-watch-later-config", nullptr};
             api_.mpv_command(mpv, argv);

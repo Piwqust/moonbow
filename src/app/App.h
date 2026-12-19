@@ -129,7 +129,7 @@ public:
     // Takes an item out of the queue; removing the one that plays goes on to its successor
     // (or stops at the end), so the player never keeps a file the queue no longer has.
     void RemoveFromQueue(int index);
-    void OpenFileDialog();
+    void OpenFileDialog(bool grid = false);  // `grid`: several files open side by side
     void OpenFolderDialog();
     void OpenSubtitleDialog();
     void OpenUrl(const std::wstring& url);

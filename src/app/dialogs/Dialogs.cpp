@@ -575,11 +575,15 @@ std::vector<InfoSection> CollectMediaInfo() {
     InfoSection general{Tr(L"General"), {}};
     add(general, L"Title", s.title);
     add(general, L"Path", s.path.empty() ? Prop("path") : s.path);
-    const std::wstring size = Prop("file-size");
+    // mpv gets an animation as finished frames (anim/AnimStream.h): what it knows of the file is about those.
+    const bool drawn = library::IsAnimationPath(s.path);
+    WIN32_FILE_ATTRIBUTE_DATA disk{};
+    std::wstring size = Prop("file-size");
+    if (drawn && GetFileAttributesExW(library::LongPath(s.path).c_str(), GetFileExInfoStandard, &disk)) size = std::to_wstring(disk.nFileSizeLow);
     if (!size.empty()) add(general, L"Size", FormatBytes(_wtof(size.c_str())));
     if (s.duration > 0) add(general, L"Duration", FormatTime(s.duration, s.duration >= 3600));
-    add(general, L"Container", Prop("file-format"));
-    if (!size.empty() && s.duration > 0)
+    add(general, L"Container", drawn ? s.path.substr(s.path.find_last_of(L'.') + 1) : Prop("file-format"));
+    if (!size.empty() && s.duration > 0 && !drawn)
         add(general, L"Overall bitrate", Kbps(std::to_wstring(_wtof(size.c_str()) * 8 / s.duration)));
     add(general, L"Artist", s.artist);
     add(general, L"Album", s.album);
@@ -590,7 +594,7 @@ std::vector<InfoSection> CollectMediaInfo() {
         std::wstring codec = Prop("video-format");
         const std::wstring longCodec = Prop("video-codec");
         if (!longCodec.empty()) codec = longCodec;
-        add(video, L"Codec", codec);
+        if (!drawn) add(video, L"Codec", codec);
         if (s.videoW > 0) add(video, L"Resolution", std::to_wstring(s.videoW) + L" × " + std::to_wstring(s.videoH));
         add(video, L"Aspect ratio", Prop("video-params/aspect-name"));
         std::wstring fps = Prop("container-fps");
@@ -599,6 +603,10 @@ std::vector<InfoSection> CollectMediaInfo() {
             wchar_t buf[32];
             swprintf(buf, 32, L"%.3g", _wtof(fps.c_str()));
             add(video, L"Frame rate", Decimal(buf) + L" " + Tr(L"fps"));
+        }
+        if (drawn) {
+            out.push_back(std::move(video));
+            return out;
         }
         add(video, L"Bitrate", Kbps(Prop("video-bitrate")));
         add(video, L"Pixel format", Prop("video-params/pixelformat"));

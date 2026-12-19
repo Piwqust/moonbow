@@ -15,6 +15,7 @@
 #include "app/player/PlayerView.h"
 #include "app/player/ScreenColor.h"
 #include "app/player/SeekPreview.h"
+#include "app/player/VideoGrid.h"
 #include "core/Log.h"
 #include "library/MediaTypes.h"
 
@@ -196,9 +197,13 @@ bool MainWindow::Create() {
             if (a == Action::Fullscreen) Run(a);
             return true;
         }
-        // Esc leaves fullscreen / hide-UI first; in the windowed player it returns to the library.
+        // Esc leaves fullscreen / hide-UI first, then the grid; in the windowed player it returns to the library.
         if (a == Action::ExitFullscreen && !IsFullscreen() && !UiHidden()) {
             if (!TheApp().PlayerShown()) return false;
+            if (VideoGrid::Get().Showing()) {
+                VideoGrid::Get().Set(false);
+                return true;
+            }
             TheApp().ShowPlayer(false);
             return true;
         }
@@ -232,6 +237,7 @@ bool MainWindow::Create() {
         Trace("close: window hidden");
         HWND hwnd = Hwnd();
         std::thread([hwnd] {
+            VideoGrid::Get().WaitClosed();  // before libmpv's owner goes
             TheApp().player().Shutdown();
             torrents::Shutdown();  // after mpv: its streams are closed
             PostMessageW(hwnd, WM_APP_CLOSED, 0, 0);
@@ -410,6 +416,7 @@ void MainWindow::WatchMinimized(bool minimized) {
         CancelTimer(minimizedTimer_);
         minimizedTimer_ = 0;
         Live().SetVideoOff(false);
+        VideoGrid::Get().SetAsleep(false);
         return;
     }
     if (minimizedTimer_) return;
@@ -420,6 +427,7 @@ void MainWindow::WatchMinimized(bool minimized) {
         for (const Host* h : Host::All())
             otherWindow |= h != this && h->Hwnd() && IsWindowVisible(h->Hwnd()) && !IsIconic(h->Hwnd());
         Live().SetVideoOff(GetTickCount64() - minimizedAt_ >= kVideoOffMs && !pip_ && !otherWindow);
+        VideoGrid::Get().SetAsleep(GetTickCount64() - minimizedAt_ >= kVideoOffMs);
     }, true);
 }
 
@@ -523,7 +531,10 @@ UINT MainWindow::ContentCapMs() {
 void MainWindow::OnLayoutDone() {
     // Where should the video be this frame?
     Rect target{};
-    if ((TheApp().PlayerShown() || TheApp().PlayerPending()) && player_)
+    const bool inPlayer = (TheApp().PlayerShown() || TheApp().PlayerPending()) && player_;
+    VideoGrid& grid = VideoGrid::Get();
+    grid.Arrange(inPlayer && !pip_ ? player_->PictureRect() : Rect{}, Scale());
+    if (inPlayer)
         target = player_->VideoRect();
     else if (mini_ && mini_->visible)
         target = mini_->VideoRect();
@@ -538,8 +549,8 @@ void MainWindow::OnLayoutDone() {
     // size, its hole is painted where it will be.
     aheadVideo_ = r;
     if (DrawingAhead()) return;
-    PlaceGlass(show);
-    if (memcmp(&r, &appliedVideo_, sizeof(RECT)) == 0) return;
+    PlaceGlass(show || grid.Showing());
+    if (memcmp(&r, &appliedVideo_, sizeof(RECT)) == 0) return grid.Place();
     appliedVideo_ = r;
     if (show) {
         SetWindowPos(video_, nullptr, r.left, r.top, std::max(1L, r.right - r.left), std::max(1L, r.bottom - r.top),
@@ -547,6 +558,7 @@ void MainWindow::OnLayoutDone() {
     } else {
         ShowWindow(video_, SW_HIDE);
     }
+    grid.Place();
 }
 
 // Opaque everywhere except the hole where mpv's video window shows through; no hole while the
@@ -555,7 +567,7 @@ void MainWindow::PaintBackground(Painter& p) {
     const Size client = ClientSize();
     const Color bg = P().bgBase;
     const float s = Scale();
-    const RECT& hole = DrawingAhead() ? aheadVideo_ : appliedVideo_;
+    const RECT hole = VideoGrid::Get().Showing() ? VideoGrid::Get().Hole() : DrawingAhead() ? aheadVideo_ : appliedVideo_;
     if (hole.right <= hole.left || hole.bottom <= hole.top ||
         TheApp().PlayerPending()) {
         p.Fill({0, 0, client.w, client.h}, bg);

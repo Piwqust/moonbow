@@ -21,6 +21,7 @@
 #include "app/player/PanelTabs.h"
 #include "app/player/PlayerOverlays.h"
 #include "app/player/SubStyle.h"
+#include "app/player/VideoGrid.h"
 #include "audio/LoopbackSupport.h"
 #include "gfx/Text.h"
 #include "library/MediaTypes.h"
@@ -178,6 +179,10 @@ void ShowVideoContextMenu(Host* host, Point at, std::vector<MenuItem> head, std:
         if (Has(parts::Tv)) items.push_back(PanelRow(L"Play on TV", "tv", PanelKind::Settings, Cast::Get().DeviceName(), panel::kPlayCast));
         items.push_back(MenuItem::Separator());
         items.push_back(Item(L"Queue", Action::TogglePlaylist, "list"));
+        if (VideoGrid::Possible()) {
+            items.push_back(Item(L"Show the queue as a grid", Action::Grid, "grid"));
+            items.back().checked = VideoGrid::Get().On();
+        }
         if (music) {
             MenuItem dock{Tr(L"Queue beside the music"), L"", "queue"};
             const std::string side = QueueDockSide();
@@ -366,6 +371,15 @@ public:
         clickPending_ = false;
         // The picker's click copies the values instead of pausing.
         if (Colorist::Get().PickerClick()) return;
+        // The grid: another picture gets the sound and the controls.
+        if (VideoGrid& grid = VideoGrid::Get(); grid.Showing() && GetHost()) {
+            const Point m = GetHost()->MousePos();
+            const int cell = grid.CellAt(m.x, m.y);
+            if (cell >= 0 && !grid.IsCurrent(cell)) {
+                pausedByClick_ = false;
+                return grid.Choose(cell);
+            }
+        }
         // A DVD or Blu-ray menu takes the click on its buttons: mpv learns where the pointer is in
         // the video window's pixels, then presses what is there (discnav).
         if (Live().V().discMenu) {
@@ -395,6 +409,10 @@ public:
         const bool undo = pausedByClick_ && TheApp().config().GetString("controls.doubleClick") != "none";
         pausedByClick_ = false;
         if (undo) Run(Action::PlayPause);
+        if (VideoGrid::Get().Showing()) {  // the first click chose the picture: it alone from now on
+            VideoGrid::Get().Leave();
+            return true;
+        }
         if (const int side = EdgeAt(e.x)) {
             SeekEdge(side);
             return true;
@@ -423,7 +441,11 @@ public:
             return true;
         }
         window_->PointerMoved(e.x, e.y);
-        if (owner_->topTip_.empty() || !owner_->topInfo_.Contains(e.x, e.y)) tooltip.clear();
+        if (VideoGrid& grid = VideoGrid::Get(); grid.Showing()) {
+            const int cell = grid.CellAt(e.x, e.y);
+            if (grid.Hover(cell)) owner_->Invalidate();
+            tooltip = grid.IsCurrent(cell) ? std::wstring() : grid.NameOf(cell);
+        } else if (owner_->topTip_.empty() || !owner_->topInfo_.Contains(e.x, e.y)) tooltip.clear();
         else if (tooltip != owner_->topTip_) tooltip = owner_->topTip_;
         // Near the bottom edge the floating bar stays up while the pointer rests there.
         // The card wherever it stands.
@@ -443,6 +465,7 @@ public:
     void OnMouseLeave() override {
         window_->CancelTimer(revealTimer_);
         revealTimer_ = 0;
+        if (VideoGrid::Get().Hover(-1)) owner_->Invalidate();
         if (Colorist::Get().Picker()) {
             Colorist::Get().PickerLeave();
             owner_->Invalidate();
@@ -771,7 +794,9 @@ bool PlayerView::PipControlsShown() const {
 }
 
 Rect PlayerView::VideoRect() const {
-    return music_->visible ? Rect{} : PictureRect();
+    if (music_->visible) return {};
+    const VideoGrid& grid = VideoGrid::Get();
+    return grid.Showing() && !window_->PictureInPicture() ? grid.MainRect() : PictureRect();
 }
 
 Rect PlayerView::PictureRect() const {
@@ -870,7 +895,8 @@ void PlayerView::OnLayout() {
     const float barW = rect.Right() - barX;
     const bool floats = (immersive || overlay) && !bar_->Classic() && barW >= 480;
     bar_->floating = floats;
-    bar_->overPicture = s.fileLoaded && s.hasVideo && !covered_;
+    const bool inGrid = VideoGrid::Get().Showing();
+    bar_->overPicture = (s.fileLoaded && s.hasVideo && !covered_) || inGrid;
     const float slide = immersive || overlay ? (1 - chrome) * 10 : 0.0f;
     if (card) {
         const float from = immersive ? barX : x;
@@ -892,7 +918,7 @@ void PlayerView::OnLayout() {
     // Only once mpv has nothing left to try: a failed file in a queue is skipped (a toast says so),
     // and the card would flash with the next file's name.
     const bool errorWas = error_->visible;
-    error_->visible = !s.fileLoaded && !TheApp().FailedPath().empty() && s.idle && !pip;
+    error_->visible = !s.fileLoaded && !TheApp().FailedPath().empty() && s.idle && !pip && !inGrid;  // its cell says so
     if (error_->visible && !errorWas) error_->OnShown();
     // The card's button must not keep the keyboard once the card is gone (the next file opened
     // from Explorer): Space would press it instead of pausing.
@@ -957,7 +983,7 @@ void PlayerView::Paint(Painter& p) {
     const bool immersive = window_->IsFullscreen() || window_->UiHidden();
     // Black over the picture until it is up (CoverPicture), so mpv's first frames never pop in.
     // Dimmed while a TV plays: the still frame here is not what is going on.
-    const float cover = music_->visible ? 0.0f : std::max(1.0f - picture_.Get(), castCard_->visible ? 0.65f : 0.0f);
+    const float cover = music_->visible || VideoGrid::Get().Showing() ? 0.0f : std::max(1.0f - picture_.Get(), castCard_->visible ? 0.65f : 0.0f);
     if (immersive) {
         if (cover > 0) p.Fill(video_->Inner(true), P().videoBg.Fade(cover));
         return;
@@ -968,6 +994,7 @@ void PlayerView::Paint(Painter& p) {
         p.Fill({a.x, a.y, kVideoPad, a.h}, P().bgChrome);
         p.Fill({a.Right() - kVideoPad, a.y, kVideoPad, a.h}, P().bgChrome);
     }
+    if (VideoGrid::Get().Showing()) return;
     if (!PS().fileLoaded) p.Fill(video_->Inner(false), start_->visible ? P().bgBase : P().videoBg);
     else if (cover > 0) p.Fill(video_->Inner(false), P().videoBg.Fade(cover));
 }
@@ -1033,6 +1060,7 @@ void PlayerView::PaintOver(Painter& p) {
     const bool immersive = window_->IsFullscreen() || window_->UiHidden();
     const Rect video = video_->Inner(immersive);
     const bool pip = window_->PictureInPicture();
+    VideoGrid::Get().Paint(p, immersive ? window_->ChromeOpacity() : 1.0f);
     // The colorist's guides, the view's label and the picker, under the player's own overlays.
     if (!pip && s.hasVideo && !music_->visible)
         Colorist::Get().PaintOver(p, VideoRect(), GetHost() ? GetHost()->Scale() : 1.0f, window_->ChromeOpacity() > 0.5f);

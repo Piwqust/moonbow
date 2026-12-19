@@ -29,10 +29,13 @@ constexpr wchar_t kMagnetProgId[] = L"Moonbow.Magnet";
 constexpr wchar_t kCapabilities[] = L"Software\\Moonbow\\Capabilities";
 
 const wchar_t* const kVideo[] = {L".mkv", L".mp4", L".m4v", L".avi", L".mov", L".webm", L".wmv", L".flv", L".ts",
-                                 L".m2ts", L".mts", L".mpg", L".mpeg", L".vob", L".ogv", L".3gp", L".rmvb", L".hevc"};
+                                 L".m2ts", L".mts", L".mpg", L".mpeg", L".vob", L".ogv", L".3gp", L".rmvb", L".hevc",
+                                 L".tgs", L".lottie"};
 const wchar_t* const kAudio[] = {L".mp3", L".flac", L".m4a", L".aac", L".ogg", L".opus", L".wav", L".wma", L".ac3",
                                  L".dts", L".mka", L".m4b", L".ape", L".wv",  L".aiff"};
 const wchar_t* const kPlaylists[] = {L".m3u", L".m3u8", L".pls"};
+// Only in "Open with": these belong to browsers and editors.
+const wchar_t* const kOpenWith[] = {L".svg", L".json"};
 
 std::wstring ExePath() {
     wchar_t buf[MAX_PATH * 4];
@@ -215,6 +218,10 @@ bool RegisterFileAssociations() {
     ok &= SetValue(kCapabilities, L"ApplicationDescription", L"Fast, minimal video and music player");
     ok &= SetValue(kCapabilities, L"ApplicationIcon", L"\"" + exe + L"\",0");
     ok &= WriteTypes(kVideo, kVideoProgId) && WriteTypes(kAudio, kAudioProgId) && WriteTypes(kPlaylists, kPlaylistProgId);
+    for (const wchar_t* ext : kOpenWith) {
+        ok &= SetEmpty(std::wstring(L"Software\\Classes\\") + ext + L"\\OpenWithProgids", kVideoProgId);
+        ok &= SetEmpty(L"Software\\Classes\\Applications\\Moonbow.exe\\SupportedTypes", ext);
+    }
     for (const wchar_t* shell : {L"SystemFileAssociations\\video\\shell", L"SystemFileAssociations\\audio\\shell", L"Directory\\shell"})
         ok &= WriteVerbs(std::wstring(L"Software\\Classes\\") + shell, exe);
     ok &= SetValue(L"Software\\RegisteredApplications", L"Moonbow", kCapabilities);
@@ -284,6 +291,8 @@ bool UnregisterFileAssociations() {
     ForEachType([&](const wchar_t* ext, const wchar_t* progId) {
         ok &= gone(RegDeleteKeyValueW(HKEY_CURRENT_USER, (std::wstring(L"Software\\Classes\\") + ext + L"\\OpenWithProgids").c_str(), progId));
     });
+    for (const wchar_t* ext : kOpenWith)
+        ok &= gone(RegDeleteKeyValueW(HKEY_CURRENT_USER, (std::wstring(L"Software\\Classes\\") + ext + L"\\OpenWithProgids").c_str(), kVideoProgId));
     ok &= gone(RegDeleteKeyValueW(HKEY_CURRENT_USER, L"Software\\RegisteredApplications", L"Moonbow"));
     for (const wchar_t* ext : kAudio) ok &= RemoveThumbHandler(ext);
     ok &= removeTree(kThumbsClsidKey);

@@ -16,6 +16,9 @@ MediaKind KindOf(std::wstring_view path);
 bool IsMediaPath(std::wstring_view path);  // Video or Audio
 bool IsSubtitlePath(std::wstring_view path);
 bool IsPlaylistPath(std::wstring_view path);
+// A vector animation by extension: Lottie (.json, .lottie), a Telegram sticker (.tgs), SVG. Not media to KindOf:
+// the library leaves them out, disks are full of .json and .svg. anim::IsAnimationFile also looks inside.
+bool IsAnimationPath(std::wstring_view path);
 // A DVD or Blu-ray to play as a disc (menus included): an .iso image, a disc folder (one with
 // VIDEO_TS or BDMV in it, or that folder itself) or the disc's VIDEO_TS.IFO / MovieObject.bdmv.
 // Returns what to give mpv, which recognizes these and plays the disc; empty otherwise. Looks at

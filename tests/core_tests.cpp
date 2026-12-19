@@ -26,6 +26,7 @@
 #include "../src/library/TagWriter.h"
 #include "../src/library/Thumbnails.h"
 #include "../src/app/player/CardPlace.h"
+#include "../src/app/player/GridMath.h"
 #include "../src/app/player/Episodes.h"
 #include "../src/app/player/SubStyle.h"
 #include "../src/app/PlayQueue.h"
@@ -53,6 +54,9 @@
 #include "../src/setup/Package.h"
 #include "../src/setup/UpdateFeed.h"
 #include "../src/torrent/TorrentSource.h"
+#include "../src/anim/AnimStream.h"
+#include "../src/anim/Animation.h"
+#include "../src/anim/Unpack.h"
 #include "../src/video/ContactSheet.h"
 #include "../src/video/DisplayColor.h"
 #include "../src/video/Grade.h"
@@ -3698,6 +3702,31 @@ void TestScrubPlan() {
 }
 
 // The control bar's card: the same place in every window, sticking to the middle and the edges, pulled wider.
+void TestGridMath() {
+    using namespace app::grid;
+    const ui::Rect wide{10, 20, 1600, 900};
+    CHECK((Fit(2, wide, 16.0f / 9, 4) == Shape{2, 1}) && (Fit(4, wide, 16.0f / 9, 4) == Shape{2, 2}));
+    CHECK((Fit(9, wide, 16.0f / 9, 4) == Shape{3, 3}) && (Fit(9, wide, 1, 4) == Shape{5, 2}));
+    CHECK((Fit(3, {0, 0, 900, 1600}, 16.0f / 9, 4) == Shape{1, 3}) && (Fit(3, wide, 9.0f / 16, 4) == Shape{3, 1}));
+    CHECK((Fit(16, wide, 16.0f / 9, 4) == Shape{4, 4}));
+    for (int n = 1; n <= 16; ++n)
+        for (const float aspect : {0.5f, 1.0f, 2.35f}) {
+            const Shape s = Fit(n, wide, aspect, 4);
+            CHECK(s.cols * s.rows >= n && s.cols * (s.rows - 1) < n);
+            std::vector<ui::Rect> cells;
+            for (int i = 0; i < n; ++i) {
+                const ui::Rect r = Cell(i, n, s, wide, aspect, 4);
+                CHECK(std::fabs(r.w / r.h - aspect) < 0.01f);
+                CHECK(r.x > wide.x - 0.1f && r.y > wide.y - 0.1f && r.Right() < wide.Right() + 0.1f && r.Bottom() < wide.Bottom() + 0.1f);
+                for (const ui::Rect& o : cells) CHECK(!r.Inset(0.1f).Intersects(o));
+                cells.push_back(r);
+            }
+            // In the middle, the last row too.
+            CHECK(std::fabs(cells.front().x - wide.x - (wide.Right() - cells[static_cast<size_t>(std::min(n, s.cols) - 1)].Right())) < 0.1f);
+            CHECK(std::fabs(cells[static_cast<size_t>(s.cols * (s.rows - 1))].x - wide.x - (wide.Right() - cells.back().Right())) < 0.1f);
+        }
+}
+
 void TestCardPlace() {
     using namespace app::card;
     const ui::Rect window{0, 40, 1280, 740}, screen{0, 0, 3072, 1728};
@@ -6171,6 +6200,7 @@ void TestQrCode() {
 #include "audiofocus_tests.inc"
 #include "stability_tests.inc"
 #include "picture_tests.inc"
+#include "anim_tests.inc"
 
 struct TestCase {
     const char* name;
@@ -6240,6 +6270,7 @@ const TestCase kTests[] = {
     {"lyrics_limits", TestLyricsLimits},
     {"scrub_plan", TestScrubPlan},
     {"card_place", TestCardPlace},
+    {"grid_math", TestGridMath},
     {"signal_dispatch", TestSignalDispatch},
     {"play_queue", TestPlayQueue},
     {"queue_folder_order", TestQueueFolderOrder},
@@ -6325,6 +6356,9 @@ const TestCase kTests[] = {
     {"reconnect_policy", TestReconnectPolicy},
     {"audio_device_loss", TestAudioDeviceLoss},
     {"picture_move", TestPictureMove},
+    {"animation_unpack", TestAnimationUnpack},
+    {"animation_planes", TestAnimationPlanes},
+    {"animation_open", TestAnimationOpen},
     {"refresh_rate", TestRefreshRate},
 };
 

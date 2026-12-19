@@ -31,9 +31,13 @@ if /i "%CONFIG%"=="debug" (
 ) else (
     set "CFLAGS=%CFLAGS% /O2 /MT /DNDEBUG"
 )
-set "LIBS=user32.lib gdi32.lib shell32.lib shlwapi.lib ole32.lib propsys.lib uuid.lib advapi32.lib bcrypt.lib xmllite.lib"
+rem Vector animations: rlottie (compiled once) and the WebView2 SDK; no test starts the browser.
+set "RLLIB=%ROOT%third_party\rlottie\lib\%CONFIG%\rlottie.lib"
+if not exist "%RLLIB%" call "%ROOT%tools\build-rlottie.bat" %CONFIG% || exit /b 1
+set "CFLAGS=%CFLAGS% /DLOT_STATIC /I"%ROOT%third_party\mpv\include" /external:I"%ROOT%third_party\rlottie\inc" /external:I"%ROOT%third_party\webview2\include" /external:W0"
+set "LIBS="%RLLIB%" "%ROOT%third_party\webview2\WebView2LoaderStatic.lib" version.lib crypt32.lib windowscodecs.lib user32.lib gdi32.lib shell32.lib shlwapi.lib ole32.lib propsys.lib uuid.lib advapi32.lib bcrypt.lib xmllite.lib"
 
-cl %CFLAGS% /I"%ROOT%src" /Fo"%OBJ%\\" /Fd"%OBJ%\\" "%ROOT%tests\core_tests.cpp" "%ROOT%src\Util.cpp" "%ROOT%src\core\*.cpp" "%ROOT%src\library\*.cpp" "%ROOT%src\app\player\Lyrics.cpp" "%ROOT%src\app\player\SubStyle.cpp" "%ROOT%src\app\PlayQueue.cpp" "%ROOT%src\net\Cache.cpp" "%ROOT%src\net\Http.cpp" "%ROOT%src\net\OnlineData.cpp" "%ROOT%src\net\RadioData.cpp" "%ROOT%src\net\PodcastData.cpp" "%ROOT%src\net\Xml.cpp" "%ROOT%src\cast\CastData.cpp" "%ROOT%src\net\Secret.cpp" "%ROOT%src\setup\Package.cpp" "%ROOT%src\setup\Installer.cpp" "%ROOT%src\setup\UpdateFeed.cpp" "%ROOT%src\video\Scopes.cpp" "%ROOT%src\video\Grade.cpp" "%ROOT%src\video\DisplayColor.cpp" "%ROOT%src\torrent\TorrentSource.cpp" /Fe"%OUT%\core_tests.exe" /link %LFLAGS% %LIBS% || exit /b 1
+cl %CFLAGS% /I"%ROOT%src" /Fo"%OBJ%\\" /Fd"%OBJ%\\" "%ROOT%tests\core_tests.cpp" "%ROOT%src\Util.cpp" "%ROOT%src\core\*.cpp" "%ROOT%src\library\*.cpp" "%ROOT%src\app\player\Lyrics.cpp" "%ROOT%src\app\player\SubStyle.cpp" "%ROOT%src\app\PlayQueue.cpp" "%ROOT%src\net\Cache.cpp" "%ROOT%src\net\Http.cpp" "%ROOT%src\net\OnlineData.cpp" "%ROOT%src\net\RadioData.cpp" "%ROOT%src\net\PodcastData.cpp" "%ROOT%src\net\Xml.cpp" "%ROOT%src\cast\CastData.cpp" "%ROOT%src\net\Secret.cpp" "%ROOT%src\setup\Package.cpp" "%ROOT%src\setup\Installer.cpp" "%ROOT%src\setup\UpdateFeed.cpp" "%ROOT%src\video\Scopes.cpp" "%ROOT%src\video\Grade.cpp" "%ROOT%src\video\DisplayColor.cpp" "%ROOT%src\torrent\TorrentSource.cpp" "%ROOT%src\anim\*.cpp" /Fe"%OUT%\core_tests.exe" /link %LFLAGS% %LIBS% || exit /b 1
 
 "%OUT%\core_tests.exe" %2
 exit /b %errorlevel%

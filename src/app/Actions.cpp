@@ -20,6 +20,7 @@
 #include "app/player/LiveState.h"
 #include "app/player/PlayerOverlays.h"
 #include "app/player/PlayerView.h"
+#include "app/player/VideoGrid.h"
 #include "audio/LoopbackSupport.h"
 #include "core/SettingsSchema.h"
 
@@ -91,6 +92,7 @@ const std::vector<ActionInfo>& Table() {
         {Action::ExitFullscreen, "video.exit_fullscreen", L"Exit fullscreen", L"Video", {{VK_ESCAPE, kNone}}},
         {Action::HideUI, "video.hide_ui", L"Hide UI", L"Video", {{VK_OEM_5, kCtrl}}},
         {Action::PictureInPicture, "video.pip", L"Picture in Picture", L"Video", {{'P', kCtrlShift}}},
+        {Action::Grid, "video.grid", L"Show the queue as a grid", L"Video", {{'G', kNone}}},
         {Action::Snapshot, "video.snapshot", L"Snapshot", L"Video", {{'S', kCtrlShift}}},
         {Action::CopyFrame, "video.copy_frame", L"Copy the frame", L"Video", {{'C', kCtrl}}},
         {Action::Record, "video.record", L"Record", L"Video", {{'R', kCtrlShift}}},
@@ -104,6 +106,7 @@ const std::vector<ActionInfo>& Table() {
         {Action::ToggleColorReport, "video.color_report", L"Color report", L"Video", {{'H', kCtrlShift}}},
         {Action::OpenFile, "media.open_file", L"Open file", L"Media", {{'O', kCtrl}}},
         {Action::OpenFolder, "media.open_folder", L"Open folder", L"Media", {{'O', kCtrlShift}}},
+        {Action::OpenGrid, "media.open_grid", L"Open files in a grid…", L"Media", {}},
         {Action::OpenNetwork, "media.open_network", L"Open network stream", L"Media", {{'N', kCtrl}}},
         {Action::PasteLink, "media.paste_link", L"Open the link in the clipboard", L"Media", {{'V', kCtrl}}},
         {Action::OpenCamera, "media.open_camera", L"Open a camera", L"Media", {}},
@@ -794,7 +797,8 @@ bool Enabled(Action a) {
         case Action::DeleteFile: {
             // Not a disc: its entry is one small file of many.
             const QueueItem* item = TheApp().queue().CurrentItem();
-            return TheApp().PlayerShown() && item && !lib::IsUrl(item->path) && library::IsMediaPath(item->path);
+            return TheApp().PlayerShown() && item && !lib::IsUrl(item->path) &&
+                   (library::IsMediaPath(item->path) || library::IsAnimationPath(item->path));
         }
         case Action::PlayPause:
         case Action::Stop:
@@ -1050,6 +1054,15 @@ void Run(Action a) {
             if (w && w->IsFullscreen()) w->SetFullscreen(false);
             else if (w && w->UiHidden()) w->SetUiHidden(false);
             break;
+        case Action::Grid: {
+            VideoGrid& grid = VideoGrid::Get();
+            if (!grid.On() && !VideoGrid::Possible()) {
+                Toast(Tr(L"A grid needs two videos or animations in the queue"), "grid");
+                break;
+            }
+            grid.Set(!grid.On());
+            break;
+        }
         case Action::HideUI:
             if (w) w->SetUiHidden(!w->UiHidden());
             break;
@@ -1163,6 +1176,7 @@ void Run(Action a) {
         }
         case Action::OpenFile: app.OpenFileDialog(); break;
         case Action::OpenFolder: app.OpenFolderDialog(); break;
+        case Action::OpenGrid: app.OpenFileDialog(true); break;
         case Action::OpenNetwork: app.OpenUrl(L""); break;
         case Action::PasteLink: torrents::PasteFromClipboard(); break;
         case Action::OpenSubtitles: ShowAddSubtitlesDialog(); break;
@@ -1350,7 +1364,7 @@ void ResumeToast() {
     const PlayerState& s = PS();
     if (!TheApp().player().InfoSettled() || s.loadSerial == g_resumeChecked) return;
     g_resumeChecked = s.loadSerial;
-    if (s.startAt >= 1) ShowOpenNote(g_resumeNote, Fmt(Tr(L"Resuming from {0}"), {Clock(s.startAt)}), "play");
+    if (s.startAt >= 1 && !VideoGrid::Get().ChoseLoaded()) ShowOpenNote(g_resumeNote, Fmt(Tr(L"Resuming from {0}"), {Clock(s.startAt)}), "play");
 }
 
 }  // namespace

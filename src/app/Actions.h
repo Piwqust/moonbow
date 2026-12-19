@@ -43,6 +43,8 @@ enum class Action : int {
     // What people know from VLC and Media Player Classic.
     GoToTime, PlayOnTv, ShowTime, SubtitleHigher, SubtitleLower, SubtitleSyncNext, SubtitleSyncPrev, CopyFrame, SaveAs,
     OpenCamera, DeleteFile, HidePlayer,
+    // The queue's pictures side by side (app/player/VideoGrid.h).
+    Grid, OpenGrid,
     Count,
 };
 

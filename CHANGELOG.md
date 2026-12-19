@@ -5,6 +5,20 @@ The day-by-day development journal (in Russian) is in [`changelog/`](changelog/R
 
 ## Unreleased
 
+### Stickers, Lottie and SVG
+- **Animated Telegram stickers (`.tgs`), Lottie (`.json`, `.lottie`) and animated SVG** open like any video. They repeat, and
+  everything works on them: seeking with a preview, speed, frame by frame, A-B, Save as GIF or MP4.
+- **Drawn for your screen**, with a checkerboard where the animation is see-through. The folder's other animations line up in the
+  queue.
+- **Any `.json` can be dropped on Moonbow**: it plays only those that are a Lottie. Nothing in a file is fetched from the network.
+- SVG, and Lottie with text or effects, need the WebView2 that comes with Windows 11 and with Edge.
+
+### Several files in a grid
+- **`G` or the right click shows the queue as a grid:** up to 16 videos and animations play side by side, each repeating.
+  "Open files in a grid…" in the Moonbow menu picks them at once.
+- **A click gives a picture the sound and the controls.** Pause, speed and seeking go to all of them, so takes can be compared
+  frame by frame. A double click keeps only that picture, `Esc` or `G` leaves the grid.
+
 ### The control bar as a small card
 - **Card, as on a Mac** in Settings → Interface → Control bar style, or the right click on the bar: a small panel over the
   picture instead of the bar under it, for films and for music. The film gets the whole window.

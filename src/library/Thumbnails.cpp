@@ -284,6 +284,8 @@ std::shared_ptr<ThumbnailBitmap> ExtractThumbnail(const std::wstring& path, int 
         if (auto frame = FrameAt(file, _wtof(path.c_str() + bar + 1), size)) return frame;
         return ExtractThumbnail(file, size);
     }
+    if (drawAnimation && IsAnimationPath(path))
+        if (auto drawn = drawAnimation(path, size)) return drawn;
     if (KindOf(path) != MediaKind::Audio) return FromShell(path, size);
     // Songs: the cover in the tags, then the folder's art. For the types the tag reader covers the
     // shell is not asked about the song: its answer comes from MoonbowThumbs.dll, whose stand-in
