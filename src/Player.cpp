@@ -899,7 +899,7 @@ std::string Player::LoadfileOptions(const std::wstring& path) const {
         opts += std::string(opts.empty() ? "" : ",") +
                 "resume-playback=no,loop-file=inf,demuxer-max-bytes=48MiB,demuxer-max-back-bytes=0,"
                 "force-media-title=%" + std::to_string(name.size()) + "%" + name;
-    } else if (loopFiles) {
+    } else if (loopFiles && !IsMusic(path)) {  // a song between the pictures plays once and the queue goes on
         opts += opts.empty() ? "loop-file=inf" : ",loop-file=inf";
     }
     return opts;
