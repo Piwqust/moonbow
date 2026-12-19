@@ -424,6 +424,10 @@ public:
         return g;
     }
 
+    // The view and the strip under it where the control bar's card stands: the background fills both.
+    Rect Stage() const { return {rect.x, rect.y, rect.w, rect.h + bleed}; }
+    float bleed = 0;
+
     static std::wstring CoverPath() {
         const QueueItem* item = TheApp().queue().CurrentItem();
         return item ? item->path : TheApp().player().State().path;
@@ -442,7 +446,7 @@ public:
     void Paint(Painter& p) override {
         TakeLoadedLyrics();
         const Palette& c = P();
-        p.Fill(rect, c.videoBg);
+        p.Fill(Stage(), c.videoBg);
         const PlayerState& s = TheApp().player().State();
         const QueueItem* item = TheApp().queue().CurrentItem();
         const std::wstring path = CoverPath();
@@ -473,7 +477,7 @@ public:
         }
         if (!bmp) appear = std::min(appear, art_.Get());
 
-        p.PushClip(rect);
+        p.PushClip(Stage());
         p.PushOpacity(appear);
         if (!showBackdrop_) {
         } else if (bmp) {
@@ -1470,7 +1474,8 @@ private:
     void PaintBackdrop(Painter& p, ID2D1Bitmap* bmp, const Rect& cover) {
         ID2D1DeviceContext5* ctx = p.Ctx();
         const float scale = GetHost() ? GetHost()->Scale() : 1.0f;
-        const BackdropKey want{bmp, gfx::Gpu::Get().Generation(), rect, cover, scale, P().videoBg.Rgb()};
+        const Rect stage = Stage();
+        const BackdropKey want{bmp, gfx::Gpu::Get().Generation(), stage, cover, scale, P().videoBg.Rgb()};
         if (!(want == drawn_)) {
             drawn_ = want;
             backdropFor_ = bmp;  // kept, so no other picture can come at its address
@@ -1483,11 +1488,12 @@ private:
     // Half the window's pixels: it is all soft, and takes a quarter of the memory.
     void RenderBackdrop(ID2D1DeviceContext5* ctx, const Rect& cover, float scale) {
         backdrop_.Reset();
+        const Rect stage = Stage();
         const float half = scale / 2;
         // From and to whole window pixels around the view: a half-covered edge pixel showed as a line.
-        const float x = std::floor(rect.x * scale) / scale, y = std::floor(rect.y * scale) / scale;
-        const D2D1_SIZE_U px = D2D1::SizeU(static_cast<UINT32>(std::ceil((rect.Right() - x) * half) + 1),
-                                           static_cast<UINT32>(std::ceil((rect.Bottom() - y) * half) + 1));
+        const float x = std::floor(stage.x * scale) / scale, y = std::floor(stage.y * scale) / scale;
+        const D2D1_SIZE_U px = D2D1::SizeU(static_cast<UINT32>(std::ceil((stage.Right() - x) * half) + 1),
+                                           static_cast<UINT32>(std::ceil((stage.Bottom() - y) * half) + 1));
         const D2D1_SIZE_F size = D2D1::SizeF(static_cast<float>(px.width) / half, static_cast<float>(px.height) / half);
         backdropArea_ = {x, y, size.width, size.height};
         gfx::ComPtr<ID2D1BitmapRenderTarget> target;
@@ -1517,8 +1523,8 @@ private:
         if (bw > 0 && bh > 0) {
             // Cover the view with the image, centered on the cover (slightly larger, like the design);
             // with lyrics the cover sits left of center, so the image must reach the far edge too.
-            const float halfW = std::max(cover.Cx() - rect.x, rect.Right() - cover.Cx());
-            const float halfH = std::max(cover.Cy() - rect.y, rect.Bottom() - cover.Cy());
+            const float halfW = std::max(cover.Cx() - stage.x, stage.Right() - cover.Cx());
+            const float halfH = std::max(cover.Cy() - stage.y, stage.Bottom() - cover.Cy());
             const float k = std::max(2 * halfW / bw, 2 * halfH / bh) * 1.15f;
             const float w = bw * k, h = bh * k;
             dc->SetTransform(D2D1::Matrix3x2F::Translation(-b.left, -b.top) * D2D1::Matrix3x2F::Scale(k, k) *
@@ -1574,7 +1580,7 @@ private:
         glow_->SetRadiusX(r);
         glow_->SetRadiusY(r);
         glow_->SetOpacity(p.Opacity());
-        ctx->FillRectangle(rect.D2D(), glow_.Get());
+        ctx->FillRectangle(Stage().D2D(), glow_.Get());
     }
 
     // After EnsureBrushes.
@@ -1685,6 +1691,10 @@ std::vector<MenuItem> MusicHiddenItems() {
 
 bool MusicCoverReady() {
     return !g_musicView || g_musicView->CoverReady();
+}
+
+void SetMusicBleed(float h) {
+    if (g_musicView) g_musicView->bleed = h;
 }
 
 Rect MusicToastSlot() {

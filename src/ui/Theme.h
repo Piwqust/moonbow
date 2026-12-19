@@ -36,7 +36,11 @@ class Theme {
 public:
     static Theme& Get();
 
-    const Palette& P() const { return p_; }
+    const Palette& P() const { return onGlass_ ? glass_ : p_; }
+    // While on, P() is the palette for controls on blurred or see-through glass: the same theme with
+    // stronger text and see-through marks, as any colour of the picture can lie under them.
+    void PaintOnGlass(bool on) { onGlass_ = on; }
+    bool OnGlass() const { return onGlass_; }
     // The mode in effect: general.theme, unless the skin has only one mode.
     ThemeMode Mode() const { return mode_; }
     ThemeMode RequestedMode() const { return requested_; }  // general.theme
@@ -59,7 +63,8 @@ public:
 private:
     void Rebuild();
     float MapRadius(float design) const;
-    Palette p_{};
+    Palette p_{}, glass_{};
+    bool onGlass_ = false;
     ThemeMode requested_ = ThemeMode::Dark;
     ThemeMode mode_ = ThemeMode::Dark;
     int accent_ = 0;

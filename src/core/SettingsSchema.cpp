@@ -1118,11 +1118,44 @@ void BuildApp(Builder& b) {
     b.Pick("interface.barStyle", L"Control bar style", L"Вид панели управления",
            {{"floating", L"Floating", L"Плавающая"},
             {"classic", L"Full width", L"Во всю ширину"},
-            {"minimal", L"Minimal", L"Минимальная"}},
+            {"minimal", L"Minimal", L"Минимальная"},
+            {"card", L"Card, as on a Mac", L"Плашка, как на Mac"}},
            "floating")
-        .Desc(L"Floating: a rounded bar over the video in fullscreen. Minimal: play, time and a slim seek bar.",
+        .Desc(L"Floating: a rounded bar over the video in fullscreen. Minimal: play, time and a slim seek bar. Card: a "
+              L"small panel over the picture that you can drag anywhere; it hides in a window too.",
               L"Плавающая — скруглённая панель над видео в полноэкранном режиме. Минимальная — пауза, время и тонкая "
-              L"полоса перемотки.");
+              L"полоса перемотки. Плашка — маленькая панель поверх картинки: её можно перетащить куда угодно, прячется "
+              L"она и в окне.")
+        .Basic("interface", L"A bar under the picture, or a small card over it that you can move.",
+               L"Полоса под картинкой или маленькая плашка поверх неё, которую можно двигать.");
+    // The card: read by app/player/ControlBar.cpp. Its place and width are in ui.json (player.card).
+    b.Seg("interface.cardShape", L"Card shape", L"Форма плашки",
+          {{"rows", L"Two rows", L"Две строки"},
+           {"row", L"One row", L"Одна строка"},
+           {"line", L"Timeline", L"Таймлайн"}},
+          "rows")
+        .When("interface.barStyle", "card")
+        .Desc(L"Two rows: the buttons over the timeline, as in QuickTime. One row: pause, timeline and volume. Timeline: "
+              L"nothing else. Pull the card's edge to make it wider: more buttons fit on it.",
+              L"Две строки — кнопки над таймлайном, как в QuickTime. Одна строка — пауза, таймлайн и громкость. Таймлайн — "
+              L"больше ничего. Потяните плашку за край, чтобы расширить: поместится больше кнопок.");
+    b.Seg("interface.cardSurface", L"Card background", L"Фон плашки",
+          {{"glass", L"Blur", L"Размытие"},
+           {"clear", L"See-through", L"Прозрачный"},
+           {"solid", L"Solid", L"Сплошной"}},
+          "glass")
+        .When("interface.barStyle", "card")
+        .Desc(L"Blur: frosted glass over the picture. Solid when transparency effects are off in Windows.",
+              L"Размытие — матовое стекло поверх картинки. Если в Windows выключены эффекты прозрачности, фон сплошной.");
+    b.Slider("interface.cardDensity", L"Background density", L"Плотность фона", 30, 95, 5, 60)
+        .Unit(L"%", L"%")
+        .When("interface.barStyle", "card")
+        .Desc(L"Lower shows more of the picture, higher makes the buttons easier to read. Not for the solid background.",
+              L"Меньше — лучше видно картинку, больше — легче читать кнопки. На сплошной фон не действует.");
+    b.Toggle("interface.cardLocked", L"Keep the card in place", L"Не двигать плашку", false)
+        .When("interface.barStyle", "card")
+        .Desc(L"The card can't be dragged or resized by accident.",
+              L"Плашку нельзя случайно сдвинуть или растянуть.");
     b.Slider("interface.hideDelay", L"Hide after", L"Скрывать через", 0, 10, 0.5, 2)
         .Unit(L"s", L"с")
         .When("interface.autoHide", "never", true);

@@ -146,6 +146,8 @@ bool MainWindow::Create() {
         float top = -1;
         player_->ToastBand(&top);  // the music view puts it under the cover
         if (top >= 0) return top;
+        // Under the control bar's card when it stands up there.
+        if (const ControlBar* bar = player_->Bar(); bar->Card() && bar->visible && bar->rect.y < 56 + h + 12) return bar->rect.Bottom() + 12;
         return IsFullscreen() && ChromeOpacity() > 0.5f ? 72.0f : 56.0f;
     };
     toastBand = [this] { return TheApp().PlayerShown() ? player_->ToastBand() : Rect{0, 0, ClientSize().w, 0}; };
@@ -288,7 +290,27 @@ bool MainWindow::BarOverlays() const {
     if (Immersive()) return true;
     App& app = TheApp();
     return app.PlayerShown() && app.player().State().fileLoaded && app.player().State().hasVideo &&
-           app.config().GetString("interface.autoHide") == "always";
+           (app.config().GetString("interface.autoHide") == "always" || app.config().GetString("interface.barStyle") == "card");
+}
+
+// The card's blurred glass lies over mpv's window and under our own layer, so it moves and fades
+// with the card from here (gfx/Glass).
+void MainWindow::PlaceGlass(bool video) {
+    ControlBar* bar = player_ ? player_->Bar() : nullptr;
+    gfx::Glass::Look look;
+    float radius = 0;
+    if (!video || pip_ || !bar || !TheApp().PlayerShown() || !bar->CardGlass(&look, &radius)) {
+        if (glass_) glass_->Hide();
+        return;
+    }
+    if (!glass_) glass_ = gfx::Glass::Create(Hwnd());
+    const float s = Scale();
+    const Rect& r = bar->rect;
+    const RECT at{std::lround(r.x * s), std::lround(r.y * s), std::lround(r.Right() * s), std::lround(r.Bottom() * s)};
+    if (!glass_ || !glass_->Show(at, radius, bar->opacity, look)) {
+        glass_.reset();
+        bar->GlassFailed();
+    }
 }
 
 void MainWindow::SetPictureInPicture(bool on) {
@@ -516,6 +538,7 @@ void MainWindow::OnLayoutDone() {
     // size, its hole is painted where it will be.
     aheadVideo_ = r;
     if (DrawingAhead()) return;
+    PlaceGlass(show);
     if (memcmp(&r, &appliedVideo_, sizeof(RECT)) == 0) return;
     appliedVideo_ = r;
     if (show) {
@@ -601,6 +624,7 @@ bool MainWindow::HandleMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT* result) 
             return true;
         case WM_APP_CLOSED:
             Trace("close: destroying the window");
+            glass_.reset();
             Destroy();
             *result = 0;
             return true;
@@ -713,6 +737,11 @@ bool MainWindow::HandleMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT* result) 
             if (lp && lstrcmpW(reinterpret_cast<const wchar_t*>(lp), L"ImmersiveColorSet") == 0 &&
                 TheApp().config().GetString("general.theme") == "system")
                 TheApp().ApplyTheme();
+            // Transparency effects or a contrast theme: the control bar's card is solid then.
+            Post([this] {
+                player_->Bar()->ReadSurface();
+                RequestLayout();
+            });
             return false;
         case WM_KEYDOWN:
             // Tab over the hidden floating bar brings it back first, so the focus can move into it

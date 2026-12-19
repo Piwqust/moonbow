@@ -594,6 +594,18 @@
 {L"Remove “{0}” from the bar", L"Убрать «{0}» с панели"},
 {L"Add a button", L"Добавить кнопку"},
 {L"Restore default buttons", L"Вернуть кнопки по умолчанию"},
+// The control bar's card (interface.barStyle = card): its right-click menu and the hint.
+{L"Card position", L"Место плашки"},
+{L"Card width", L"Ширина плашки"},
+{L"Bottom left", L"Снизу слева"},
+{L"Bottom right", L"Снизу справа"},
+{L"Wide", L"Широкая"},
+{L"Top left", L"Сверху слева"},
+{L"Top right", L"Сверху справа"},
+{L"Narrow", L"Узкая"},
+{L"Across the picture", L"Во всю картинку"},
+{L"Drag the card by its empty space, pull its edge to widen it. A double click puts it back.",
+ L"Плашку можно перетащить за свободное место, а потянув за край, расширить. Двойной щелчок вернёт её."},
 // Settings > Colorist: the views over the picture, the guides, the picker, the video scopes (app/player/Colorist,
 // ScopesView, VideoFeed).
 {L"Colorist", L"Колорист"},

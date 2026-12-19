@@ -98,6 +98,22 @@ Rect PlaceAboveBar(float prefH) {
     const float top = chrome ? 40.0f + 12.0f : 12.0f;
     const float width = std::min(kPanelW, client.w - 2 * 12);
     const Rect& a = S().anchor;
+    if (w->playerView() && w->playerView()->Bar() && w->playerView()->Bar()->Card()) {
+        // The card can stand anywhere: the popover goes over or under it, where there is room.
+        // Beside music it keeps to the right, where the cover moves over for it (MusicView Place).
+        const PlayerState& ps = TheApp().player().State();
+        const bool side = ps.fileLoaded && !ps.hasVideo && client.w - (kPanelW + kGap) >= 352;
+        const float cx = a.w > 0 ? a.Cx() : bar.Cx();
+        const float x = side ? client.w - kGap - width : std::clamp(std::round(cx - width / 2), 12.0f, client.w - 12 - width);
+        if (side && bar.Right() + kGap <= x) {
+            const float h = std::min(prefH, client.h - 12 - top);
+            return {x, std::round(client.h - 12 - h), width, h};
+        }
+        const float above = bar.y - kGap - top, below = client.h - 12 - bar.Bottom() - kGap;
+        const bool up = above >= std::min(prefH, 320.0f) || above >= below;
+        const float h = std::max(120.0f, std::min(prefH, up ? above : below));
+        return {x, std::round(up ? bar.y - kGap - h : bar.Bottom() + kGap), width, h};
+    }
     const float right = a.w > 0 ? std::clamp(std::round(a.Cx() + width / 2), 12 + width, bar.Right() - kGap)
                                 : bar.Right() - kGap;
     const float bottom = bar.y - kGap;
@@ -268,6 +284,12 @@ bool PlayerPanelOpen(PanelKind kind) {
     const PanelState& s = S();
     if (!w || !s.pop || !w->IsPopupOpen(s.pop)) return false;
     return Matches(kind, s.group, s.tab);
+}
+
+Rect PlayerPanelRect() {
+    MainWindow* w = TheApp().main();
+    const PanelState& s = S();
+    return w && s.pop && w->IsPopupOpen(s.pop) && s.pop->place ? s.pop->place() : Rect{};
 }
 
 void ClosePlayerPanels() {

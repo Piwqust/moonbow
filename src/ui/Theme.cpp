@@ -62,6 +62,13 @@ void Theme::Rebuild() {
     for (int i = 0; i < skin::kTokenCount; ++i) *fields[i] = ToColor(c[i]);
     p.videoBg = Color::Hex(0x000000);
     p.focusRing = ToColor(skin::FocusRing(c));
+    glass_ = p;
+    glass_.textSecondary = Color::Mix(p.textPrimary, p.textSecondary, 0.15f);
+    glass_.textTertiary = Color::Mix(p.textPrimary, p.textSecondary, 0.5f);
+    glass_.textDisabled = p.textPrimary.Fade(0.45f);
+    glass_.hover = p.textPrimary.Fade(0.14f);
+    glass_.press = p.textPrimary.Fade(0.22f);
+    glass_.lineStrong = p.textPrimary.Fade(0.28f);
 
     radii_ = false;
     barOpacity_ = 1.0f;

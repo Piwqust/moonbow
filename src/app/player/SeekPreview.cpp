@@ -25,7 +25,7 @@ namespace app {
 
 namespace {
 
-constexpr int kW = 256, kH = 144;  // the preview box in DIPs; frames are this times the UI scale
+constexpr int kW = 256, kH = static_cast<int>(kSeekPreviewH);  // the preview box in DIPs; frames are this times the UI scale
 constexpr size_t kMaxFrames = 128;     // grid cache of one file, ~10 MB
 constexpr double kRestMs = 40;         // the cursor rests: decode the exact frame
 constexpr double kPrefetchMs = 1500;   // neighbours only while the cursor moved recently
@@ -531,13 +531,18 @@ float ClampedLeft(float x, float w, const ui::Rect& track, const ui::Rect& bound
     return hi < lo ? lo : std::clamp(x - w / 2, lo, hi);  // std::clamp needs lo <= hi
 }
 
-float PaintSeekPreview(ui::Painter& p, const ui::Rect& track, float x, double seconds, const ui::Rect& bounds) {
+bool SeekPreviewOn() {
+    const PlayerState& s = TheApp().player().State();
+    const QueueItem* item = TheApp().queue().CurrentItem();
+    return s.hasVideo && item && item->path.find(L"://") == std::wstring::npos && s.duration > 0 &&
+           TheApp().config().GetBool("playback.seekPreview");
+}
+
+void PaintSeekPreview(ui::Painter& p, const ui::Rect& track, float x, float y, double seconds, const ui::Rect& bounds) {
+    if (!SeekPreviewOn()) return;
     App& app = TheApp();
     const PlayerState& s = app.player().State();
     const QueueItem* item = app.queue().CurrentItem();
-    if (!s.hasVideo || !item || item->path.find(L"://") != std::wstring::npos || s.duration <= 0 ||
-        !app.config().GetBool("playback.seekPreview"))
-        return 0;
 
     // Bucket times so nearby hovers share a frame (≈ 300 frames per file, at least 2 s apart).
     Request r;
@@ -554,7 +559,7 @@ float PaintSeekPreview(ui::Painter& p, const ui::Rect& track, float x, double se
     auto frame = Instance().Get(r);
 
     const float w = kW, h = kH;
-    const ui::Rect box{ClampedLeft(x, w, track, bounds), track.y - 34 - h - 6, w, h};
+    const ui::Rect box{ClampedLeft(x, w, track, bounds), y, w, h};
     p.Shadow(box, 6, 10, 4, 0.35f);
     p.Fill(box, ui::P().bgDeep, 6);
     if (frame) {
@@ -573,7 +578,6 @@ float PaintSeekPreview(ui::Painter& p, const ui::Rect& track, float x, double se
         p.Image(g_shown.bitmap.Get(), box, 6, true);
     }
     p.Stroke(box, ui::P().line, 6);
-    return h + 6;
 }
 
 void ShutdownSeekPreview() {

@@ -25,6 +25,7 @@
 #include "../src/library/TagReader.h"
 #include "../src/library/TagWriter.h"
 #include "../src/library/Thumbnails.h"
+#include "../src/app/player/CardPlace.h"
 #include "../src/app/player/Episodes.h"
 #include "../src/app/player/SubStyle.h"
 #include "../src/app/PlayQueue.h"
@@ -3696,6 +3697,51 @@ void TestScrubPlan() {
     CHECK(rare.Exact(1.4));
 }
 
+// The control bar's card: the same place in every window, sticking to the middle and the edges, pulled wider.
+void TestCardPlace() {
+    using namespace app::card;
+    const ui::Rect window{0, 40, 1280, 740}, screen{0, 0, 3072, 1728};
+    const float w = 480, h = 80;
+    const Place home;
+    ui::Rect r = RectFor(home, window, w, h);
+    CHECK(r.Cx() == 640 && r.Bottom() == 780 - kMargin);
+    r = RectFor(home, screen, w, h);
+    CHECK(r.Cx() == 1536 && r.Bottom() == 1728 - kMargin);
+
+    // Dropped anywhere it comes back there; outside, it stands at the edge.
+    const Place free = At(home, window, 200, 300, w, h, true);
+    r = RectFor(free, window, w, h);
+    CHECK(r.x == 200 && r.y == 300);
+    r = RectFor(At(home, window, -500, 5000, w, h, true), window, w, h);
+    CHECK(r.x == kMargin && r.Bottom() == 780 - kMargin);
+    // Near the middle and the edges it sticks, unless asked not to.
+    CHECK(At(free, window, 400 + kSnap, 300, w, h, true).fx == 0.5f);
+    CHECK(At(free, window, 400 + kSnap, 300, w, h, false).fx != 0.5f);
+    CHECK(At(free, window, 400 + kSnap + 2, 300, w, h, true).fx != 0.5f);
+    CHECK(At(free, window, 200, 40 + kMargin + 5, w, h, true).fy == 0);
+
+    // Pulled in the middle it grows both ways; elsewhere only the pulled side moves.
+    const ui::Rect from = RectFor(home, window, w, h);
+    Place wide = Pulled(home, window, from, 50, 1, 340);
+    CHECK(wide.w == 580 && wide.fx == 0.5f && RectFor(wide, window, wide.w, h).Cx() == 640);
+    const ui::Rect aside = RectFor(free, window, w, h);
+    wide = Pulled(free, window, aside, 100, 1, 340);
+    CHECK(wide.w == 580 && RectFor(wide, window, wide.w, h).x == 200);
+    wide = Pulled(free, window, aside, -100, -1, 340);
+    r = RectFor(wide, window, wide.w, h);
+    CHECK(wide.w == 580 && r.x == 100 && r.Right() == aside.Right());
+    CHECK(Pulled(free, window, aside, -5000, 1, 340).w == 340);
+    CHECK(RectFor(Pulled(free, window, aside, 5000, 1, 340), window, Pulled(free, window, aside, 5000, 1, 340).w, h).Right() == 1280 - kMargin);
+
+    // Wider than its window: no way to go, and nothing to divide by.
+    const ui::Rect tiny{0, 0, 400, 90};
+    r = RectFor(At(home, tiny, 50, 50, 400, 80, true), tiny, 400, 80);
+    CHECK(r.x == 0 && r.y == 5);
+
+    CHECK(Place::Parse(wide.Serialize()).w == wide.w && std::abs(Place::Parse(wide.Serialize()).fx - wide.fx) < 1e-3f);
+    CHECK(Place::Parse("") == home && Place::Parse("5,1,480") == home && Place::Parse("nan,1,480") == home);
+}
+
 void TestSignalDispatch() {
     app::Signal<int> signal;
     std::vector<int> calls;
@@ -6193,6 +6239,7 @@ const TestCase kTests[] = {
     {"lyrics_lrc", TestLyricsLrc},
     {"lyrics_limits", TestLyricsLimits},
     {"scrub_plan", TestScrubPlan},
+    {"card_place", TestCardPlace},
     {"signal_dispatch", TestSignalDispatch},
     {"play_queue", TestPlayQueue},
     {"queue_folder_order", TestQueueFolderOrder},

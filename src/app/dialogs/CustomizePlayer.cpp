@@ -460,8 +460,9 @@ private:
 
     void RebuildPalette() {
         grid_->ClearChildren();
+        const bool card = TheApp().config().GetString("interface.barStyle") == "card";
         for (const ControlInfo& c : AllControls()) {
-            if (c.id == ControlId::PlayPause || !ControlAvailable(c.id)) continue;
+            if (c.id == ControlId::PlayPause || !ControlAvailable(c.id) || (card && !ControlOnCard(c.id))) continue;
             if (!Repeatable(c.id) && std::find(seq_.begin(), seq_.end(), c.id) != seq_.end()) continue;
             grid_->Add<PaletteCell>(this, c.id);
         }
@@ -634,8 +635,9 @@ void BarEditor::PaintOver(Painter& p) {
 void ShowCustomizePlayerDialog() {
     MainWindow* w = TheApp().main();
     if (!w) return;
-    // Edit the real bar when there is one to look at.
-    const bool overlay = TheApp().HasMedia() && !w->IsFullscreen() && !w->UiHidden();
+    // Edit the real bar when there is one to look at. Not the card: its buttons are in other places.
+    const bool overlay = TheApp().HasMedia() && !w->IsFullscreen() && !w->UiHidden() &&
+                         TheApp().config().GetString("interface.barStyle") != "card";
     if (overlay && !TheApp().PlayerShown()) TheApp().ShowPlayer(true);
     auto editor = std::make_unique<Editor>(w, overlay);
     PopupOptions o;

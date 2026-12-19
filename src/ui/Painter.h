@@ -68,6 +68,10 @@ public:
     // Soft drop shadow under a rounded rect (approximated with stacked fills).
     void Shadow(const Rect& r, float radius, float blur = 15, float dy = 8, float alpha = -1);
 
+    // Blurs what this frame has painted under `r` (a rounded rect) in place; `sigma` in DIPs. Not the
+    // video, which mpv draws in its own window (gfx/Glass). False where Direct2D can't: in a layer.
+    bool Blur(const Rect& r, float radius, float sigma);
+
     void PushClip(const Rect& r);
     void PushRoundClip(const Rect& r, float radius);
     void PopClip();

@@ -107,6 +107,8 @@ void SetQueueDockSide(const std::string& side);
 void ShowMusicLyrics();
 // The music view's cover is decoded (or the file has none); asks for it as a paint would.
 bool MusicCoverReady();
+// The music view's background goes on for `h` DIPs under it, where the control bar's card stands.
+void SetMusicBleed(float h);
 // Where a toast goes in the music view: the gap between the cover and the title; empty when hidden.
 ui::Rect MusicToastSlot();
 // audio.lyricsStyle as radio items (MusicView.cpp).

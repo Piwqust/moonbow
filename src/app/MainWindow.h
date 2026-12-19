@@ -1,5 +1,6 @@
 #pragma once
 #include "app/Signal.h"
+#include "gfx/Glass.h"
 #include "ui/Controls.h"
 #include "ui/Host.h"
 
@@ -45,7 +46,7 @@ public:
     // True while the controls overlay is visible in fullscreen/hide-UI mode.
     float ChromeOpacity() const { return chrome_.Get(); }
     // The control bar floats over the video and auto-hides: fullscreen / hide-UI / PiP,
-    // and in a window when Auto-hide the controls = Always and a video is shown.
+    // and in a window when Auto-hide the controls = Always or the bar is a card, over a video.
     bool BarOverlays() const;
     void PokeChrome();  // mouse moved: show controls, restart the hide timer
     // Pointer moved to (x, y): like PokeChrome, but while the controls are hidden a move of a few
@@ -79,6 +80,8 @@ protected:
 
 private:
     void BuildUi();
+    void PlaceGlass(bool video);
+    std::unique_ptr<gfx::Glass> glass_;  // under the control bar's card, made when it is first needed
     bool Immersive() const;  // fullscreen or hide-UI
     // WM_SIZE: minimized for kVideoOffMs the video goes off (LiveState::SetVideoOff) until the
     // window is back. Not while another Moonbow window is up (it may need frames) or in PiP.

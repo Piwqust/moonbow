@@ -426,7 +426,10 @@ public:
         if (owner_->topTip_.empty() || !owner_->topInfo_.Contains(e.x, e.y)) tooltip.clear();
         else if (tooltip != owner_->topTip_) tooltip = owner_->topTip_;
         // Near the bottom edge the floating bar stays up while the pointer rests there.
-        const bool nearBottom = window_->BarOverlays() && e.y >= rect.Bottom() - kRevealZone;
+        // The card wherever it stands.
+        const ControlBar* bar = owner_->bar_;
+        const bool nearBottom = window_->BarOverlays() && (bar->Card() ? bar->rect.Inset(-48).Contains(e.x, e.y)
+                                                                       : e.y >= rect.Bottom() - kRevealZone);
         if (nearBottom && !revealTimer_) {
             revealTimer_ = window_->StartTimer(500, [this] {
                 if (window_->Hot() == this && window_->BarOverlays()) window_->PokeChrome();
@@ -454,7 +457,10 @@ public:
         VideoWheel(e.delta, e.horizontal);
         return true;
     }
-    Rect Inner(bool immersive) const { return immersive ? rect : Rect{rect.x + kVideoPad, rect.y, rect.w - 2 * kVideoPad, rect.h}; }
+    // From edge to edge under the card, as it leaves no bar for the picture to line up with.
+    Rect Inner(bool immersive) const {
+        return immersive || owner_->bar_->Card() ? rect : Rect{rect.x + kVideoPad, rect.y, rect.w - 2 * kVideoPad, rect.h};
+    }
 
 private:
     static constexpr UINT kHoldMs = 400;
@@ -690,7 +696,7 @@ PlayerView::PlayerView(MainWindow* window) : window_(window) {
                 picture_.Set(1.0f);
             else
                 picture_.To(1.0f, 90, ui::Ease::Out);
-            Invalidate();
+            InvalidateLayout();  // the card's glass goes over the picture from now on
         }
         if (m & (kChangeError | kChangeFile)) error_->Refresh();
         if ((m & kChangeError) && !TheApp().FailedPath().empty()) a11y::Announce(window_, error_->Spoken());
@@ -811,6 +817,8 @@ void PlayerView::OnLayout() {
     const bool audioOnly = opening ? library::KindOf(opening->path) == library::MediaKind::Audio
                                    : s.fileLoaded && !s.hasVideo;
     const float barH = bar_->BarHeight(rect.w);
+    const bool card = bar_->Card();
+    const float docked = card ? 0.0f : barH;  // the row a bar that isn't a card has under the video
     const bool pip = window_->PictureInPicture();
 
     // PiP has no room for it; it comes back with the full window.
@@ -820,7 +828,7 @@ void PlayerView::OnLayout() {
     const float sideW = std::min({kSideRail + kSidePanel, std::max(280.0f, std::floor(rect.w * 0.45f)), rect.w});
     if (side_->visible) sidePane_->width = Length::Px(std::max(0.0f, sideW - kSideRail));
     if (side_->visible && !immersive) {
-        side_->Arrange({rect.x, rect.y, sideW, rect.h - barH});
+        side_->Arrange({rect.x, rect.y, sideW, rect.h - docked});
         x += sideW;
     } else if (side_->visible) {
         // Fullscreen: an opaque sheet along the whole left edge over the picture (it kept its
@@ -829,7 +837,7 @@ void PlayerView::OnLayout() {
     }
     // A floating bar (fullscreen, or windowed auto-hide) leaves the whole height to the video.
     const bool overlay = window_->BarOverlays() && !audioOnly;
-    const Rect area = immersive ? rect : Rect{x, rect.y, rect.Right() - x, rect.h - (overlay ? 0.0f : barH)};
+    const Rect area = immersive ? rect : Rect{x, rect.y, rect.Right() - x, rect.h - (overlay ? 0.0f : docked)};
     video_->Arrange(area);
     music_->visible = audioOnly;
     // The pinned queue takes a side of the music view while there is room for both (not over
@@ -843,7 +851,11 @@ void PlayerView::OnLayout() {
         if (dockSide == "left") musicArea.x += dockW;
         musicArea.w -= dockW;
     }
-    if (audioOnly) music_->Arrange(musicArea);
+    if (audioOnly) {
+        const float strip = card && !immersive ? bar_->CardStrip() : 0.0f;
+        SetMusicBleed(strip);
+        music_->Arrange({musicArea.x, musicArea.y, musicArea.w, musicArea.h - strip});
+    }
 
     const float chrome = window_->ChromeOpacity();
     bar_->opacity = immersive || overlay ? chrome : 1.0f;
@@ -858,8 +870,12 @@ void PlayerView::OnLayout() {
     const float barW = rect.Right() - barX;
     const bool floats = (immersive || overlay) && !bar_->Classic() && barW >= 480;
     bar_->floating = floats;
+    bar_->overPicture = s.fileLoaded && s.hasVideo && !covered_;
     const float slide = immersive || overlay ? (1 - chrome) * 10 : 0.0f;
-    if (floats) {
+    if (card) {
+        const float from = immersive ? barX : x;
+        bar_->Arrange(bar_->CardRect(audioOnly && !immersive ? musicArea : Rect{from, rect.y, rect.Right() - from, rect.h}));
+    } else if (floats) {
         // Fullscreen and maximized: a longer timeline (70 % of the width, 1180-1600 DIP) instead
         // of 13 s per DIP of a film on a 2560-wide screen; the minimal bar keeps its narrow width.
         const bool wide = window_->IsFullscreen() || window_->IsWindowMaximized();
@@ -897,11 +913,13 @@ void PlayerView::OnLayout() {
     // The floating bar's room stays reserved while it is hidden: the chips dropped 72 DIP in one
     // frame as it faded out.
     const Rect v = video_->Inner(immersive);
-    const float lift = immersive || overlay ? barSpace : 0.0f;
+    const float lift = !card && (immersive || overlay) ? barSpace : 0.0f;
     const float bottom = v.Bottom() - lift - std::max(20.0f, SubtitleBand(v.h) + 12);
     auto place = [&](Widget* w, Size sz) {
         const float top = bottom - sz.h < v.y + v.h * 0.5f ? v.y + (immersive ? 64.0f : 20.0f) : bottom - sz.h;
-        w->Arrange({v.Right() - 24 - sz.w, top, sz.w, sz.h});
+        Rect at{v.Right() - 24 - sz.w, top, sz.w, sz.h};
+        if (const Rect keep = bar_->rect.Inset(-12); card && at.Intersects(keep)) at.y = keep.y - sz.h >= v.y + 20 ? keep.y - sz.h : keep.Bottom();
+        w->Arrange(at);
     };
     castCard_->visible = Cast::Get().On() && !pip && !error_->visible;
     if (castCard_->visible) {
@@ -924,12 +942,8 @@ Rect PlayerView::ToastBand(float* top) const {
         return slot;
     }
     Rect a = video_->rect;
-    bool panel = false;
-    for (int k = 0; k <= static_cast<int>(PanelKind::Video); ++k) panel |= PlayerPanelOpen(static_cast<PanelKind>(k));
-    // The popover's left edge (Panels.cpp, PlaceAboveBar): the toast, at most band.w - 32 wide and
-    // centred, keeps 16 DIP from it.
-    const float panelX = bar_->rect.Right() - panel::kGap - panel::kPanelW;
-    if (panel && panelX - a.x >= 320) a.w = std::min(a.w, panelX - a.x);
+    // The toast, at most band.w - 32 wide and centred, keeps 16 DIP from an open popover.
+    if (const Rect panel = PlayerPanelRect(); !panel.Empty() && panel.x - a.x >= 320) a.w = std::min(a.w, panel.x - a.x);
     return a;
 }
 
@@ -950,8 +964,10 @@ void PlayerView::Paint(Painter& p) {
     }
     // Chrome around the video hole (never paint over the video itself).
     const Rect a = video_->rect;
-    p.Fill({a.x, a.y, kVideoPad, a.h}, P().bgChrome);
-    p.Fill({a.Right() - kVideoPad, a.y, kVideoPad, a.h}, P().bgChrome);
+    if (!bar_->Card()) {
+        p.Fill({a.x, a.y, kVideoPad, a.h}, P().bgChrome);
+        p.Fill({a.Right() - kVideoPad, a.y, kVideoPad, a.h}, P().bgChrome);
+    }
     if (!PS().fileLoaded) p.Fill(video_->Inner(false), start_->visible ? P().bgBase : P().videoBg);
     else if (cover > 0) p.Fill(video_->Inner(false), P().videoBg.Fade(cover));
 }
@@ -986,7 +1002,7 @@ float PlayerView::PaintTopInfo(Painter& p) {
     const float side = 20, space = 10, h = 40;
     // Over the picture beside the fullscreen side panel, like the bar (VF-02).
     const float left = side_->visible ? side_->rect.Right() : rect.x;
-    const float widest = std::min(rect.Right() - left - 32, std::max(bar_->rect.w, 480.0f));
+    const float widest = std::min(rect.Right() - left - 32, std::max(bar_->rect.w, bar_->Card() ? 760.0f : 480.0f));
     const float cw = chapter.empty() ? 0.0f : gfx::Text::Get().Measure(chapter, TextStyle::Body).width + 2;
     const float sep = chapter.empty() ? 0.0f : space * 2 + 1;
     const float chapterW = std::min(cw, std::floor((widest - 2 * side - sep) * 0.4f));
@@ -994,6 +1010,7 @@ float PlayerView::PaintTopInfo(Painter& p) {
     const float titleW = std::min(titleNatural, widest - 2 * side - sep - chapterW);
     const float w = std::round(titleW + sep + chapterW + 2 * side);
     const Rect r{std::round((left + rect.Right()) / 2 - w / 2), rect.y + kFloatMargin - (1 - k) * 10, w, h};
+    if (bar_->Card() && r.Intersects(bar_->rect.Inset(-8))) return none();  // the card was dragged up here
     topInfo_ = r;
     if (titleNatural <= titleW + 0.5f && cw <= chapterW + 0.5f) topTip_.clear();
     else if (!TipIs(topTip_, title, chapter)) topTip_ = chapter.empty() ? title : title + L"\n" + chapter;

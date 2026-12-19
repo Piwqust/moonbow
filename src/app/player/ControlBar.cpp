@@ -5,6 +5,7 @@
 #include "app/player/NowPlaying.h"
 #include "app/player/PanelKit.h"
 #include "app/player/PanelTabs.h"
+#include "app/player/PlayerView.h"
 #include "app/player/SeekPreview.h"
 
 #include "Util.h"
@@ -19,6 +20,7 @@
 #include <cmath>
 #include <cstring>
 #include <sstream>
+#include <tuple>
 
 namespace app {
 
@@ -131,6 +133,7 @@ struct LevelTones {
     Color empty, level;
 };
 LevelTones LevelColors() {
+    if (Theme::Get().OnGlass()) return {P().lineStrong, P().accent};
     const Color level = Apart(P().accentMid, P().accent, P().lineStrong);
     return {Apart(P().lineStrong, P().bgBase, level), level};
 }
@@ -164,18 +167,33 @@ public:
         onClick = [] { Run(Action::PlayPause); };
         Bind(this, kChangeState | kChangeFile);
     }
+    // On the card: a large plain sign like the buttons beside it, as in QuickTime.
+    void SetPlain() {
+        plain_ = true;
+        width = Length::Px(40);
+        height = Length::Px(36);
+    }
     void Paint(Painter& p) override {
         // An opening file already has its button: it doesn't light up when the file loads.
         const bool loaded = PS().fileLoaded || TheApp().OpeningSince() >= 0;
+        const bool playing = loaded && !PS().paused;
+        tooltip = WithKey(playing ? Tr(L"Pause") : Tr(L"Play"), Action::PlayPause);
+        if (plain_) {
+            if (loaded && (IsPressed() || IsHot())) p.Fill(rect, IsPressed() ? P().press : P().hover, 6);
+            PaintFocusRing(p, rect, 6);
+            p.Icon(playing ? "pause" : "play", rect.Center(34, 34), loaded ? P().textPrimary : P().textDisabled);
+            return;
+        }
         Color bg = loaded ? P().accent : P().bgCard;
         if (loaded && IsPressed()) bg = Color::Mix(bg, P().bgBase, 0.22f);
         else if (loaded && IsHot()) bg = Color::Mix(bg, P().bgBase, 0.1f);
         p.Fill(rect, bg, 4);
         PaintFocusRing(p, rect, 4);
-        const bool playing = loaded && !PS().paused;
         p.Icon(playing ? "pause" : "play", rect.Center(22, 22), loaded ? P().onAccent : P().textTertiary);
-        tooltip = WithKey(playing ? Tr(L"Pause") : Tr(L"Play"), Action::PlayPause);
     }
+
+private:
+    bool plain_ = false;
 };
 
 class TimeLabel : public Widget, PlayerBound {
@@ -204,14 +222,19 @@ public:
         if (tcSub_) TheApp().config().Unsubscribe(tcSub_);
     }
 
+    // On the card: as wide as this file's times need, at the card's edge, so the timeline gets the rest.
+    bool snug = false;
+
     Size MeasureContent(float, float) override {
         const bool tc = Colorist::Get().Enabled() && TheApp().config().GetBool("colorist.timecode");
+        if (const double d = PS().duration; snug && !tc && d < 36000)
+            return {gfx::Text::Get().Measure((duration_ ? L"-" : L"") + std::wstring(d >= 3600 ? L"0:00:00" : d >= 600 || d <= 0 ? L"00:00" : L"0:00"), TextStyle::Mono).width, 24};
         return {gfx::Text::Get().Measure(tc ? L"-00:00:00:00" : L"-00:00:00", TextStyle::Mono).width + 8, 24};
     }
     void Paint(Painter& p) override {
         const PlayerState& s = PS();
         const bool timecode = Colorist::Get().Enabled() && TheApp().config().GetBool("colorist.timecode") && s.hasVideo;
-        std::wstring text = timecode ? L"--:--:--:--" : L"--:--:--";
+        std::wstring text = timecode ? L"--:--:--:--" : snug ? L"--:--" : L"--:--:--";
         if (!s.fileLoaded && TheApp().OpeningSince() >= 0) text = duration_ ? L"" : (timecode ? L"00:00:00:00" : L"0:00");  // calm while it opens
         if (s.fileLoaded) {
             const double pos = ShownPosition(s);
@@ -229,7 +252,8 @@ public:
                 }
             }
         }
-        p.Text(text, rect, TextStyle::Mono, IsHot() ? P().textPrimary : P().textSecondary, HAlign::Center);
+        p.Text(text, rect, TextStyle::Mono, IsHot() ? P().textPrimary : P().textSecondary,
+               !snug ? HAlign::Center : duration_ ? HAlign::Trailing : HAlign::Leading);
         PaintFocusRing(p, rect, 4);
     }
 
@@ -495,8 +519,8 @@ private:
         const Rect speaker{rect.x, rect.y, 32, rect.h};
         PopupOptions o;
         // Above the bar, like the popovers, centered on the speaker.
-        const float barTop = Parent() ? Parent()->rect.y : rect.y;
-        o.anchor = {speaker.Cx() - VolumePopup::kW / 2, barTop, VolumePopup::kW, 0};
+        const Rect bar = Parent() ? Parent()->rect : rect;
+        o.anchor = {speaker.Cx() - VolumePopup::kW / 2, bar.y, VolumePopup::kW, bar.h};
         o.place = Place::Above;
         o.offset = 8;
         o.focusContent = false;  // the arrow keys keep changing the volume through the player
@@ -601,7 +625,16 @@ private:
     Action key_;
 };
 
-// The video panel's button: only while the file has a picture (songs have nothing to adjust).
+// Whether the playing file has what a button is about: a song has no picture to adjust, and without
+// subtitle tracks no subtitles (its lyrics have their own button).
+bool ControlWanted(ControlId id) {
+    const PlayerState& s = PS();
+    if ((id != ControlId::Video && id != ControlId::Subtitles) || !s.fileLoaded || s.hasVideo) return true;
+    return id == ControlId::Subtitles &&
+           std::any_of(s.tracks.begin(), s.tracks.end(), [](const Track& t) { return t.type == L"sub"; });
+}
+
+// The video panel's button: only while the file has a picture.
 class VideoButton : public PanelButton {
 public:
     VideoButton() : PanelButton("video", L"Video settings", PanelKind::Video) {
@@ -613,8 +646,7 @@ public:
 
 private:
     void Follow() {
-        const PlayerState& s = PS();
-        const bool show = !s.fileLoaded || s.hasVideo;
+        const bool show = ControlWanted(ControlId::Video);
         if (visible == show) return;
         visible = show;
         if (Parent()) Parent()->InvalidateLayout();
@@ -622,7 +654,7 @@ private:
     ScopedConnection conn_;
 };
 
-// The subtitles button: hidden for a song without subtitle tracks (its lyrics have their own button).
+// The subtitles button.
 class SubtitlesButton : public PanelButton {
 public:
     SubtitlesButton() : PanelButton("subtitles", L"Subtitles", PanelKind::Subtitles, Action::CycleSubtitles) {
@@ -634,9 +666,7 @@ public:
 
 private:
     void Follow() {
-        const PlayerState& s = PS();
-        bool show = !s.fileLoaded || s.hasVideo;
-        for (const Track& t : s.tracks) show = show || t.type == L"sub";
+        const bool show = ControlWanted(ControlId::Subtitles);
         if (visible == show) return;
         visible = show;
         if (Parent()) Parent()->InvalidateLayout();
@@ -737,6 +767,18 @@ bool ControlAvailable(ControlId id) {
         case ControlId::RightSidebar: return HasLibrary();
         case ControlId::Favorite:
         case ControlId::Playlists: return Has(parts::Playlists);
+        default: return true;
+    }
+}
+
+bool ControlOnCard(ControlId id) {
+    switch (id) {
+        case ControlId::Spacer:
+        case ControlId::Divider:
+        case ControlId::FileName:
+        case ControlId::ArtistName:
+        case ControlId::FolderName:
+        case ControlId::PlaylistName: return false;
         default: return true;
     }
 }
@@ -854,9 +896,50 @@ MenuItem SettingChoiceItem(const char* key, const char* icon) {
     return m;
 }
 
+namespace {
+
+// The card's own rows: its shape and background, where it stands and how wide it is (what a drag
+// does, also from the keyboard), and the lock.
+void AddCardItems(std::vector<MenuItem>& items, ControlBar* bar) {
+    items.push_back(SettingChoiceItem("interface.cardShape", "interface"));
+    items.push_back(SettingChoiceItem("interface.cardSurface", "paint"));
+    MenuItem place{Tr(L"Card position"), L"", "move"}, width{Tr(L"Card width"), L"", "aspect-ratio"};
+    const card::Place now = bar->CardPlace();
+    for (const auto& [label, fx, fy] : {std::tuple<const wchar_t*, float, float>{L"Bottom", 0.5f, 1.0f},
+                                        {L"Bottom left", 0.0f, 1.0f},
+                                        {L"Bottom right", 1.0f, 1.0f},
+                                        {L"Top", 0.5f, 0.0f},
+                                        {L"Top left", 0.0f, 0.0f},
+                                        {L"Top right", 1.0f, 0.0f}}) {
+        MenuItem m{Tr(label)};
+        m.radio = true;
+        m.checked = now.fx == fx && now.fy == fy;
+        m.action = [bar, p = card::Place{fx, fy, now.w}] { bar->MoveCard(p); };
+        place.submenu.push_back(std::move(m));
+    }
+    for (const auto& [label, w] : {std::pair<const wchar_t*, float>{L"Normal", 0.0f},
+                                   {L"Narrow", 360.0f},
+                                   {L"Wide", 760.0f},
+                                   {L"Across the picture", 9999.0f}}) {
+        MenuItem m{Tr(label)};
+        m.radio = true;
+        m.checked = now.w == w;
+        m.action = [bar, p = card::Place{now.fx, now.fy, w}] { bar->MoveCard(p); };
+        width.submenu.push_back(std::move(m));
+    }
+    items.push_back(std::move(place));
+    items.push_back(std::move(width));
+    items.push_back(SettingToggleItem("interface.cardLocked"));
+}
+
+}  // namespace
+
 std::vector<MenuItem> ControlBarItems(ControlId on, bool seekBar) {
     std::vector<MenuItem> items;
-    const bool minimal = TheApp().config().GetString("interface.barStyle") == "minimal";
+    const Config& config = TheApp().config();
+    const bool isCard = config.GetString("interface.barStyle") == "card";
+    // Bars with buttons of their own: the Customize player layout is not on them.
+    const bool minimal = isCard ? config.GetString("interface.cardShape") != "rows" : config.GetString("interface.barStyle") == "minimal";
     const ControlLayout& now = CurrentControlLayout();
     auto has = [&now](ControlId id) {
         return std::find(now.left.begin(), now.left.end(), id) != now.left.end() ||
@@ -904,6 +987,10 @@ std::vector<MenuItem> ControlBarItems(ControlId on, bool seekBar) {
     }
     if (!items.empty()) items.push_back(MenuItem::Separator());
     items.push_back(SettingChoiceItem("interface.barStyle", "view"));
+    if (PlayerView* pv = isCard && TheApp().main() ? TheApp().main()->playerView() : nullptr) {
+        AddCardItems(items, pv->Bar());
+        items.push_back(MenuItem::Separator());
+    }
     if (!minimal && now.Serialize() != ControlLayout::Default().Serialize()) {
         MenuItem reset{Tr(L"Restore default buttons"), L"", "refresh"};
         reset.action = [] { SetControlLayout(ControlLayout::Default()); };
@@ -1118,13 +1205,16 @@ void SeekBar::Paint(Painter& p) {
     // Over the picture (PiP) both are white: the theme's tones are made for its own surfaces.
     const bool light = Theme::Get().Mode() == ThemeMode::Light;
     const bool thin = slim || compact;
+    const bool glass = Theme::Get().OnGlass();
+    // Music: the song's own loudness as thin mirrored bars (SoundCloud), played part lit.
+    const bool wave = !compact && s.fileLoaded && s.duration > 0 && !s.hasVideo && TheApp().config().GetBool("interface.musicWave");
     const Color white = Color::Hex(0xFFFFFF);
-    const Color track = overVideo ? white.Fade(0.3f) : thin ? Apart(P().lineStrong, P().bgBase, P().accent) : P().bgDeep;
+    const Color track = overVideo ? white.Fade(0.3f) : glass ? P().lineStrong : thin ? Apart(P().lineStrong, P().bgBase, P().accent) : P().bgDeep;
     const Color played = overVideo ? white.Fade(0.92f)
                          : thin    ? P().accent
                                    : Apart(Color::Mix(track, P().accent, 0.32f), P().accent, track);
     const Color head = overVideo ? white : P().accent;
-    p.Fill(t, track, 3.0f);
+    if (!(slim && wave)) p.Fill(t, track, 3.0f);  // a thin line behind the wave would cross it out
     if (!thin && light) p.Stroke(t, Apart(P().lineStrong, P().textSecondary, P().bgChrome), 3.0f);
     PaintFocusRing(p, t, 3.0f);
     // A file that is slow to open: a segment runs along the track (YouTube, Netflix). It comes in
@@ -1154,29 +1244,28 @@ void SeekBar::Paint(Painter& p) {
     if (!s.fileLoaded || s.duration <= 0) return;
     const double pos = dragging_ ? dragTime_ : ShownPosition(s);
     const float k = static_cast<float>(std::clamp(pos / s.duration, 0.0, 1.0));
-    if (!compact && !s.hasVideo && TheApp().config().GetBool("interface.musicWave")) {
-        // Music: the song's own loudness as thin mirrored bars (SoundCloud), played part lit.
+    if (wave) {
         // Until the scan is done (or for a stream) the bars lie flat, then grow into the wave.
         const float playX = t.x + t.w * k;
         if (!wave_) wave_ = std::make_unique<audio::TrackWave>(TheApp().player().Api());
-        const std::vector<float>* wave =
+        const std::vector<float>* loud =
             GetHost() ? wave_->Find(s.path, s.duration, GetHost()->Hwnd(), ui::Host::kRepaintMessage) : nullptr;
         if (wavePath_ != s.path) {
             wavePath_ = s.path;
             waveIn_.Set(0);
         }
-        if (wave && waveIn_.Target() < 1) waveIn_.To(1, ui::AnimFloat::ReducedMotion() ? 0.0f : 260.0f, ui::Ease::Out);
-        const float grow = wave ? waveIn_.Get() : 0.0f;
+        if (loud && waveIn_.Target() < 1) waveIn_.To(1, ui::AnimFloat::ReducedMotion() ? 0.0f : 260.0f, ui::Ease::Out);
+        const float grow = loud ? waveIn_.Get() : 0.0f;
         const LevelTones bars = LevelColors();  // like the volume wedge: faint ahead, 3:1 played
         constexpr float pitch = 3, barW = 2;
-        const float x0 = t.x + 6, span = t.w - 12, tallest = t.h - 6;
+        const float x0 = t.x + 6, span = t.w - 12, tallest = slim ? rect.h - 4 : t.h - 6;
         const int n = std::max(1, static_cast<int>(span / pitch));
         for (int i = 0; i < n; ++i) {
             float v = 0;
-            if (wave) {
+            if (loud) {
                 // The loudest of the wave's columns under this bar, so a short peak isn't lost.
-                const size_t a = wave->size() * i / n, b = std::max(a + 1, wave->size() * (i + 1) / n);
-                for (size_t j = a; j < b && j < wave->size(); ++j) v = std::max(v, (*wave)[j]);
+                const size_t a = loud->size() * i / n, b = std::max(a + 1, loud->size() * (i + 1) / n);
+                for (size_t j = a; j < b && j < loud->size(); ++j) v = std::max(v, (*loud)[j]);
             }
             const float bh = std::round(2 + (tallest - 2) * v * grow);
             const float bx = std::round(x0 + i * pitch);
@@ -1242,15 +1331,20 @@ void SeekBar::PaintOver(Painter& p) {
     const float at = dragging_ ? tr.x + tr.w * static_cast<float>(t / s.duration) : hoverX_;
     const Size client = GetHost() ? GetHost()->ClientSize() : Size{rect.Right(), rect.Bottom()};
     const Rect bounds{0, 0, client.w, client.h};
+    // Above what they belong to; under a card that stands too near the top for them.
+    const Rect over = tipOver.Empty() ? tr : tipOver;
+    const float tall = 34 + (!dragging_ && SeekPreviewOn() ? kSeekPreviewH + 6 : 0);
+    const bool under = !tipOver.Empty() && over.y - tall < 8 && client.h - over.Bottom() > over.y;
+    const float tipY = under ? over.Bottom() + 8 : over.y - 34;
     if (!dragging_) {
         // Where a click would land, under the tip (uosc, YouTube): easier to aim on a wide bar.
         const float hx = std::round(std::clamp(hoverX_, tr.x, tr.Right()));
         const float grow = slim ? 4.0f : 0.0f;
         p.Fill({hx - 1, tr.y - grow, 2, tr.h + 2 * grow}, P().textPrimary.Fade(0.7f), 1);
         // Not while dragging: the video itself shows the place, and the small one lagged behind it.
-        PaintSeekPreview(p, tr, at, t, bounds);
+        PaintSeekPreview(p, tr, at, under ? tipY + 26 + 6 : tipY - 6 - kSeekPreviewH, t, bounds);
     }
-    const Rect tip{ClampedLeft(at, w, tr, bounds), tr.y - 34, w, 26};
+    const Rect tip{ClampedLeft(at, w, tr, bounds), tipY, w, 26};
     p.Shadow(tip, 4, 8, 3, 0.3f);
     p.Fill(tip, P().bgMenu, 4);
     p.Text(label, tip, TextStyle::Small, P().textPrimary, HAlign::Center);
@@ -1274,10 +1368,19 @@ ControlBar::ControlBar() {
     layoutConn_ = Connect(ControlLayoutChanged(), [this] { Rebuild(); });
     // Some items take their tooltip when built.
     langConn_ = Connect(TheApp().languageChanged, [this] { Rebuild(); });
-    configToken_ = TheApp().config().Subscribe("interface.barStyle", [this](const std::string&) {
+    configToken_ = TheApp().config().Subscribe("interface.", [this](const std::string& key) {
+        if (key != "interface.barStyle" && key.rfind("interface.card", 0) != 0) return;
+        const bool was = card_;
         Rebuild();
         if (Parent()) Parent()->InvalidateLayout();  // the bar height and the video area change
+        // Nothing on the card says that it moves: once, when it is first chosen.
+        if (card_ && !was && TheApp().UiValue("hint.card") != "1") {
+            TheApp().SetUiValue("hint.card", "1");
+            ShowToast(TheApp().main(), Tr(L"Drag the card by its empty space, pull its edge to widen it. A double click puts it back."),
+                      "view", 8000);
+        }
     });
+    place_ = card::Place::Parse(TheApp().UiValue("player.card"));
     Rebuild();
 }
 
@@ -1293,26 +1396,54 @@ void ControlBar::ReadStyle() {
     const std::string style = TheApp().config().GetString("interface.barStyle");
     minimal_ = style == "minimal";
     classic_ = style == "classic";
+    card_ = style == "card";
+    const std::string shape = TheApp().config().GetString("interface.cardShape");
+    shape_ = shape == "row" ? Shape::Row : shape == "line" ? Shape::Line : Shape::Rows;
     height = Length::Px(BarHeight());
-    pad = minimal_ ? Insets{14, 0, 14, 0} : Insets{20, 0, 20, 0};
+    pad = card_ || minimal_ ? Insets{14, 0, 14, 0} : Insets{20, 0, 20, 0};
+    gap = card_ && shape_ == Shape::Line ? 0.0f : 6.0f;
+    ReadSurface();
+}
+
+void ControlBar::ReadSurface() {
+    const Config& c = TheApp().config();
+    const std::string s = c.GetString("interface.cardSurface");
+    DWORD clear = 1, size = sizeof clear;  // Settings > Personalization > Colors > Transparency effects
+    RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", L"EnableTransparency",
+                 RRF_RT_REG_DWORD, nullptr, &clear, &size);
+    surface_ = s == "solid" || !clear || Host::HighContrast() ? Surface::Solid
+               : s == "clear"                                 ? Surface::Clear
+               : glassOk_                                     ? Surface::Glass
+                                                              : Surface::Solid;
+    density_ = static_cast<float>(c.GetDouble("interface.cardDensity")) / 100;
+    Invalidate();
+}
+
+void ControlBar::GlassFailed() {
+    glassOk_ = false;
+    ReadSurface();
 }
 
 // A right click on a bar item: remove it, then the bar's menu. Not on the volume and speed
 // buttons: their right click mutes and resets the speed.
-void ControlBar::AddItem(ControlId cid) {
-    if (!ControlAvailable(cid)) return;
+Widget* ControlBar::AddItem(ControlId cid) {
+    if (!ControlAvailable(cid)) return nullptr;
     std::unique_ptr<Widget> w = CreateControl(cid);
+    if (auto* play = card_ ? dynamic_cast<PlayButton*>(w.get()) : nullptr) play->SetPlain();
+    if (auto* time = card_ ? dynamic_cast<TimeLabel*>(w.get()) : nullptr) time->snug = true;
     if (cid != ControlId::Volume && cid != ControlId::Speed && !w->onContextMenu) {
         Widget* raw = w.get();
         w->onContextMenu = [raw, cid](const MouseEvent& e) {
             if (Host* h = raw->GetHost()) ShowContextMenu(h, {e.x, e.y}, ControlBarItems(cid));
         };
     }
-    AddChild(std::move(w));
+    return AddChild(std::move(w));
 }
 
 SeekBar* ControlBar::AddSeekBar() {
     auto* seek = Add<SeekBar>();
+    seek->slim = card_ || minimal_;
+    seek->pad = {10, 0, 10, 0};
     // Its own menu: a right click used to seek like a left one.
     seek->onContextMenu = [seek](const MouseEvent& e) {
         if (Host* h = seek->GetHost()) ShowContextMenu(h, {e.x, e.y}, ControlBarItems(ControlId::Count, true));
@@ -1322,23 +1453,35 @@ SeekBar* ControlBar::AddSeekBar() {
 
 void ControlBar::Rebuild() {
     ClearChildren();
+    items_.clear();
+    drag_ = {};
     ReadStyle();
-    if (minimal_) {
+    if (card_ && shape_ != Shape::Row) {
+        if (shape_ == Shape::Rows) {
+            BuildRows();
+        } else {  // the timeline alone, between its times
+            AddItem(ControlId::Time);
+            AddSeekBar();
+            AddItem(ControlId::Duration);
+        }
+        InvalidateLayout();
+        return;
+    }
+    if (minimal_ || card_) {
         // Play, the time and a slim seek bar; volume and the queue stay one click away.
         AddItem(ControlId::PlayPause);
         AddItem(ControlId::Time);
-        auto* seek = AddSeekBar();
-        seek->slim = true;
-        seek->pad = {10, 0, 10, 0};
-        for (ControlId cid : {ControlId::Duration, ControlId::Volume, ControlId::Playlist}) AddItem(cid);
+        AddSeekBar();
+        AddItem(ControlId::Duration);
+        if (card_) Add<Widget>()->width = Length::Px(4);
+        for (ControlId cid : {ControlId::Volume, ControlId::Playlist}) AddItem(cid);
         Add<FullscreenButton>();
         InvalidateLayout();
         return;
     }
     const ControlLayout& l = CurrentControlLayout();
     for (ControlId cid : l.left) AddItem(cid);
-    auto* seek = AddSeekBar();
-    seek->pad = {10, 0, 10, 0};
+    AddSeekBar();
     for (ControlId cid : l.right) AddItem(cid);
     // Not in the customizable layout: it stays last, like the seek bar stays in the middle.
     Add<FullscreenButton>();
@@ -1346,11 +1489,17 @@ void ControlBar::Rebuild() {
 }
 
 void ControlBar::OnLayout() {
+    for (auto& c : Children())
+        if (auto* seek = dynamic_cast<SeekBar*>(c.get())) seek->tipOver = card_ ? rect : Rect{};
+    if (card_ && shape_ == Shape::Rows) {
+        LayoutRows();
+        return;
+    }
     // Taller than one row: the player gave it BarHeight() for a narrow window.
-    const bool twoRows = !minimal_ && rect.h > 56.5f;
+    const bool one = minimal_ || card_, twoRows = !one && rect.h > 56.5f;
     // With the seek bar on its own row the buttons' row has room for the wedge again.
     for (auto& c : Children())
-        if (auto* v = dynamic_cast<VolumeControl*>(c.get())) v->SetCollapsed(minimal_ || (!twoRows && rect.w < 900));
+        if (auto* v = dynamic_cast<VolumeControl*>(c.get())) v->SetCollapsed(one || (!twoRows && rect.w < 900));
     if (!twoRows) {
         Widget::OnLayout();
         return;
@@ -1370,6 +1519,10 @@ void ControlBar::Paint(Painter& p) {
     // The bar and everything on it (buttons, seek bar, times, the seek tip in PaintOver) fade as
     // one: the opacity multiplies every primitive until PaintOver pops it, no offscreen layer.
     p.PushOpacity(opacity);
+    if (card_) {
+        PaintCard(p);
+        return;
+    }
     if (floating) {
         // Over the picture: a rounded, opaque panel with a soft shadow, inset from the edges. Opaque,
         // so the picture's colours never show through it (no hue seam where the video changes).
@@ -1386,7 +1539,263 @@ void ControlBar::Paint(Painter& p) {
 }
 
 void ControlBar::PaintOver(Painter& p) {
+    Theme::Get().PaintOnGlass(false);
+    // Dragged along the middle of the picture: the line it sticks to.
+    if (drag_.moved && !drag_.edge && place_.fx == 0.5f) {
+        const float x = std::round(area_.Cx()) - 1;
+        p.Fill({x, area_.y, 1, rect.y - area_.y}, P().accent.Fade(0.5f));
+        p.Fill({x, rect.Bottom(), 1, area_.Bottom() - rect.Bottom()}, P().accent.Fade(0.5f));
+    }
     p.PopOpacity();
+}
+
+// --- the card ------------------------------------------------------------------------------
+
+namespace {
+
+constexpr float kCardBlur = 18;                     // the glass' blur, DIPs
+constexpr float kCardRim = 0.16f;                   // its light edge
+constexpr float kCardPad = 10, kCardRow = 36;       // two rows: the sides, the buttons' row
+constexpr ControlId kTransport[] = {ControlId::Previous,  ControlId::Backward15, ControlId::Backward10,
+                                    ControlId::PlayPause, ControlId::Forward10,  ControlId::Forward15,
+                                    ControlId::Next,      ControlId::Stop,       ControlId::Replay};
+
+bool InTransport(ControlId id) {
+    return std::find(std::begin(kTransport), std::end(kTransport), id) != std::end(kTransport);
+}
+
+// What gives way first on a card too narrow for every button: the highest goes. All of them are in
+// the right-click menu, and come back as the card is pulled wider.
+int GivesWay(ControlId id) {
+    switch (id) {
+        case ControlId::PlayPause:
+        case ControlId::Volume:
+        case ControlId::Count: return 0;  // the fullscreen button
+        case ControlId::Previous:
+        case ControlId::Next:
+        case ControlId::Subtitles: return 1;
+        case ControlId::Playlist:
+        case ControlId::Backward10:
+        case ControlId::Forward10: return 2;
+        case ControlId::Settings: return 4;
+        case ControlId::Audio: return 5;
+        case ControlId::Video: return 6;
+        default: return 3;  // added by hand
+    }
+}
+
+}  // namespace
+
+// As in QuickTime: the volume on the left, the transport in the middle, the rest on the right, the
+// timeline between its times under them. The buttons are those of Customize player.
+void ControlBar::BuildRows() {
+    const ControlLayout& l = CurrentControlLayout();
+    auto has = [&l](ControlId cid) {
+        return std::find(l.left.begin(), l.left.end(), cid) != l.left.end() || std::find(l.right.begin(), l.right.end(), cid) != l.right.end();
+    };
+    auto add = [this](ControlId cid, Side side) {
+        if (Widget* w = AddItem(cid)) items_.push_back({w, cid, side});
+    };
+    auto rest = [&](const std::vector<ControlId>& ids, Side side) {
+        for (ControlId cid : ids) {
+            const bool placed = cid == ControlId::Volume || cid == ControlId::Time || cid == ControlId::Duration || InTransport(cid);
+            if (!placed && ControlOnCard(cid)) add(cid, side);
+        }
+    };
+    if (has(ControlId::Volume)) add(ControlId::Volume, Side::Left);
+    rest(l.left, Side::Left);
+    for (ControlId cid : kTransport)
+        if (has(cid)) add(cid, Side::Middle);
+    rest(l.right, Side::Right);
+    items_.push_back({Add<FullscreenButton>(), ControlId::Count, Side::Right});
+    if (has(ControlId::Time)) AddItem(ControlId::Time);
+    AddSeekBar();
+    if (has(ControlId::Duration)) AddItem(ControlId::Duration);
+}
+
+void ControlBar::LayoutRows() {
+    constexpr float kGap = 2;
+    auto wide = [](const CardItem* i) { return i->w->Measure(kInf, kCardRow).w; };
+    auto total = [&](const std::vector<CardItem*>& row) {
+        float w = -kGap;
+        for (const CardItem* i : row) w += wide(i) + kGap;
+        return std::max(0.0f, w);
+    };
+    // The buttons of one side that fit into `room`; the others are hidden.
+    auto fit = [&](Side side, float room) {
+        std::vector<CardItem*> row;
+        for (CardItem& i : items_) {
+            if (i.side != side) continue;
+            i.w->visible = ControlWanted(i.id);
+            if (auto* v = dynamic_cast<VolumeControl*>(i.w)) v->SetCollapsed(false);
+            if (i.w->visible) row.push_back(&i);
+        }
+        for (CardItem* i : row)
+            if (auto* v = dynamic_cast<VolumeControl*>(i->w); v && total(row) > room) v->SetCollapsed(true);
+        while (row.size() > 1 && total(row) > room) {
+            auto last = std::max_element(row.begin(), row.end(), [](const CardItem* a, const CardItem* b) { return GivesWay(a->id) < GivesWay(b->id); });
+            (*last)->w->visible = false;
+            row.erase(last);
+        }
+        return row;
+    };
+    auto place = [&](const std::vector<CardItem*>& row, float x) {
+        for (const CardItem* i : row) {
+            const Size s = i->w->Measure(kInf, kCardRow);
+            i->w->Arrange({std::round(x), std::round(rect.y + 8 + (kCardRow - s.h) / 2), s.w, s.h});
+            x += s.w + kGap;
+        }
+    };
+    // The middle first: play stays in the card's middle whatever stands beside it.
+    const std::vector<CardItem*> middle = fit(Side::Middle, rect.w - 2 * (kCardPad + 70));
+    const float half = total(middle) / 2, room = rect.w / 2 - half - kCardPad - 12;
+    place(middle, rect.Cx() - half);
+    place(fit(Side::Left, room), rect.x + kCardPad);
+    const std::vector<CardItem*> right = fit(Side::Right, room);
+    place(right, rect.Right() - kCardPad - total(right));
+
+    // The timeline's row: what is left of the children.
+    const float y = rect.y + 8 + kCardRow + 2;
+    float left = rect.x + 14, end = rect.Right() - 14;
+    SeekBar* seek = nullptr;
+    for (auto& c : Children()) {
+        if (std::any_of(items_.begin(), items_.end(), [&](const CardItem& i) { return i.w == c.get(); })) continue;
+        if (auto* s = dynamic_cast<SeekBar*>(c.get())) {
+            seek = s;
+            continue;
+        }
+        const Size s = c->Measure(kInf, 24);
+        c->Arrange({seek ? end - s.w : left, y, s.w, 24});
+        if (seek) end -= s.w;
+        else left += s.w;
+    }
+    if (seek) seek->Arrange({left, y, end - left, 24});
+}
+
+float ControlBar::CardWidth() const {
+    // On a large screen the card grows a little with it: 480 DIPs of 3000 looked lost.
+    const float own = std::max(shape_ == Shape::Row ? 560.0f : 480.0f, std::min(900.0f, area_.w * 0.28f));
+    const float most = std::max(0.0f, area_.w - 2 * card::kMargin);
+    return std::round(std::clamp(place_.w > 0 ? place_.w : own, std::min(MinCardWidth(), most), most));
+}
+
+Rect ControlBar::CardRect(const Rect& area) {
+    area_ = area;
+    Rect r = card::RectFor(place_, area, CardWidth(), BarHeight());
+    if (const float k = back_.Get(); k < 1) {
+        r.x = std::round(backFrom_.x + (r.x - backFrom_.x) * k);
+        r.y = std::round(backFrom_.y + (r.y - backFrom_.y) * k);
+        r.w = std::round(backFrom_.w + (r.w - backFrom_.w) * k);
+    }
+    return r;
+}
+
+float ControlBar::CardStrip() {
+    // Held during a drag: the cover would jump as the card leaves the bottom.
+    if (!drag_.down) strip_ = place_.fy > 0.75f ? BarHeight() + 2 * card::kMargin : 0.0f;
+    return strip_;
+}
+
+bool ControlBar::CardGlass(gfx::Glass::Look* look, float* radius) const {
+    if (!card_ || !visible || opacity <= 0.01f || !overPicture || surface_ != Surface::Glass) return false;
+    const Color c = P().bgChrome;
+    const float s = GetHost() ? GetHost()->Scale() : 1.0f;
+    *look = {c.r, c.g, c.b, density_, kCardBlur * s, kCardRim};
+    *radius = CardRadius() * s;
+    return true;
+}
+
+void ControlBar::PaintCard(Painter& p) {
+    const float r = CardRadius();
+    if (surface_ == Surface::Solid) {
+        p.Shadow(rect, r, 18, 6, 0.40f);
+        p.Fill(rect, P().bgChrome, r);
+        p.Stroke(rect, P().line, r);
+        return;
+    }
+    // Over the picture the window has put the glass, its tint and its edge under us (CardGlass).
+    if (surface_ == Surface::Clear || !overPicture) {
+        if (surface_ == Surface::Glass) p.Blur(rect, r, kCardBlur);
+        p.Fill(rect, P().bgChrome.Fade(density_), r);
+        p.Stroke(rect, Color::Hex(0xFFFFFF, kCardRim), r);
+    }
+    Theme::Get().PaintOnGlass(true);  // until PaintOver
+}
+
+void ControlBar::SavePlace() const {
+    TheApp().SetUiValue("player.card", place_.Serialize());
+}
+
+void ControlBar::MoveCard(const card::Place& p) {
+    backFrom_ = rect;
+    place_ = p;
+    back_.Set(0);
+    back_.To(1, 220);
+    SavePlace();
+    InvalidateLayout();
+}
+
+int ControlBar::EdgeAt(float x) const {
+    constexpr float kGrip = 8;
+    return x < rect.x + kGrip ? -1 : x >= rect.Right() - kGrip ? 1 : 0;
+}
+
+bool ControlBar::OnMouseDown(const MouseEvent& e) {
+    if (!card_ || e.button != MouseButton::Left || TheApp().config().GetBool("interface.cardLocked")) return false;
+    back_.Set(1);
+    drag_ = {true, false, EdgeAt(e.x), e.x, e.y, rect, place_};
+    return true;
+}
+
+bool ControlBar::OnMouseMove(const MouseEvent& e) {
+    if (!card_) return false;
+    const bool locked = TheApp().config().GetBool("interface.cardLocked");
+    if (!drag_.down) {
+        cursor = !locked && EdgeAt(e.x) ? IDC_SIZEWE : IDC_ARROW;
+        return true;
+    }
+    const float dx = e.x - drag_.x, dy = e.y - drag_.y;
+    if (!drag_.moved) {
+        // A press beside a button that slips a little is not a move.
+        const float s = GetHost() ? GetHost()->Scale() : 1.0f;
+        if (std::fabs(dx) * s < GetSystemMetrics(SM_CXDRAG) && std::fabs(dy) * s < GetSystemMetrics(SM_CYDRAG)) return true;
+        drag_.moved = true;
+        cursor = drag_.edge ? IDC_SIZEWE : IDC_SIZEALL;
+        SetCursor(LoadCursorW(nullptr, cursor));  // no WM_SETCURSOR while the mouse is captured
+        ClosePlayerPanels();                      // it points at a button that moves away
+    }
+    // Alt lets it stand anywhere, also next to the middle.
+    place_ = drag_.edge ? card::Pulled(drag_.was, area_, drag_.from, dx, drag_.edge, MinCardWidth())
+                        : card::At(drag_.was, area_, drag_.from.x + dx, drag_.from.y + dy, drag_.from.w, drag_.from.h, !e.mods.alt);
+    InvalidateLayout();
+    return true;
+}
+
+bool ControlBar::OnMouseUp(const MouseEvent& e) {
+    if (!drag_.down) return false;
+    if (e.cancelled) place_ = drag_.was;  // Esc, Alt+Tab
+    else if (drag_.moved) SavePlace();
+    drag_ = {};
+    cursor = IDC_ARROW;
+    InvalidateLayout();
+    return true;
+}
+
+// Back to the bottom middle; once more: where it was.
+bool ControlBar::OnDoubleClick(const MouseEvent& e) {
+    if (!card_ || e.button != MouseButton::Left || TheApp().config().GetBool("interface.cardLocked")) return false;
+    const card::Place home;
+    if (place_ == home) {
+        MoveCard(away_);
+    } else {
+        away_ = place_;
+        MoveCard(home);
+    }
+    return true;
+}
+
+void ControlBar::OnMouseLeave() {
+    if (!drag_.down) cursor = IDC_ARROW;
 }
 
 }  // namespace app
