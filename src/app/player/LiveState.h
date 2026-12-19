@@ -152,7 +152,12 @@ private:
     void LoadCropSetting();
     void ApplyAudioFilters();
     void ApplyLook(const std::optional<video::Look>& look);
-    video::PictureBox BeginMove();  // the picture's box, and move_ caught up with mpv
+    // Wheel notches and drags only say where the picture goes; MoveStep takes it there, once per screen refresh.
+    void BeginMove();  // move_ caught up with mpv, MoveStep running
+    bool MoveStep();   // false: nothing moves any more
+    void EndMove(bool here);
+    video::PictureBox MovedBox() const;
+    void SwapScaler(bool steady);
     void Notify();   // something changed: repaint, and remember it for the file
     void Repaint();  // the panels show something new
     // Per-file settings.
@@ -182,11 +187,14 @@ private:
     std::string appliedCrop_;      // last video-crop sent to mpv
     int64_t areaW_ = 0, areaH_ = 0;  // video area (osd-dimensions), the upscaler's target
     double shownW_ = 0, shownH_ = 0;  // the picture in it, larger than the area when zoomed
-    // The picture as the last move left it: mpv's answers come frames later, and wheel notches
-    // faster than that must add up. Taken from mpv again after a pause in the moves.
+    // The picture as the last step left it: mpv's answers come frames later. Taken from mpv again for the next move.
     video::PictureAt move_;
     double fitW_ = 0, fitH_ = 0;  // the shown size at zoom 0 during these moves
-    double movedAt_ = -1e9;
+    double zoomLeft_ = 0, zoomX_ = 0, zoomY_ = 0;  // the zoom still to do, around this spot
+    double movedAt_ = 0;
+    bool moving_ = false, moved_ = false;  // MoveStep is running; it has something to send
+    uint64_t moveRun_ = 0;
+    bool steadyScaler_ = false;
     std::optional<video::Look> look_;
     uintptr_t areaTimer_ = 0;
     std::string appliedHwdec_;     // hwdec mpv runs with (copy-back while CPU filters are on)

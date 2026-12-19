@@ -13,9 +13,11 @@
 #include "library/MediaTypes.h"
 #include "ui/Controls.h"
 
+#include <dwmapi.h>
 #include <dxgi1_6.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cstdlib>
 #include <cstring>
 
@@ -183,6 +185,22 @@ std::vector<std::pair<std::string, std::string>> ZoomModeOptions(const std::stri
             {"panscan", mode == "fill" ? "1" : "0"},
             {"keepaspect", whole ? "no" : ConfigOption("video.keepAspect", "keepaspect", "yes")},
             {"video-zoom", Num(ModeZoom(mode))}};
+}
+
+// Runs `step` on the UI thread once per screen refresh until it says false. The interface is not drawn for it.
+void EachRefresh(std::function<bool()> step) {
+    struct State {
+        std::atomic<bool> run{true}, posted{false};
+    };
+    std::thread([s = std::make_shared<State>(), post = TheApp().UiPoster(), step = std::move(step)] {
+        while (s->run) {
+            if (FAILED(DwmFlush())) Sleep(8);
+            if (!s->posted.exchange(true)) post([s, step] {
+                s->posted = false;
+                if (s->run && !step()) s->run = false;
+            });
+        }
+    }).detach();
 }
 
 bool ExcludedFromMemory(const std::wstring& path) {
@@ -373,10 +391,12 @@ void LiveState::ObserveAll() {
     num("saturation", &LiveValues::saturation);
     num("gamma", &LiveValues::gamma);
     num("hue", &LiveValues::hue);
-    num("video-zoom", &LiveValues::zoom);
     num("video-rotate", &LiveValues::rotate);
-    num("video-pan-x", &LiveValues::panX);
-    num("video-pan-y", &LiveValues::panY);
+    for (const auto& [name, field] : {std::pair{"video-zoom", &LiveValues::zoom}, {"video-pan-x", &LiveValues::panX}, {"video-pan-y", &LiveValues::panY}})
+        p.Observe(name, MPV_FORMAT_DOUBLE, [this, field](const mpv_event_property& e) {
+            if (e.format == MPV_FORMAT_DOUBLE && e.data) v_.*field = *static_cast<double*>(e.data);
+            if (!moving_) Notify();  // the panels and the file's memory hear of a move once, at its end
+        });
     num("video-aspect-override", &LiveValues::aspectOverride);
     // mpv clears it when the file changes or closes (reset-on-next-file).
     p.Observe("stream-record", MPV_FORMAT_STRING, [this](const mpv_event_property& e) {
@@ -665,7 +685,7 @@ void LiveState::SetZoomMode(const std::string& mode) {
     zoomMode = mode;
     for (const auto& [name, value] : ZoomModeOptions(mode)) Mpv().ApplySetting("file-local-options/" + name, value);
     for (const char* pan : {"video-pan-x", "video-pan-y"}) Mpv().SetProperty(pan, 0.0);
-    movedAt_ = -1e9;
+    EndMove(false);
     ApplyLook(mode == "360" ? std::optional<video::Look>(video::Look{}) : std::nullopt);
     Notify();
 }
@@ -683,36 +703,94 @@ bool LiveState::PictureMovable() const {
     return look_ || (Mpv().State().hasVideo && w > 0 && video::PictureBox{shownW_, shownH_, w, h}.Larger());
 }
 
-video::PictureBox LiveState::BeginMove() {
-    const double now = ui::AnimFloat::Now();
-    if (now - movedAt_ > 400) {
-        move_ = {v_.zoom, v_.panX, v_.panY};
-        fitW_ = shownW_ / std::exp2(v_.zoom), fitH_ = shownH_ / std::exp2(v_.zoom);
-    }
-    movedAt_ = now;
+video::PictureBox LiveState::MovedBox() const {
     const double k = std::exp2(move_.zoom);
     return {fitW_ * k, fitH_ * k, static_cast<double>(areaW_), static_cast<double>(areaH_)};
 }
 
+void LiveState::BeginMove() {
+    if (moving_) return;
+    moving_ = true;
+    move_ = {v_.zoom, v_.panX, v_.panY};
+    fitW_ = shownW_ / std::exp2(v_.zoom), fitH_ = shownH_ / std::exp2(v_.zoom);
+    zoomLeft_ = 0;
+    movedAt_ = ui::AnimFloat::Now();
+    // mpv draws a playing video anew only with its next frame, 24 times a second in a film. Timed by the screen it
+    // does with every refresh.
+    if (ConfigOption("video.smoothMotion", "video-sync", "audio") == "audio") Mpv().ApplySetting("video-sync", "display-vdrop");
+    EachRefresh([this, run = ++moveRun_] { return run == moveRun_ && MoveStep(); });
+}
+
 double LiveState::ZoomPictureAt(double delta, double x, double y) {
+    BeginMove();
+    if (zoomLeft_ == 0) movedAt_ = ui::AnimFloat::Now();
+    zoomX_ = x, zoomY_ = y;
     if (look_) {
-        ApplyLook(video::ZoomLook(*look_, delta));
-        return video::Look{}.fov / look_->fov;
+        const double to = video::ZoomLook(*look_, zoomLeft_ + delta).fov;
+        zoomLeft_ = std::log2(look_->fov / to);
+        return video::Look{}.fov / to;
     }
-    const video::PictureBox box = BeginMove();
-    move_ = video::ZoomPicture(move_, delta, x, y, box);
-    Mpv().SetProperty("video-zoom", move_.zoom);
-    Mpv().SetProperty("video-pan-x", move_.panX);
-    Mpv().SetProperty("video-pan-y", move_.panY);
-    return std::exp2(move_.zoom);
+    SwapScaler(true);
+    const double to = video::ClampZoom(move_.zoom + zoomLeft_ + delta);
+    zoomLeft_ = to - move_.zoom;
+    return std::exp2(to);
 }
 
 void LiveState::DragPicture(double dx, double dy) {
-    if (look_) return ApplyLook(video::DragLook(*look_, dx, dy, static_cast<double>(areaH_)));
-    const video::PictureBox box = BeginMove();
-    move_ = video::DragPicture(move_, dx, dy, box);
+    BeginMove();
+    if (look_)
+        look_ = video::DragLook(*look_, dx, dy, static_cast<double>(areaH_));
+    else
+        move_ = video::DragPicture(move_, dx, dy, MovedBox());
+    moved_ = true;
+}
+
+bool LiveState::MoveStep() {
+    const double now = ui::AnimFloat::Now();
+    if (zoomLeft_ != 0) {
+        const double step = ui::AnimFloat::ReducedMotion() ? zoomLeft_ : video::GlideStep(zoomLeft_, now - movedAt_);
+        zoomLeft_ -= step;
+        if (look_)
+            look_ = video::ZoomLook(*look_, step);
+        else
+            move_ = video::ZoomPicture(move_, step, zoomX_, zoomY_, MovedBox());
+        moved_ = true;
+    }
+    if (!moved_) {
+        if (now - movedAt_ < 300) return true;
+        EndMove(true);
+        return false;
+    }
+    moved_ = false;
+    movedAt_ = now;
+    if (look_) {
+        ApplyLook(video::Look(*look_));
+        return true;
+    }
     Mpv().SetProperty("video-pan-x", move_.panX);
     Mpv().SetProperty("video-pan-y", move_.panY);
+    Mpv().SetProperty("video-zoom", move_.zoom);
+    return true;
+}
+
+// `here`: the picture stays where it was moved to; else it was put somewhere else (a zoom mode, a new file).
+void LiveState::EndMove(bool here) {
+    ++moveRun_;
+    const bool was = std::exchange(moving_, false);
+    moved_ = false;
+    if (was && ConfigOption("video.smoothMotion", "video-sync", "audio") == "audio") Mpv().ApplySetting("video-sync", "audio");
+    if (!here || std::abs(move_.zoom - ModeZoom(zoomMode)) < 1e-3) SwapScaler(false);
+    if (was) Notify();
+}
+
+// The round (ewa) scalers of the High quality are a shader for one scale: every step of a zoom would wait up to
+// 0.7 s for its own. While the picture is zoomed by hand a separable one of the same sharpness draws all scales.
+void LiveState::SwapScaler(bool steady) {
+    if (steady == steadyScaler_) return;
+    const std::string own = ConfigOption("video.upscaler", "scale", "lanczos");
+    if (steady && own.rfind("ewa_", 0) != 0) return;
+    steadyScaler_ = steady;
+    Mpv().ApplySetting("scale", steady ? "lanczos" : own);
 }
 
 void LiveState::SetAspect(const std::string& a) {
@@ -1032,6 +1110,7 @@ void LiveState::BeginFile(bool loaded) {
     if (loaded) {
         fileSerial_ = s.loadSerial;
         filePath_ = p.LoadedPath();
+        EndMove(false);
     }
     const bool on = FileSettingsOn() && !filePath_.empty() && !ExcludedFromMemory(filePath_);
     const bool all = on && FileSettingsAll();
@@ -1226,6 +1305,7 @@ void LiveState::CaptureNow() {
 void LiveState::LeaveFile() {
     CaptureNow();
     fileOpen_ = false;
+    EndMove(false);  // the next file doesn't go on with this one's zoom
     settings::SetMeasuredLoudnessLufs(std::nullopt);
     if (Mpv().Ready() && Cfg().GetBool("audio.loudnessAutoGain")) {
         for (const auto& [name, value] : MpvOptionFor(Cfg(), "audio.loudnessAutoGain"))

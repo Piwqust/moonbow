@@ -65,6 +65,8 @@ private:
     VideoGrid();
     void Async(std::function<void()> job);
     CellPtr Make(const std::wstring& path, double start, int side);
+    void Load(Cell& cell, double start);
+    void Redraw();  // the animations whose cells became much larger or smaller
     void Drop(const CellPtr& cell);
     void End(const CellPtr& cell);
     void Drain(const CellPtr& cell);
@@ -91,6 +93,7 @@ private:
     int hover_ = -1;
     HWND back_ = nullptr;  // black, under all the pictures
     bool fresh_ = false;   // new windows to put under the glass
+    uintptr_t redrawTimer_ = 0;
     ScopedConnection playerConn_, queueConn_;
 
     std::mutex mutex_;

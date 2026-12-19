@@ -143,6 +143,28 @@ void TestAnimationOpen() {
     CHECK(!anim::Open(write(L"cut.tgs", gz.substr(0, gz.size() / 2)), 200, false));
     CHECK(!anim::Open(write(L"zero.json", R"({"fr":0,"ip":0,"op":0,"w":0,"h":0,"layers":[]})"), 200, false));
 
+    // As mpv reads it: the second time round comes from memory, after a jump too, and is the same.
+    std::string uri = WideToUtf8(anim::MpvPath(dir + L"\\sticker.tgs", false, 120));
+    mpv_stream_cb_info stream{};
+    CHECK(anim::OpenStream(nullptr, uri.data(), &stream) == 0);
+    if (stream.cookie) {
+        const size_t size = static_cast<size_t>(stream.size_fn(stream.cookie)), frame = 6 + 120 * 120 * 4;
+        CHECK((size - 1) / frame == 30);
+        const auto read = [&](size_t from, size_t bytes) {
+            std::string all(bytes, '\0');
+            CHECK(stream.seek_fn(stream.cookie, static_cast<int64_t>(from)) == static_cast<int64_t>(from));
+            size_t at = 0;
+            for (int64_t n = 1; at < bytes && n > 0; at += static_cast<size_t>(std::max<int64_t>(n, 0))) n = stream.read_fn(stream.cookie, all.data() + at, bytes - at);
+            CHECK(at == bytes);
+            return all;
+        };
+        const std::string first = read(0, size);
+        CHECK(first.starts_with("YUV4MPEG2 W120 H120") && first.find("FRAME", size - 2 * frame) != std::string::npos);
+        CHECK(read(0, size) == first && read(0, size) == first && read(size - 5 * frame, 2 * frame) == first.substr(size - 5 * frame, 2 * frame));
+        CHECK(stream.seek_fn(stream.cookie, static_cast<int64_t>(size) + 1) < 0);
+        stream.close_fn(stream.cookie);
+    }
+
     // One animation's folder lists the others, and no other .json.
     write(L"film.mkv", "x");
     std::vector<std::wstring> names;

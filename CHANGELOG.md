@@ -19,6 +19,11 @@ The day-by-day development journal (in Russian) is in [`changelog/`](changelog/R
 - **A click gives a picture the sound and the controls.** Pause, speed and seeking go to all of them, so takes can be compared
   frame by frame. A double click keeps only that picture, `Esc` or `G` leaves the grid.
 
+### Smoother
+- **Zooming with Ctrl and the wheel glides** to where you point instead of jumping, and is drawn with every refresh of the
+  screen; so are dragging a zoomed picture and looking around in a 360° video.
+- **High quality no longer stops the video** for up to a second at every new zoom or window size.
+
 ### The control bar as a small card
 - **Card, as on a Mac** in Settings → Interface → Control bar style, or the right click on the bar: a small panel over the
   picture instead of the bar under it, for films and for music. The film gets the whole window.

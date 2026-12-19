@@ -25,7 +25,7 @@ namespace {
 // mpv with a Direct3D device and a decoder of its own; raise it when a PC is known to take more.
 constexpr int kMost = 16;
 constexpr float kGap = 4;  // the frame around the current picture fits in it
-constexpr uint64_t kAspect = 1, kDuration = 2, kWhere = 3;
+constexpr uint64_t kAspect = 1, kDuration = 2, kWhere = 3, kRedraw = 4;
 
 // shortcut: torrents stay out, a grid of them would share one line between sixteen films.
 bool Suits(const std::wstring& path) {
@@ -40,6 +40,16 @@ const MpvApi& Api() {
     return TheApp().player().Api();
 }
 
+// The short side an animation is drawn at: that of its cell, in steps so that a small change keeps the drawing.
+int SideOf(const RECT& r) {
+    return std::clamp((static_cast<int>(std::min(r.right - r.left, r.bottom - r.top)) + 59) / 60 * 60, 120, anim::kFullSide);
+}
+
+bool GetAsync(mpv_handle* h, uint64_t what, const char* name) {
+    static const auto get = reinterpret_cast<decltype(&::mpv_get_property_async)>(GetProcAddress(Api().module, "mpv_get_property_async"));
+    return h && get && get(h, what, name, MPV_FORMAT_DOUBLE) >= 0;
+}
+
 }  // namespace
 
 struct VideoGrid::Cell {
@@ -50,6 +60,8 @@ struct VideoGrid::Cell {
     RECT placed{};
     bool shown = false;
     bool ready = false, failed = false;  // its first frame is up; mpv can't play it
+    bool began = false;                  // the file loaded last plays
+    int side = 0;                        // SideOf its cell when it was loaded
     bool choosing = false;               // a click waits for its position
     double aspect = 0, duration = 0;
     std::function<void(std::function<void()>)> post;  // to the UI thread
@@ -193,31 +205,37 @@ void VideoGrid::Arrange(const ui::Rect& area, float scale) {
     const ui::Rect inner = area.Inset(kGap);
     const grid::Shape shape = grid::Fit(n, inner, aspect_, kGap);
 
-    // An animation is drawn at the size its cell has in fullscreen, so it stays sharp there.
-    int side = 0;
-    MONITORINFO mi{sizeof(mi)};
-    if (n && GetMonitorInfoW(MonitorFromWindow(TheApp().main()->Hwnd(), MONITOR_DEFAULTTONEAREST), &mi))
-        side = std::clamp(static_cast<int>(std::min((mi.rcMonitor.right - mi.rcMonitor.left) / shape.cols, (mi.rcMonitor.bottom - mi.rcMonitor.top) / shape.rows)),
-                          240, anim::kFullSide);
-
     std::vector<CellPtr> old = std::move(cells_);
     cells_.clear();
     for (int i = 0; i < n; ++i) {
         const int index = want[static_cast<size_t>(i)];
         const std::wstring& path = TheApp().queue().Items()[static_cast<size_t>(index)].path;
-        // The same file twice in the queue: each has its own picture.
-        auto it = std::find_if(old.begin(), old.end(), [&](const CellPtr& c) { return c && c->path == path && c->index == index; });
-        if (it == old.end()) it = std::find_if(old.begin(), old.end(), [&](const CellPtr& c) { return c && c->path == path; });
-        CellPtr cell = it != old.end() ? std::exchange(*it, nullptr) : Make(path, index == current_ && !opening ? s.position : 0, side);
-        cell->index = index;
         // On whole pixels: the hole in our own layer and the window under it are the same then.
         const ui::Rect r = grid::Cell(i, n, shape, inner, aspect_, kGap);
         const float l = std::round(r.x * scale) / scale, t = std::round(r.y * scale) / scale;
-        cell->rect = {l, t, std::round(r.Right() * scale) / scale - l, std::round(r.Bottom() * scale) / scale - t};
+        const ui::Rect rect{l, t, std::round(r.Right() * scale) / scale - l, std::round(r.Bottom() * scale) / scale - t};
+        // The same file twice in the queue: each has its own picture.
+        auto it = std::find_if(old.begin(), old.end(), [&](const CellPtr& c) { return c && c->path == path && c->index == index; });
+        if (it == old.end()) it = std::find_if(old.begin(), old.end(), [&](const CellPtr& c) { return c && c->path == path; });
+        CellPtr cell = it != old.end() ? std::exchange(*it, nullptr) : Make(path, index == current_ && !opening ? s.position : 0, SideOf(Pixels(rect)));
+        cell->index = index;
+        cell->rect = rect;
         cells_.push_back(std::move(cell));
     }
     for (const CellPtr& c : old)
         if (c) Drop(c);
+    MainWindow* w = TheApp().main();
+    if (redrawTimer_) w->CancelTimer(redrawTimer_);
+    redrawTimer_ = cells_.empty() ? 0 : w->StartTimer(300, [this] { redrawTimer_ = 0, Redraw(); });  // after a drag of the border
+}
+
+void VideoGrid::Redraw() {
+    for (const CellPtr& c : cells_) {
+        const int side = SideOf(Pixels(c->rect));
+        // An SVG is drawn once for all who show it, in the full size.
+        if (!c->began || c->failed || !library::IsAnimationPath(c->path) || c->path.ends_with(L"svg") || (side * 4 <= c->side * 5 && side * 2 >= c->side)) continue;
+        if (GetAsync(c->mpv, kRedraw, "time-pos")) c->side = side;
+    }
 }
 
 RECT VideoGrid::Pixels(const ui::Rect& r) const {
@@ -276,11 +294,10 @@ std::wstring VideoGrid::NameOf(int cell) const {
 
 void VideoGrid::Choose(int cell) {
     if (cell < 0 || cell >= static_cast<int>(cells_.size()) || IsCurrent(cell)) return;
-    static const auto getAsync = reinterpret_cast<decltype(&::mpv_get_property_async)>(GetProcAddress(Api().module, "mpv_get_property_async"));
     Cell& c = *cells_[static_cast<size_t>(cell)];
     for (const CellPtr& other : cells_) other->choosing = false;  // the latest click counts
     // Asked for and not waited for: its mpv may be busy with its window, which needs this thread.
-    if (c.ready && getAsync && getAsync(c.mpv, kWhere, "time-pos", MPV_FORMAT_DOUBLE) >= 0) c.choosing = true;
+    if (c.ready && GetAsync(c.mpv, kWhere, "time-pos")) c.choosing = true;
     else Jump(c.index, c.path, 0);
 }
 
@@ -367,13 +384,14 @@ void VideoGrid::Async(std::function<void()> job) {
 VideoGrid::CellPtr VideoGrid::Make(const std::wstring& path, double start, int side) {
     auto cell = std::make_shared<Cell>();
     cell->path = path;
+    cell->side = side;
     cell->post = TheApp().UiPoster();
     cell->hwnd = VideoChild();
     fresh_ = true;
     cell->wake = [this, weak = std::weak_ptr(cell)] {
         if (const CellPtr c = weak.lock(); c && !c->woken.exchange(true)) c->post([this, c] { Drain(c); });
     };
-    Async([this, cell, start, side, options = MpvOptions(TheApp().config())] {
+    Async([this, cell, start, options = MpvOptions(TheApp().config())] {
         const MpvApi& api = Api();
         mpv_handle* h = api.mpv_create();
         if (h) {
@@ -382,7 +400,8 @@ VideoGrid::CellPtr VideoGrid::Make(const std::wstring& path, double start, int s
             // The colours, the decoder and the scaling as set for the player; not its shaders and CPU filters, which
             // are made for one large picture.
             for (const auto& [name, value] : options)
-                if (name != "vf" && name != "log-file" && name.rfind("glsl-shader", 0) != 0 && name.rfind("user-data/", 0) != 0) opt(name.c_str(), value);
+                if (name != "vf" && name != "log-file" && name.rfind("glsl-shader", 0) != 0 && name.rfind("user-data/", 0) != 0)
+                    opt(name.c_str(), name == "scale" && value.rfind("ewa_", 0) == 0 ? "lanczos" : value);  // sixteen of the dear ones are too many
             SetQuietMpvOptions(api, h);
             anim::RegisterMpvProtocol(api.module, h);
             opt("config-dir", WideToUtf8(DataDir()));  // its shader cache, the player's own
@@ -405,9 +424,6 @@ VideoGrid::CellPtr VideoGrid::Make(const std::wstring& path, double start, int s
             api.mpv_observe_property(h, kAspect, "video-params/aspect", MPV_FORMAT_DOUBLE);
             api.mpv_observe_property(h, kDuration, "duration", MPV_FORMAT_DOUBLE);
             api.mpv_set_wakeup_callback(h, [](void* c) { static_cast<Cell*>(c)->wake(); }, cell.get());
-            const std::string file = WideToUtf8(anim::MpvPath(cell->path, false, side)), from = "start=" + std::to_string(start);
-            const char* load[] = {"loadfile", file.c_str(), "replace", "-1", from.c_str(), nullptr};
-            api.mpv_command(h, load);
         } else {
             Log("grid: no mpv for a picture");
         }
@@ -419,6 +435,7 @@ VideoGrid::CellPtr VideoGrid::Make(const std::wstring& path, double start, int s
             dropped = cell->dropped;
         }
         if (dropped) return End(cell);
+        if (h) Load(*cell, start);
         cell->post([this, cell, h] {
             if (!h) cell->failed = true;
             Apply(*cell);
@@ -426,6 +443,12 @@ VideoGrid::CellPtr VideoGrid::Make(const std::wstring& path, double start, int s
         });
     });
     return cell;
+}
+
+void VideoGrid::Load(Cell& cell, double start) {
+    const std::string file = WideToUtf8(anim::MpvPath(cell.path, false, cell.side)), from = "start=" + std::to_string(start);
+    const char* load[] = {"loadfile", file.c_str(), "replace", "-1", from.c_str(), nullptr};
+    Api().mpv_command_async(cell.mpv, 0, load);
 }
 
 void VideoGrid::Drop(const CellPtr& cell) {
@@ -453,8 +476,11 @@ void VideoGrid::Drain(const CellPtr& cell) {
     while (h) {
         const mpv_event* ev = Api().mpv_wait_event(h, 0);
         if (ev->event_id == MPV_EVENT_NONE) break;
-        if (ev->event_id == MPV_EVENT_PLAYBACK_RESTART && !cell->ready) {
-            cell->ready = changed = true;
+        if (ev->event_id == MPV_EVENT_START_FILE) {
+            cell->began = false;
+        } else if (ev->event_id == MPV_EVENT_PLAYBACK_RESTART && !cell->began) {
+            changed |= !std::exchange(cell->ready, true);
+            cell->began = true;
             const char* none = "none";  // repeats from the top (OnPlayer)
             Api().mpv_set_property_async(h, 0, "file-local-options/start", MPV_FORMAT_STRING, &none);
         } else if (ev->event_id == MPV_EVENT_END_FILE) {
@@ -464,9 +490,11 @@ void VideoGrid::Drain(const CellPtr& cell) {
             const double v = prop->format == MPV_FORMAT_DOUBLE ? *static_cast<const double*>(prop->data) : 0;
             (ev->reply_userdata == kAspect ? cell->aspect : cell->duration) = v;
             changed |= ev->reply_userdata == kAspect;
-        } else if (ev->event_id == MPV_EVENT_GET_PROPERTY_REPLY && std::exchange(cell->choosing, false)) {
+        } else if (ev->event_id == MPV_EVENT_GET_PROPERTY_REPLY) {
             const auto* prop = static_cast<const mpv_event_property*>(ev->data);
-            Jump(cell->index, cell->path, ev->error >= 0 && prop->format == MPV_FORMAT_DOUBLE ? *static_cast<const double*>(prop->data) : 0);
+            const double at = ev->error >= 0 && prop->format == MPV_FORMAT_DOUBLE ? *static_cast<const double*>(prop->data) : 0;
+            if (ev->reply_userdata == kRedraw) Load(*cell, at);
+            else if (std::exchange(cell->choosing, false)) Jump(cell->index, cell->path, at);
         }
     }
     if (MainWindow* w = TheApp().main(); changed && w) {
@@ -477,6 +505,7 @@ void VideoGrid::Drain(const CellPtr& cell) {
 
 void VideoGrid::Close() {
     on_ = false;
+    if (MainWindow* w = TheApp().main(); redrawTimer_ && w) w->CancelTimer(std::exchange(redrawTimer_, 0));
     for (const CellPtr& c : std::exchange(cells_, {})) Drop(c);
 }
 
@@ -495,8 +524,8 @@ std::string VideoGrid::DebugText() const {
             Api().mpv_get_property(h, "frame-drop-count", MPV_FORMAT_INT64, &drops);
         }
         char line[200];
-        snprintf(line, sizeof line, "%d%s ready=%d failed=%d shown=%d at=%.2f of=%.2f drops=%lld aspect=%.2f rect=%.0f,%.0f,%.0f,%.0f\n", c->index,
-                 c->index == current_ ? "*" : "", c->ready, c->failed, c->shown, at, c->duration, static_cast<long long>(drops), c->aspect, c->rect.x,
+        snprintf(line, sizeof line, "%d%s ready=%d failed=%d shown=%d at=%.2f of=%.2f drops=%lld aspect=%.2f side=%d rect=%.0f,%.0f,%.0f,%.0f\n", c->index,
+                 c->index == current_ ? "*" : "", c->ready, c->failed, c->shown, at, c->duration, static_cast<long long>(drops), c->aspect, c->side, c->rect.x,
                  c->rect.y, c->rect.w, c->rect.h);
         t += line;
     }

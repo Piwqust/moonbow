@@ -18,7 +18,7 @@ if /i "%CONFIG%"=="debug" (
 ) else if /i "%CONFIG%"=="asan" (
     set "CFLAGS=!CFLAGS! /O1 /Z7 /MT /DNDEBUG /fsanitize=address"
 ) else (
-    set "CFLAGS=!CFLAGS! /O2 /MT /DNDEBUG"
+    set "CFLAGS=!CFLAGS! /O2 /Z7 /MT /DNDEBUG"
 )
 
 set "RSP=%OBJ%\sources.rsp"

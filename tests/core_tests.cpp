@@ -55,6 +55,7 @@
 #include "../src/setup/UpdateFeed.h"
 #include "../src/torrent/TorrentSource.h"
 #include "../src/anim/AnimStream.h"
+#include <mpv/stream_cb.h>
 #include "../src/anim/Animation.h"
 #include "../src/anim/Unpack.h"
 #include "../src/video/ContactSheet.h"

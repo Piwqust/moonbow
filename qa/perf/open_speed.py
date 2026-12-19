@@ -14,7 +14,7 @@ import win32process
 
 
 class Probe:
-    def __init__(self, exe, folder, clip, options=None):
+    def __init__(self, exe, folder, clip, options=None, more=()):
         self.folder = folder
         folder.mkdir(exist_ok=True)
         self.trace = folder / 'moonbow-trace.txt'
@@ -25,7 +25,8 @@ class Probe:
                     'privacy.saveHistory': False, 'privacy.rememberPosition': False}
         (folder / 'settings.json').write_text(json.dumps({'version': 1, 'values': settings}))
         env = dict(os.environ, TEMP=str(folder), TMP=str(folder), MOONBOW_TRACE='1')
-        self.proc = psutil.Popen([str(exe), '--automation', '--new-instance', '--data-dir', str(folder), str(clip)], env=env)
+        self.proc = psutil.Popen([str(exe), '--automation', '--new-instance', '--data-dir', str(folder), str(clip),
+                                  *map(str, more)], env=env)
         self.hwnd = None
 
     def find(self, hwnd, _):

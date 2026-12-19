@@ -340,6 +340,12 @@ std::optional<std::string> BuildScale(const Config& c) {
     return std::nullopt;
 }
 
+// libplacebo writes the sizes of a round (ewa) scaler into its shader, so each new window or video size waited up to a
+// second for a shader of its own. With this the sizes go in steps of eight pixels: a handful of shaders for all.
+std::optional<std::string> BuildPlacebo(const Config& c) {
+    return BuildScale(c).value_or("").rfind("ewa_", 0) == 0 ? std::optional<std::string>("dynamic_constants=yes") : std::nullopt;
+}
+
 std::optional<std::string> BuildFastScaler(const Config& c) {  // dscale, cscale
     return QualityIs(c, "fast") ? std::optional<std::string>("bilinear") : std::nullopt;
 }
@@ -1825,6 +1831,7 @@ void BuildMedia(Builder& b) {
                L"Пресет качества изображения: как видеокарта масштабирует и обрабатывает картинку. «Быстро» подходит слабым ноутбукам и работе "
                L"от батареи; для «Максимума» в 4K нужна дискретная видеокарта.")
             .MpvBuild("scale", BuildScale, "lanczos")
+            .MpvBuild("libplacebo-opts", BuildPlacebo, "dynamic_constants=no")
             .MpvBuild("dscale", BuildFastScaler, "hermite")
             .MpvBuild("cscale", BuildFastScaler, "")
             .MpvBuild("dither", BuildFastOff, "fruit")
@@ -1858,6 +1865,7 @@ void BuildMedia(Builder& b) {
            "auto")
         .Desc(L"Filter used to enlarge videos smaller than the window.",
               L"Фильтр, которым увеличиваются видео меньше окна.")
+        .MpvBuild("libplacebo-opts", BuildPlacebo, "dynamic_constants=no")
         .MpvBuild("scale", BuildScale, "lanczos");
     b.Toggle("video.superResolution", L"AI upscaling (NVIDIA RTX / Intel)", L"Увеличение с помощью ИИ (NVIDIA RTX / Intel)", false)
         .Desc(L"Enlarge low-resolution video with the graphics card's Video Super Resolution. Needs an NVIDIA RTX or "

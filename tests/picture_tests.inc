@@ -18,6 +18,18 @@ void TestPictureMove() {
     const PictureAt out = ZoomPicture(in, -1, -700, 400, big);
     CHECK(out.zoom == 0 && out.panX == 0 && out.panY == 0);
     CHECK(ZoomPicture({}, 99, 0, 0, fit).zoom == 3 && ZoomPicture({}, -99, 0, 0, fit).zoom == -2);
+    // A zoom that glides ends where one step would have, around the same spot, within half a second.
+    PictureAt glide;
+    double left = 1;
+    int steps = 0;
+    for (; left != 0 && steps < 1000; ++steps) {
+        const double step = GlideStep(left, 1000.0 / 144), k = std::exp2(glide.zoom);
+        glide = ZoomPicture(glide, step, x, y, {1600 * k, 900 * k, 1600, 900});
+        left -= step;
+    }
+    CHECK(steps > 20 && steps < 72 && std::abs(glide.zoom - 1) < 1e-9);
+    CHECK(std::abs(glide.panX - in.panX) < 1e-9 && std::abs(glide.panY - in.panY) < 1e-9);
+    CHECK(GlideStep(-0.5, 1e6) == -0.5 && GlideStep(0.5, 0) == 0);
     // Nothing shown yet: no division by zero.
     CHECK(ZoomPicture({}, 1, 5, 5, {}).panX == 0 && DragPicture({}, 5, 5, {}).panY == 0);
 

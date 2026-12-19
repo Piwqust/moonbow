@@ -24,9 +24,19 @@ inline double PanLimit(double shown, double area) {
     return shown > area ? (1 - area / shown) / 2 : 0;
 }
 
+inline double ClampZoom(double zoom) {
+    return std::clamp(zoom, -2.0, 3.0);
+}
+
+// How much of `left` (a zoom still to do) the next `ms` take: most of it soon, the rest softly, and it does end.
+inline double GlideStep(double left, double ms) {
+    const double after = left * std::exp(-ms / 50);
+    return std::abs(after) < 0.002 ? left : left - after;
+}
+
 // `x`, `y`: the pointer, pixels from the middle of the area. The spot under it stays put.
 inline PictureAt ZoomPicture(PictureAt p, double delta, double x, double y, const PictureBox& b) {
-    double to = std::clamp(p.zoom + delta, -2.0, 3.0);
+    double to = ClampZoom(p.zoom + delta);
     if (std::abs(to) < 1e-6) to = 0;
     const double k = std::exp2(to - p.zoom);
     auto axis = [k](double pan, double at, double shown, double area) {

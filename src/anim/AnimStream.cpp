@@ -6,8 +6,11 @@
 
 #include <mpv/stream_cb.h>
 
+#include <compressapi.h>
+
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <condition_variable>
 #include <cstdio>
@@ -16,6 +19,8 @@
 #include <thread>
 #include <vector>
 
+#pragma comment(lib, "cabinet.lib")
+
 namespace anim {
 
 namespace {
@@ -23,8 +28,44 @@ namespace {
 constexpr std::wstring_view kScheme = L"anim://";
 constexpr std::string_view kFrame = "FRAME\n";
 
+// shortcut: one limit for all open animations (a sticker of 3 s takes 100 MB at 1080 x 1080, 16 MB in a grid's cell);
+// what is over it is drawn again every time round.
+constexpr size_t kMostKept = size_t{256} << 20;
+std::atomic<size_t> g_kept{0};
+
+// Windows' own quick packer (XPRESS): a frame comes back in a tenth of the time it takes to draw. One per thread.
+class Packer {
+public:
+    Packer() {
+        if (!CreateCompressor(COMPRESS_ALGORITHM_XPRESS | COMPRESS_RAW, nullptr, &pack_)) pack_ = nullptr;
+        if (!CreateDecompressor(COMPRESS_ALGORITHM_XPRESS | COMPRESS_RAW, nullptr, &unpack_)) unpack_ = nullptr;
+    }
+    ~Packer() {
+        if (pack_) CloseCompressor(pack_);
+        if (unpack_) CloseDecompressor(unpack_);
+    }
+    Packer(const Packer&) = delete;
+    Packer& operator=(const Packer&) = delete;
+    std::vector<uint8_t> Pack(const uint8_t* data, size_t size) {  // empty when that saves little
+        buffer_.resize(size);
+        SIZE_T n = 0;
+        if (!pack_ || !unpack_ || !Compress(pack_, data, size, buffer_.data(), size, &n) || n > size / 2) return {};
+        return {buffer_.begin(), buffer_.begin() + static_cast<ptrdiff_t>(n)};
+    }
+    bool Unpack(const std::vector<uint8_t>& packed, uint8_t* out, size_t size) {
+        SIZE_T n = 0;
+        return Decompress(unpack_, packed.data(), packed.size(), out, size, &n) && n == size;
+    }
+
+private:
+    COMPRESSOR_HANDLE pack_ = nullptr;
+    DECOMPRESSOR_HANDLE unpack_ = nullptr;
+    std::vector<uint8_t> buffer_;
+};
+
 // Complex animations take longer to draw than a frame lasts, so a few threads draw the next frames while mpv shows
-// this one, each with an animation of its own. After the last frame they go on with the first: animations repeat.
+// this one, each with an animation of its own. After the last frame they go on with the first: animations repeat, and
+// from the second time round the frames come from memory.
 class Stream {
 public:
     Stream(std::unique_ptr<Source> source, std::wstring path, int side, bool flat)
@@ -38,12 +79,14 @@ public:
         const int cores = static_cast<int>(std::thread::hardware_concurrency());
         const int threads = std::min(info_.frames, pixels < 400 * 400 ? 2 : std::clamp(cores / 4, 1, 4));
         slots_.resize(static_cast<size_t>(std::min(info_.frames, threads + 2)));
+        kept_.resize(static_cast<size_t>(info_.frames));
         for (int i = 0; i < threads; ++i)
             threads_.emplace_back([this, own = i == 0 ? std::shared_ptr<Source>(std::move(source)) : nullptr] { Draw(own); });
     }
     ~Stream() {
         Cancel();
         for (std::thread& t : threads_) t.join();
+        for (const auto& k : kept_) g_kept -= k.size();
     }
 
     int64_t Size() const { return static_cast<int64_t>(header_.size() + frameSize_ * static_cast<size_t>(info_.frames)); }
@@ -121,18 +164,30 @@ private:
     void Draw(std::shared_ptr<Source> source) {
         if (!source) source = Open(path_, side_);
         std::vector<uint32_t> px(static_cast<size_t>(info_.w) * static_cast<size_t>(info_.h));
+        Packer packer;
         std::unique_lock lock(mutex_);
         for (;;) {
             Slot* slot = nullptr;
             changed_.wait(lock, [&] { return cancel_ || (slot = Take()) != nullptr; });
             if (cancel_) return;
             const int frame = slot->frame;
+            std::vector<uint8_t>& kept = kept_[static_cast<size_t>(frame)];  // set once, by the thread that has the frame
+            const bool hurry = Distance(frame) < 2;                        // mpv is waiting: packed another time
             lock.unlock();
             slot->bytes.resize(frameSize_);
             std::memcpy(slot->bytes.data(), kFrame.data(), kFrame.size());
-            // The file can change under the player: another size would not fit.
-            const bool ok = source && source->Get().w == info_.w && source->Get().h == info_.h && source->Frame(frame, px.data(), cancel_);
-            if (ok) ToPlanes(px.data(), info_.w, info_.h, flat_, slot->bytes.data() + kFrame.size());
+            uint8_t* planes = slot->bytes.data() + kFrame.size();
+            const size_t size = frameSize_ - kFrame.size();
+            bool ok = !kept.empty() && packer.Unpack(kept, planes, size);
+            if (!ok) {
+                // The file can change under the player: another size would not fit.
+                ok = source && source->Get().w == info_.w && source->Get().h == info_.h && source->Frame(frame, px.data(), cancel_);
+                if (ok) ToPlanes(px.data(), info_.w, info_.h, flat_, planes);
+                if (ok && !hurry && kept.empty() && g_kept < kMostKept) {
+                    kept = packer.Pack(planes, size);
+                    g_kept += kept.size();
+                }
+            }
             lock.lock();
             slot->state = ok ? Slot::Done : Slot::Failed;
             changed_.notify_all();
@@ -150,6 +205,7 @@ private:
     std::mutex mutex_;
     std::condition_variable changed_;
     std::vector<Slot> slots_;
+    std::vector<std::vector<uint8_t>> kept_;  // by frame, packed
     int wanted_ = 0;
     std::atomic<bool> cancel_{false};
     std::vector<std::thread> threads_;
@@ -157,7 +213,9 @@ private:
 
 Stream* Of(void* cookie) { return static_cast<Stream*>(cookie); }
 
-int OpenFn(void*, char* uri, mpv_stream_cb_info* info) {
+}  // namespace
+
+int OpenStream(void*, char* uri, mpv_stream_cb_info* info) {
     const std::wstring url = json::ToWide(uri);
     const size_t bar = url.find(L'|');
     if (bar == std::wstring::npos) return MPV_ERROR_LOADING_FAILED;
@@ -180,11 +238,9 @@ int OpenFn(void*, char* uri, mpv_stream_cb_info* info) {
     return 0;
 }
 
-}  // namespace
-
 bool RegisterMpvProtocol(HMODULE libmpv, mpv_handle* mpv) {
     const auto add = reinterpret_cast<decltype(&::mpv_stream_cb_add_ro)>(GetProcAddress(libmpv, "mpv_stream_cb_add_ro"));
-    return add && add(mpv, "anim", nullptr, OpenFn) >= 0;
+    return add && add(mpv, "anim", nullptr, OpenStream) >= 0;
 }
 
 std::wstring MpvPath(const std::wstring& path, bool flat, int side) {
