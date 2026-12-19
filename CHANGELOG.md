@@ -3,6 +3,17 @@
 What changes for the person using Moonbow, newest first. The release notes on GitHub are taken from here.
 The day-by-day development journal (in Russian) is in [`changelog/`](changelog/README.md).
 
+## Unreleased
+
+### The control bar as a small card
+- **Card, as on a Mac** in Settings → Interface → Control bar style, or the right click on the bar: a small panel over the
+  picture instead of the bar under it, for films and for music. The film gets the whole window.
+- **Drag it anywhere** by its empty space. It sticks to the middle and to the edges (not while Alt is held), a pulled edge
+  makes it wider and brings more buttons, a double click puts it back, and it can be locked. The place is remembered and
+  fits every window and fullscreen.
+- **Three shapes:** two rows as in QuickTime, one row, or the timeline alone. **Three backgrounds:** the picture blurred
+  behind it, see-through, or solid, with a slider for how dense it is.
+
 ## 0.8.0 (2026-12-19)
 
 What VLC and Media Player Classic could do and Moonbow could not, one row, key or gesture each. And a first start that

@@ -901,9 +901,9 @@ namespace {
 // The card's own rows: its shape and background, where it stands and how wide it is (what a drag
 // does, also from the keyboard), and the lock.
 void AddCardItems(std::vector<MenuItem>& items, ControlBar* bar) {
-    items.push_back(SettingChoiceItem("interface.cardShape", "interface"));
+    items.push_back(SettingChoiceItem("interface.cardShape", "window"));
     items.push_back(SettingChoiceItem("interface.cardSurface", "paint"));
-    MenuItem place{Tr(L"Card position"), L"", "move"}, width{Tr(L"Card width"), L"", "aspect-ratio"};
+    MenuItem place{Tr(L"Card position"), L"", "pip"}, width{Tr(L"Card width"), L"", "aspect-ratio"};
     const card::Place now = bar->CardPlace();
     for (const auto& [label, fx, fy] : {std::tuple<const wchar_t*, float, float>{L"Bottom", 0.5f, 1.0f},
                                         {L"Bottom left", 0.0f, 1.0f},
@@ -1716,7 +1716,9 @@ void ControlBar::PaintCard(Painter& p) {
     // Over the picture the window has put the glass, its tint and its edge under us (CardGlass).
     if (surface_ == Surface::Clear || !overPicture) {
         if (surface_ == Surface::Glass) p.Blur(rect, r, kCardBlur);
-        p.Fill(rect, P().bgChrome.Fade(density_), r);
+        // The music view is dark in the light theme too: a light card that let as much of it through turned grey.
+        const bool onDark = !overPicture && Theme::Get().Mode() == ThemeMode::Light;
+        p.Fill(rect, P().bgChrome.Fade(onDark ? (1 + density_) / 2 : density_), r);
         p.Stroke(rect, Color::Hex(0xFFFFFF, kCardRim), r);
     }
     Theme::Get().PaintOnGlass(true);  // until PaintOver
