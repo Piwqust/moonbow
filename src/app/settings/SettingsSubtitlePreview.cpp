@@ -1,5 +1,5 @@
-// Settings > Subtitles: the subtitle style on a real frame (a llama and penguins on a night shore, with dark
-// rocks and bright snow behind the text, so readability shows on both), with the ready-made styles
+// Settings > Subtitles: the subtitle style on a real frame (a cabin under the northern lights, with dark
+// forest and its lit wall behind the text, so readability shows on both), with the ready-made styles
 // as a row of names under it: hovering one shows it, a click picks it (design/explorations/
 // 2026-11-19-subtitles.html, layout B). An approximation of libass in Direct2D: the outline is the
 // text stamped around a circle, the shadow an offset copy, the blur a Gaussian blur effect. The
@@ -249,7 +249,7 @@ private:
 // (or Enter) picks it. One widget, so the keyboard walks the names with the arrows.
 class SubtitleStylePicker : public Widget, public Syncable {
 public:
-    explicit SubtitleStylePicker(const Item& it) : sample_(Tr(L"— Did you eat all the berries?\n— What berries?")) {
+    explicit SubtitleStylePicker(const Item& it) : sample_(Tr(L"— Did you see the sky glow?\n— It's the northern lights.")) {
         width = Length::Grow();
         id = it.key;
         interactive = true;

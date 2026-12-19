@@ -30,6 +30,9 @@
 {L"Later", L"Позже"},
 {L"Finish", L"Готово"},
 // what the little windows of the two pages hold (MiniWindow.cpp)
+{L"Night over Alaska", L"Ночь над Аляской"},
+{L"Odd Creatures — S01E01", L"Странные звери — S01E01"},
+{L"Moonbow (2025)", L"Лунная радуга (2025)"},
 {L"Two Rabbits", L"Два кролика"},
 {L"Night Crows", L"Ночные вороны"},
 {L"Kingfisher in the Snow", L"Зимородок в снегу"},

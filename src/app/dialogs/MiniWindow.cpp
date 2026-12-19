@@ -31,8 +31,8 @@ ID2D1Bitmap* Sheet(ID2D1DeviceContext5* ctx) {
 constexpr Still Wide(int i) { return {i * 420.0f, 0, 420, 227}; }
 constexpr Still Square(int i) { return {i * 200.0f, 227, 200, 200}; }
 
-// Blender's open movies, whose frames the stills are (tools/dev/example-pictures.py).
-constexpr const wchar_t* kFilms[] = {L"Big Buck Bunny", L"Caminandes: Llamigos", L"Cosmos Laundromat"};
+// Made-up titles for the photos of tools/dev/example-pictures.py.
+constexpr const wchar_t* kFilms[] = {L"Night over Alaska", L"Odd Creatures — S01E01", L"Moonbow (2025)"};
 
 constexpr float kTitleH = 40, kBarH = 56, kSideW = 200, kItemH = 46;
 
@@ -177,11 +177,11 @@ void MiniWindow::PaintLibrary(Canvas& c, float w, float h) const {
     };
     row(L"Continue Watching", on(parts::Videos), 172, 52, [&](float top) {
         const std::pair<const wchar_t*, const wchar_t*> films[] = {
-            {kFilms[0], L"6:12"}, {kFilms[1], L"1:29"}, {kFilms[2], L"7:40"}};
+            {kFilms[0], L"32:18"}, {kFilms[1], L"23:24"}, {kFilms[2], L"48:44"}};
         for (int i = 0; i < 3; ++i) {
             const Rect card{x + static_cast<float>(i) * 338, top, 318, 172};
             PaintStill(p, Wide(i), card, 7);
-            label(card.x, card.Bottom(), card.w, films[i].first, Fmt(Tr(L"{0} left"), {films[i].second}));
+            label(card.x, card.Bottom(), card.w, Tr(films[i].first), Fmt(Tr(L"{0} left"), {films[i].second}));
         }
     });
     row(L"Listen Again", on(parts::Music), 150, 52, [&](float top) {
@@ -232,7 +232,7 @@ void MiniWindow::PaintPlayer(Canvas& c, float w, float h) const {
         const Rect card{view.Cx() - 310 + static_cast<float>(i) * 213, y + 244, 193, 109};
         PaintStill(p, Wide(i), card, 7);
         p.Fill({card.x, card.Bottom() - 3, card.w * seen[i], 3}, Color::Hex(0xFFFFFF));
-        c.Text(kFilms[i], {card.x, card.Bottom() + 10, card.w, 20}, TextStyle::Body, pal.textPrimary);
+        c.Text(Tr(kFilms[i]), {card.x, card.Bottom() + 10, card.w, 20}, TextStyle::Body, pal.textPrimary);
     }
     const float cy = h - kBarH / 2;
     p.Icon("previous", {28, cy - 10, 20, 20}, pal.textSecondary);

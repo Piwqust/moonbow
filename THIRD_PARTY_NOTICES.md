@@ -82,16 +82,35 @@ Moonbow, and Moonbow is not affiliated with VLC or VideoLAN.
 
 ### Example pictures
 
-The films and covers in the first-run window and the frame behind the subtitle example in Settings
-(`res/images/onboarding.jpg`, `res/images/subtitle-frame.jpg`). Changes: cropped and scaled. Their authors do not
-endorse Moonbow.
+The photos, clips and prints in Moonbow's own pictures (`res/images/onboarding.jpg`, `res/images/subtitle-frame.jpg`)
+and in the screenshots of the website and the READMEs, from Wikimedia Commons. Changes: cropped, scaled and shown as
+films, episodes and album covers with made-up titles. Their authors do not endorse Moonbow. None of them is made by an
+image model.
 
-| Work | License |
-| --- | --- |
-| [Big Buck Bunny](https://commons.wikimedia.org/wiki/File:BBB-Bunny.png), © 2008 Blender Foundation, www.bigbuckbunny.org | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
-| [Caminandes: Llamigos](https://commons.wikimedia.org/wiki/File:Blender_Foundation_-_Caminandes_-_Episode_3_-_Llamigos_-_Koro_and_Oti_share_more_food_to_eat_at_night.png), Blender Foundation, caminandes.com | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
-| [Cosmos Laundromat](https://commons.wikimedia.org/wiki/File:Franck_the_caterpillar.jpg), Blender Foundation, gooseberry.blender.org | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
-| Prints by Ohara Koson (1877–1945) from the [Rijksmuseum](https://commons.wikimedia.org/wiki/Category:Prints_by_Ohara_Koson_in_the_Rijksmuseum_Amsterdam): RP-P-2001-735, RP-P-1999-389, RP-P-2000-348, RP-P-1999-503, RP-P-1999-520, RP-P-1999-442 | public domain, CC0 |
+| Work | Author | License |
+| --- | --- | --- |
+| [A cabin under the northern lights, Alaska](https://commons.wikimedia.org/wiki/File:Alaska_Northern_Lights_(30180082671).jpg) | Bureau of Land Management | public domain |
+| [A tent under the northern lights, Alaska](https://commons.wikimedia.org/wiki/File:-mypubliclandsroadtrip_2016-_Take_the_Backroads,_Steese_Highway_(27857465220).jpg) | Bureau of Land Management | public domain |
+| [Alaskan Aurora Time Lapse (video)](https://commons.wikimedia.org/wiki/File:Alaskan_Aurora_Time_Lapse_(SVS15077).webm) | NASA / Mike Toillion | public domain |
+| [Aurora over a forest](https://commons.wikimedia.org/wiki/File:Aurora_Boreal_Marco_Brotto-4.jpg) | Marco Brotto | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| [Aurora over a river](https://commons.wikimedia.org/wiki/File:Aurora_Boreal_Marco_Brotto-3.jpg) | Marco Brotto | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| [A moonbow at the beach of Spiekeroog](https://commons.wikimedia.org/wiki/File:Moonbow_at_the_beach_of_Spiekeroog,_Germany_01.jpg) | Stephan Sprinz | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| [Pallas's cat looking out of its den](https://commons.wikimedia.org/wiki/File:Otocolobus_manul_at_WHF_Marley_Farm_3_-_January_2009.jpg) | Nick Jewell | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) |
+| [Pallas's cat](https://commons.wikimedia.org/wiki/File:Pallas_Cat_(Otocolobus_manul),_Diergaarde_Blijdorp.jpg) | Spencer Wright | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) |
+| [Shoebill](https://commons.wikimedia.org/wiki/File:Shoebill_-_pretty_it_ain't!2.jpg) | Hjalmar Gislason | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) |
+| [Shoebill with its wings spread](https://commons.wikimedia.org/wiki/File:Shoebill_(8558955089).jpg) | Michael Gwyther-Jones | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) |
+| [Tarsier, Bohol](https://commons.wikimedia.org/wiki/File:Tarsiers_of_Bohol_-_Bohol1892.jpg) | lumoplank | CC0 |
+| [Fennec fox asleep](https://commons.wikimedia.org/wiki/File:Fennec_Fox_sleeping_(9163012515).jpg) | Daniel Ramirez | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) |
+| [Rabbit in Richmond](https://commons.wikimedia.org/wiki/File:Rabbit_in_Richmond_BC.jpg) | NeovimUser | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| [“Buller” the rabbit](https://commons.wikimedia.org/wiki/File:%22Buller%22_the_rabbit_2011-07-14.jpg) | Kristoffer Trolle | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) |
+| [Red panda](https://commons.wikimedia.org/wiki/File:Red_panda(Ailurus_fulgens).jpg) | Mathias Appel | CC0 |
+| [Red panda](https://commons.wikimedia.org/wiki/File:MC_Kleiner_Panda.jpg) | Christian Mehlführer | [CC BY 2.5](https://creativecommons.org/licenses/by/2.5/) |
+| [Capybaras on a lake](https://commons.wikimedia.org/wiki/File:%D0%9A%D0%B0%D0%BF%D0%B8%D0%B1%D0%B0%D1%80%D1%8B_%D0%BD%D0%B0_%D0%BE%D0%B7%D0%B5%D1%80%D0%B5.jpg) | Kitenok13 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| [Jellyfish, Mariana Trench (video)](https://commons.wikimedia.org/wiki/File:Jellyfish_-_Deepwater_Exploration_of_the_Marianas_expedition_-_April_24,_2016.webm) | NOAA Ocean Exploration | public domain |
+| [Spotted jellies, Vancouver (video)](https://commons.wikimedia.org/wiki/File:Spotted_jelly_(Mastigias_papua)_in_Vancouver.webm) | Madison Lipari | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) |
+| [Pacific sea nettle (video)](https://commons.wikimedia.org/wiki/File:Pacific_sea_nettle_jellyfish_(Chrysaora_fuscescens).webm) | Guillaume Paumier | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
+| [Mountain Landscape with Rainbow, about 1810](https://commons.wikimedia.org/wiki/File:Caspar_David_Friedrich_-_Gebirgslandschaft_mit_Regenbogen.jpg) | Caspar David Friedrich | public domain |
+| [Prints](https://commons.wikimedia.org/wiki/Category:Prints_by_Ohara_Koson_in_the_Rijksmuseum_Amsterdam) RP-P-2001-735, RP-P-1999-389, RP-P-2000-348, RP-P-1999-503, RP-P-1999-520, RP-P-1999-442 | Ohara Koson (1877–1945), Rijksmuseum | CC0 |
 
 ## Used by the website (`site/`)
 
@@ -99,7 +118,7 @@ endorse Moonbow.
 | --- | --- |
 | [Onest](https://github.com/googlefonts/onest) | SIL Open Font License 1.1 |
 | [Pillow](https://python-pillow.org) (build only, image conversion) | MIT-CMU |
-| Film stills and album covers of the made-up demo media on the screenshots | drawn for Moonbow with an image model; no third-party photographs |
+| Film stills and album covers of the made-up demo media on the screenshots | see [Example pictures](#example-pictures) |
 
 The website has no third-party scripts: its WebGL shaders and its code are Moonbow's own (GPL-3.0).
 

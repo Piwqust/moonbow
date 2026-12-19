@@ -139,5 +139,4 @@
 {L"mpv and libmpv: GPL 2.0 or later", L"mpv и libmpv: GPL 2.0 или новее"},
 {L"FFmpeg: LGPL 2.1 or later", L"FFmpeg: LGPL 2.1 или новее"},
 {L"Onest and Inter typefaces: SIL Open Font License 1.1", L"Шрифты Onest и Inter: SIL Open Font License 1.1"},
-{L"Example films: Blender Foundation, CC BY; example covers: Ohara Koson",
- L"Фильмы в примерах: Blender Foundation, CC BY; обложки: Охара Косон"},
+{L"Example pictures: who made them", L"Картинки в примерах: кто их авторы"},

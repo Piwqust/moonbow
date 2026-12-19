@@ -1,16 +1,15 @@
 """Makes the example pictures the app shows: res/images/onboarding.jpg and res/images/subtitle-frame.jpg.
 
-They are frames of Blender's open movies and Ohara Koson's prints, never generated pictures; whose they are is in
-THIRD_PARTY_NOTICES.md. Put the files named below (Wikimedia Commons, 1280 px wide) into one folder and pass it.
-The meters and the scopes are our own screenshots (site/shots-raw).
+They are real photos and old prints, never generated pictures: site/shots-tools/stills.json says whose, and
+fetch-stills.py beside it gets them. The meters and the scopes are our own screenshots (site/shots-raw).
 """
 import pathlib
-import sys
+import tempfile
 
 from PIL import Image
 
 root = pathlib.Path(__file__).resolve().parents[2]
-src = pathlib.Path(sys.argv[1])
+src = pathlib.Path(tempfile.gettempdir()) / "moonbow-site2" / "stills"
 sheet = Image.new("RGB", (1260, 735))
 
 
@@ -25,17 +24,17 @@ def load(name):
 
 
 films = {
-    "bbb6": (0.0, 0.0, 1.0),          # Big Buck Bunny: BBB-Bunny.png
-    "cam2": (0.02, 0.02, 0.96),       # Caminandes 3: ... Koro and Oti share more food to eat at night.png
-    "cos4": (0.13, 0.0, 0.77),        # Cosmos Laundromat: Franck the caterpillar.jpg
+    "cabin": (0.0, 0.11, 1.0),
+    "manul": (0.1, 0.12, 0.8),
+    "moonbow": (0.0, 0.05, 1.0),
 }
 covers = {
-    "k_rabbits": (0.12, 0.28, 0.78),  # Konijnen bij volle maan, RP-P-2001-735.jpg
-    "k_crows": (0.41, 0.125, 0.385),  # Kraaien bij volle maan, RP-P-1999-389.jpg
-    "k_king": (0.21, 0.28, 0.607),    # IJsvogel in de sneeuw, RP-P-2000-348.jpg
-    "k_goose": (0.24, 0.05, 0.47),    # Gans bij volle maan, RP-P-1999-503.jpg
-    "k_ducks": (0.31, 0.045, 0.46),   # Twee eenden bij volle maan, RP-P-1999-520.jpg
-    "k_monkey2": (0.18, 0.08, 0.64),  # Aap op boomtak, RP-P-1999-442.jpg
+    "k_rabbits": (0.12, 0.28, 0.78),
+    "k_crows": (0.41, 0.125, 0.385),
+    "k_king": (0.21, 0.28, 0.607),
+    "k_goose": (0.24, 0.05, 0.47),
+    "k_ducks": (0.31, 0.045, 0.46),
+    "k_monkey2": (0.18, 0.08, 0.64),
 }
 for i, (name, box) in enumerate(films.items()):
     put(load(name), box, (i * 420, 0), (420, 227))
@@ -45,6 +44,9 @@ for i, name in enumerate(("meters.png", "scopes.png")):
     shot = Image.open(root / "site/shots-raw" / name).convert("RGB")
     put(shot, (0, 0, 1), (i * 420, 427), (420, min(308, round(420 * shot.height / shot.width))))
 sheet.save(root / "res/images/onboarding.jpg", quality=86, optimize=True)
-load("cam2").save(root / "res/images/subtitle-frame.jpg", quality=84, optimize=True)
+cabin = load("cabin")
+height = round(cabin.width * 9 / 16)
+low = round((cabin.height - height) * 0.85)
+cabin.resize((1280, 720), Image.LANCZOS, (0, low, cabin.width, low + height)).save(root / "res/images/subtitle-frame.jpg", quality=86, optimize=True)
 for name in ("onboarding", "subtitle-frame"):
     print(name, (root / f"res/images/{name}.jpg").stat().st_size)

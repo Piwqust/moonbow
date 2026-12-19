@@ -496,7 +496,7 @@
 {L"As on DVDs", L"Как на DVD"},
 {L"Style", L"Стиль"},
 {L"Subtitle style", L"Стиль субтитров"},
-{L"— Did you eat all the berries?\n— What berries?", L"— Это ты съел все ягоды?\n— Какие ягоды?"},
+{L"— Did you see the sky glow?\n— It's the northern lights.", L"— Видишь, как светится небо?\n— Это северное сияние."},
 {L"Your own style: changed in the settings below.", L"Свой стиль: изменён в настройках ниже."},
 {L"RMS", L"RMS"},
 {L"Peak", L"Пик"},

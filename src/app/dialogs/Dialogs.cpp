@@ -1300,7 +1300,7 @@ void ShowAboutDialog(Host* host) {
     links->Add<AboutLink>(Tr(L"mpv and libmpv: GPL 2.0 or later"), L"https://github.com/mpv-player/mpv/blob/master/Copyright");
     links->Add<AboutLink>(Tr(L"FFmpeg: LGPL 2.1 or later"), L"https://ffmpeg.org/legal.html");
     links->Add<AboutLink>(Tr(L"Onest and Inter typefaces: SIL Open Font License 1.1"), L"https://openfontlicense.org");
-    links->Add<AboutLink>(Tr(L"Example films: Blender Foundation, CC BY; example covers: Ohara Koson"),
+    links->Add<AboutLink>(Tr(L"Example pictures: who made them"),
                           L"https://github.com/Piwqust/moonbow/blob/main/THIRD_PARTY_NOTICES.md#example-pictures");
 
     // The online services (each off until turned on in Settings › Privacy). TMDB's terms ask for
