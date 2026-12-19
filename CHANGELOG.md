@@ -3,7 +3,7 @@
 What changes for the person using Moonbow, newest first. The release notes on GitHub are taken from here.
 The day-by-day development journal (in Russian) is in [`changelog/`](changelog/README.md).
 
-## 0.8.0 (unreleased)
+## 0.8.0 (2026-12-19)
 
 What VLC and Media Player Classic could do and Moonbow could not, one row, key or gesture each. And a first start that
 asks how much of all this you want.
