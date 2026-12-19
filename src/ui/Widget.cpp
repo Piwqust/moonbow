@@ -126,18 +126,44 @@ void Widget::OnLayout() {
     FlexLayout();
 }
 
+// The width a growing child of a row gets, as FlexLayout hands it out.
+static float GrownWidth(const Widget& c, float free, float weights) {
+    return std::clamp(std::max(0.0f, free) * std::max(0.0001f, c.width.value) / std::max(0.0001f, weights), c.minW, std::max(c.minW, c.maxW));
+}
+
 Size Widget::FlexMeasure(float availW, float availH) {
     const float iw = std::max(0.0f, availW - pad.H()), ih = std::max(0.0f, availH - pad.V());
     float main = 0, cross = 0;
     int n = 0;
+    if (dir == Dir::Row) {
+        // The growing children last, at the width the others leave: a text that wraps there is taller than at the whole width.
+        float weights = 0;
+        for (auto& c : children_) {
+            if (!c->visible) continue;
+            ++n;
+            if (c->width.kind == Length::Fill) {
+                weights += c->width.value;
+                continue;
+            }
+            const Size cs = c->Measure(iw, ih);
+            main += cs.w;
+            cross = std::max(cross, cs.h);
+        }
+        main += n > 1 ? gap * static_cast<float>(n - 1) : 0;
+        const float free = iw - main;
+        for (auto& c : children_) {
+            if (!c->visible || c->width.kind != Length::Fill) continue;
+            const Size cs = c->Measure(GrownWidth(*c, free, weights), ih);
+            main += cs.w;
+            cross = std::max(cross, cs.h);
+        }
+        return {main + pad.H(), cross + pad.V()};
+    }
     for (auto& c : children_) {
         if (!c->visible) continue;
         Size cs = c->Measure(iw, ih);
         ++n;
-        if (dir == Dir::Row) {
-            main += cs.w;
-            cross = std::max(cross, cs.h);
-        } else if (dir == Dir::Column) {
+        if (dir == Dir::Column) {
             main += cs.h;
             cross = std::max(cross, cs.w);
         } else {
@@ -145,8 +171,7 @@ Size Widget::FlexMeasure(float availW, float availH) {
             cross = std::max(cross, cs.h);
         }
     }
-    const float gaps = (dir == Dir::Row || dir == Dir::Column) && n > 1 ? gap * (n - 1) : 0;
-    if (dir == Dir::Row) return {main + gaps + pad.H(), cross + pad.V()};
+    const float gaps = dir == Dir::Column && n > 1 ? gap * (n - 1) : 0;
     if (dir == Dir::Column) return {cross + pad.H(), main + gaps + pad.V()};
     return {main + pad.H(), cross + pad.V()};
 }
@@ -190,9 +215,9 @@ void Widget::FlexLayout() {
     float fixed = 0, weights = 0;
     for (auto& c : children_) {
         if (!c->visible) continue;
-        Size cs = c->Measure(row ? in.w : in.w, row ? in.h : in.h);
         const Length& ml = row ? c->width : c->height;
         const bool fill = ml.kind == Length::Fill;
+        const Size cs = row && fill ? Size{} : c->Measure(in.w, in.h);  // a growing one below, at the width it gets
         items.push_back({c.get(), cs, fill, fill ? std::max(0.0001f, ml.value) : 0});
         if (fill)
             weights += ml.value;
@@ -211,10 +236,13 @@ void Widget::FlexLayout() {
         if (justify == Justify::SpaceBetween && items.size() > 1) extra = free / static_cast<float>(items.size() - 1);
     }
 
-    for (const Item& it : items) {
+    for (Item& it : items) {
         Widget* c = it.w;
         float m = row ? it.s.w : it.s.h;
-        if (it.fill) {
+        if (it.fill && row) {
+            m = GrownWidth(*c, free, weights);
+            it.s = c->Measure(m, in.h);
+        } else if (it.fill) {
             m = std::max(0.0f, free) * it.weight / weights;
             m = std::clamp(m, row ? c->minW : c->minH, std::max(row ? c->minW : c->minH, row ? c->maxW : c->maxH));
         }

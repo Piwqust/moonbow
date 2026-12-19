@@ -16,6 +16,23 @@ struct ReleaseNote {
 };
 
 inline constexpr ReleaseNote kReleaseNotes[] = {
+    {L"0.8.0",
+     L"The first start asks how much Moonbow you want: only the player, one with a library, or everything.\n"
+     L"Parts you don't need switch off for good: Settings → General → What's in Moonbow.\n"
+     L"Play on TV: DLNA TVs and speakers, Chromecast. What the TV can't play is converted on the way.\n"
+     L"Podcasts: follow shows, see what is new, go on from where you stopped.\n"
+     L"Edit tags and covers, of one song or of many at once.\n"
+     L"Ctrl and the wheel zoom to the pointer; 360° video, noise reduction, Ctrl+C copies the frame.\n"
+     L"Save as MP4, MP3 or GIF (Ctrl+S); go to a time (Ctrl+G); put the PC to sleep after the film.\n"
+     L"The key layouts of VLC and Media Player Classic: Settings → Controls.",
+     L"Первый запуск спрашивает, сколько Moonbow вам нужно: только плеер, с медиатекой или всё сразу.\n"
+     L"Лишние части выключаются совсем: «Настройки → Общие → Что есть в Moonbow».\n"
+     L"Показ на телевизоре: DLNA и Chromecast. Что телевизор не умеет, перекодируется на ходу.\n"
+     L"Подкасты: подписки, новые выпуски сверху, каждый продолжается с места остановки.\n"
+     L"Правка тегов и обложек: у одной песни или сразу у многих.\n"
+     L"Ctrl + колесо приближает к курсору; видео 360°, подавление шума, Ctrl+C копирует кадр.\n"
+     L"Сохранение в MP4, MP3 и GIF (Ctrl+S), переход ко времени (Ctrl+G), сон компьютера после фильма.\n"
+     L"Раскладки клавиш VLC и Media Player Classic: «Настройки → Управление»."},
     {L"0.7.0",
      L"Drag the seek bar and the picture follows the pointer frame by frame, silently, until you let go.\n"
      L"A click on the seek bar reaches its exact frame more than twice as fast; Shift-click takes the nearest keyframe.\n"

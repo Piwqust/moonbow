@@ -1479,6 +1479,7 @@ void App::PlayQueueItems(std::vector<QueueItem> items, int index, std::wstring n
     folderQueue_.clear();  // the callers that play a folder set it again
     ++folderJob_;
     settingCurrent_ = true;  // loadfile replaces the old playlist, including its next item
+    SaveHistoryPosition();  // the queue still knows the file this open takes the place of
     auto previous = queue_.Set(std::move(items), index, std::move(name));
     settingCurrent_ = false;
     PlayIndex(queue_.Current(), showPlayer);
@@ -1522,6 +1523,7 @@ void App::PlayIndex(int index, bool showPlayer) {
     reconnecting_ = false;  // an open of the person's own (ScheduleReconnect says so again when it is the radio's)
     ++openRequest_;
     settingCurrent_ = true;
+    SaveHistoryPosition();
     if (queue_.Current() != index) queue_.SetCurrent(index);
     settingCurrent_ = false;
     const QueueItem* item = queue_.CurrentItem();
